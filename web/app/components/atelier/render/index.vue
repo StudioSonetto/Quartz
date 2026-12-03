@@ -144,11 +144,16 @@ const rootLayout = computed(() => {
 const rootStyle = computed(() => {
   const layout = rootLayout.value;
 
-  if (!layout) return {};
+  // Root-grid children zoom by this since a grid child can't carry the scale in its transform.
+  const scaled = { "--render-scale": scale.value };
+
+  if (!layout) return scaled;
 
   return {
+    ...scaled,
     ...backgroundStyle(layout.background, imageUrl),
-    ...(layout.mode === "grid" ? gridStyle(layout) : {}),
+    // The root isn't scaled like a node, so its grid spacing is.
+    ...(layout.mode === "grid" ? gridStyle(layout, scale.value) : {}),
   };
 });
 

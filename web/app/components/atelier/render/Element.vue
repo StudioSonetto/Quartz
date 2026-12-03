@@ -94,6 +94,19 @@ const props = defineProps<{
 
 const isGridChild = computed(() => isNodeGridChild(props.node));
 
+const parentIsRoot = computed(() => props.node.parent?.path === ROOT_PATH);
+
+const gridParent = computed(() => {
+  const parent = props.node.parent;
+
+  return isGridChild.value &&
+    parent &&
+    !parentIsRoot.value &&
+    !deck.selectedNodeIds.includes(parent.id)
+    ? parent
+    : undefined;
+});
+
 const locked = computed(() => presenting.value || isNodeLocked(props.node));
 
 const navigate = getNodeType(props.node.type)?.navigate;
@@ -314,6 +327,9 @@ const elementStyle = computed(() => {
       top: "",
       transform: "",
       rotate: `${transform.rotation}deg`,
+      ...(parentIsRoot.value && {
+        zoom: `calc(var(--render-scale) * ${transform.scale})`,
+      }),
       ...(fills && { maxWidth: "100%" }),
     };
   }
@@ -324,7 +340,7 @@ const elementStyle = computed(() => {
     def?.hitTest !== "contents" &&
     !presenting.value;
 
-  if (passThrough || (isGridChild.value && !editable()))
+  if (passThrough || (gridParent.value && !editable()))
     return { ...style, pointerEvents: "none" };
 
   return style;
@@ -349,9 +365,7 @@ function onSelect(event: MouseEvent) {
 
   const picked = pickAt(event);
 
-  const target =
-    picked ??
-    (isGridChild.value && props.node.parent ? props.node.parent : props.node);
+  const target = picked ?? gridParent.value ?? props.node;
 
   if (selectFromEvent(target, event)) return;
 

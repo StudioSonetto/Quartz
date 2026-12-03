@@ -62,11 +62,14 @@ export function backgroundStyle(
   };
 }
 
-export function gridStyle(layout: Record<string, any>): Record<string, string> {
+export function gridStyle(
+  layout: Record<string, any>,
+  scale = 1,
+): Record<string, string> {
   const base = {
     display: "grid",
-    gap: `${layout.gap}px`,
-    padding: `${layout.padding}px`,
+    gap: `${layout.gap * scale}px`,
+    padding: `${layout.padding * scale}px`,
     alignItems: layout.align,
     justifyItems: layout.justify,
   };
