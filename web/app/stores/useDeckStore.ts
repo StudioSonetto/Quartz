@@ -56,8 +56,30 @@ export const useDeckStore = defineStore("deck", () => {
     slidesInLoading.value.delete(id);
   }
 
-  function releaseNode(node: Tree) {
+  function releaseNode(node: { id: string; type: NodeType }) {
     getNodeType(node.type)?.onDelete?.(node.id);
+  }
+
+  function cutSubtrees<T extends NodeModel>(
+    flat: T[],
+    list: ComponentModel[],
+    roots: { path: string }[],
+  ) {
+    const removed = flat.filter((n) =>
+      roots.some((r) => isSelfOrDescendantPath(n.path, r.path)),
+    );
+    const ids = new Set(removed.map((n) => n.id));
+
+    for (const n of removed) {
+      sync.dropNode(n.id);
+      releaseNode(n);
+    }
+
+    return {
+      ids,
+      nodes: flat.filter((n) => !ids.has(n.id)),
+      components: list.filter((c) => !ids.has(c.node)),
+    };
   }
 
   const treeAt = (i: number) => {
@@ -73,6 +95,17 @@ export const useDeckStore = defineStore("deck", () => {
   const currentComponents = computed(() =>
     componentsAt(currentSlidesIndex.value),
   );
+
+  const slideOfNode = computed(() => {
+    const index = new Map<string, string>();
+
+    for (const [slideId, tree] of trees.value) {
+      if (tree?.id)
+        for (const node of flattenTree(tree)) index.set(node.id, slideId);
+    }
+
+    return index;
+  });
 
   const componentIndex = computed(() => {
     const index = new Map<string, ComponentModel>();
@@ -417,7 +450,9 @@ export const useDeckStore = defineStore("deck", () => {
       if (!tree?.id) return;
 
       for (const n of flattenTree(tree)) {
-        if (n.reference === key && n.type === type)
+        const linked = n.reference === key && n.type === type;
+
+        if (linked && (!channel || syncs(n, channel)))
           out.push({ node: n, slideIndex });
       }
     });
@@ -571,7 +606,7 @@ export const useDeckStore = defineStore("deck", () => {
   }
 
   // The owner's copy, else the public one; resolves to whether it's the owner's.
-  async function openDeck(id: string) {
+  async function openDeck(id: string, pass?: string) {
     if (openedDeck.value !== id) clearDeck(id);
 
     try {
@@ -582,7 +617,7 @@ export const useDeckStore = defineStore("deck", () => {
       if (![401, 403, 404].includes((err as FetchError).statusCode ?? 0))
         throw err;
 
-      await loadPublicDeck(id);
+      await loadPublicDeck(id, pass);
 
       return false;
     }
@@ -963,8 +998,10 @@ export const useDeckStore = defineStore("deck", () => {
   }
 
   // Visitors can't save, so nothing is queued.
-  async function loadPublicDeck(id: string) {
-    const deck = await apiFetch(`/api/public/decks/${id}`);
+  async function loadPublicDeck(id: string, pass?: string) {
+    const deck = await apiFetch(`/api/public/decks/${id}`, {
+      headers: pass ? { Authorization: `Bearer ${pass}` } : undefined,
+    });
 
     if (openedDeck.value !== id) return;
 
@@ -1132,6 +1169,8 @@ export const useDeckStore = defineStore("deck", () => {
 
     history.capture(target.slides);
 
+    const was = unsyncedOf(target);
+
     Object.assign(target, patch);
 
     sync.enqueueNode(id);
@@ -1139,9 +1178,19 @@ export const useDeckStore = defineStore("deck", () => {
     if (patch.reference !== undefined) return;
 
     if (patch.unsynced !== undefined) {
+      const now = unsyncedOf(target);
+      const added = now.filter((c) => !was.includes(c));
+      const removed = was.filter((c) => !now.includes(c));
+
+      // Only the toggled channels spread, or a peer's own unlinks get overwritten.
       for (const { node } of peersOf(id)) {
         history.capture(node.slides);
-        node.unsynced = patch.unsynced ? [...patch.unsynced] : null;
+        node.unsynced = patch.unsynced && [
+          ...unsyncedOf(node).filter(
+            (c) => !removed.includes(c) && !added.includes(c),
+          ),
+          ...added,
+        ];
         sync.enqueueNode(node.id);
       }
       return;
@@ -1179,27 +1228,14 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!roots.length) return;
 
-    const slideComponents = components.value.get(slideId) ?? [];
-    const flat = currentFlat();
-    const removed = flat.filter((n) =>
-      roots.some((r) => isSelfOrDescendantPath(n.path, r.path)),
-    );
-    const removedIds = new Set(removed.map((n) => n.id));
-
-    setSlideNodes(
-      slideId,
-      stripTree(flat.filter((n) => !removedIds.has(n.id))),
+    const cut = cutSubtrees(
+      currentFlat(),
+      components.value.get(slideId) ?? [],
+      roots,
     );
 
-    setSlideComponents(
-      slideId,
-      slideComponents.filter((c) => !removedIds.has(c.node)),
-    );
-
-    for (const n of removed) {
-      sync.dropNode(n.id);
-      releaseNode(n);
-    }
+    setSlideNodes(slideId, stripTree(cut.nodes));
+    setSlideComponents(slideId, cut.components);
 
     for (const r of roots)
       sync.enqueueDelete({ path: r.path, slides: r.slides }, r.id);
@@ -1267,8 +1303,11 @@ export const useDeckStore = defineStore("deck", () => {
     const slideId = currentSlides.value.id;
     setSlideNodes(slideId, nextFlat);
 
-    // Group's default components (core.group ships transform + layout).
-    const groupDefaults = buildDefaultComponents(id, "core.group");
+    const created = nodeData("core.group")?.createdWith ?? {};
+    const groupDefaults = buildDefaultComponents(id, "core.group").map((c) => ({
+      ...c,
+      data: deepMerge(c.data, created[c.type] ?? {}),
+    }));
     const slideComponents = components.value.get(slideId) ?? [];
     slideComponents.push(...groupDefaults);
     setSlideComponents(slideId, slideComponents);
@@ -1461,11 +1500,14 @@ export const useDeckStore = defineStore("deck", () => {
         const types = new Set([...own, ...theirs].map((c) => c.type));
 
         return [...types].flatMap((type) => {
-          const c =
-            (syncs(first, type) && theirs.find((t) => t.type === type)) ||
-            own.find((o) => o.type === type);
+          const mine = own.find((o) => o.type === type);
+          const peer = theirs.find((t) => t.type === type);
+          const data =
+            peer && linkedData(type, first, first, peer.data, mine?.data);
 
-          return c ? [{ ...c, node: node.id }] : [];
+          if (data) return [{ ...peer, node: node.id, data }];
+
+          return mine ? [{ ...mine, node: node.id }] : [];
         });
       }),
     };
@@ -1681,16 +1723,19 @@ export const useDeckStore = defineStore("deck", () => {
 
     writeComponentAt(slideIndex, component);
 
-    for (const { slideIndex, node } of peersOf(
-      component.node,
-      component.type,
-      located,
-    )) {
-      writeComponentAt(slideIndex, {
-        ...component,
-        node: node.id,
-        data: JSON.parse(JSON.stringify(component.data)),
-      });
+    if (!located) return;
+
+    for (const { slideIndex, node } of peersOf(component.node, null, located)) {
+      const data = linkedData(
+        component.type,
+        located.node,
+        node,
+        component.data,
+        getComponent(node.id, component.type)?.data,
+      );
+
+      if (data)
+        writeComponentAt(slideIndex, { ...component, node: node.id, data });
     }
   }
 
@@ -1752,6 +1797,74 @@ export const useDeckStore = defineStore("deck", () => {
     for (const { slideIndex, node } of peersOf(nodeId, type, located)) {
       removeComponentAt(slideIndex, node.id, type);
     }
+  }
+
+  function applyRemote(slideId: string, rows: RemoteRow[]): boolean {
+    const tree = trees.value.get(slideId);
+
+    if (!tree?.id) return false;
+
+    let models = stripTree(flattenTree(tree));
+    let list = [...(components.value.get(slideId) ?? [])];
+    let changed = false;
+
+    for (const { table, event, row } of rows) {
+      if (table === "nodes") {
+        const at = models.findIndex((n) => n.id === row.id);
+
+        if (event === "DELETE") {
+          if (at < 0) continue;
+
+          const cut = cutSubtrees(models, list, [models[at]!]);
+
+          models = cut.nodes;
+          list = cut.components;
+          selectedNodeIds.value = selectedNodeIds.value.filter(
+            (s) => !cut.ids.has(s),
+          );
+          if (anchorId.value && cut.ids.has(anchorId.value))
+            anchorId.value = null;
+        } else {
+          const next = { ...models[at], ...row } as NodeModel;
+
+          if (at >= 0 && deepEqual(models[at], next)) continue;
+
+          if (at >= 0) models[at] = next;
+          else models.push(next);
+        }
+      } else {
+        const at = list.findIndex(
+          (c) => c.node === row.node && c.type === row.type,
+        );
+
+        if (event === "DELETE") {
+          if (at < 0) continue;
+
+          list.splice(at, 1);
+        } else {
+          if (at >= 0 && deepEqual(list[at]!.data, row.data)) continue;
+
+          const next = { node: row.node, type: row.type, data: row.data };
+
+          if (at >= 0) list[at] = next as ComponentModel;
+          else list.push(next as ComponentModel);
+        }
+      }
+
+      changed = true;
+    }
+
+    if (!changed) return false;
+
+    storeSlide(slideId, models, list);
+    animationVersion.value++;
+
+    if (useHistoryStore().forgetSlide(slideId))
+      useAtelierStore().showNotice(
+        "Claude edited this slide, undo history cleared.",
+      );
+
+    return true;
   }
 
   function nextSlides() {
@@ -1842,6 +1955,8 @@ export const useDeckStore = defineStore("deck", () => {
     animatedComponents,
     componentIndex,
     removeComponent,
+    applyRemote,
+    slideOfNode,
     nextSlides,
     prevSlides,
   };

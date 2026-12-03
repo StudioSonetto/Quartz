@@ -1,0 +1,105 @@
+import type { ComponentRow } from "../utils/peers";
+
+export interface BuildNode {
+  type: NodeType;
+  name?: string;
+  components?: Partial<Record<ComponentType, Record<string, unknown>>>;
+  children?: BuildNode[];
+}
+
+type Parent = { type: NodeType; path: string };
+
+export function planTree(
+  parent: {
+    path: string;
+    type: NodeType;
+    slides: string;
+    nextOrder: number;
+  },
+  tree: BuildNode[],
+  paid: (type: NodeType) => boolean,
+): { nodes: NodeModel[]; rows: ComponentRow[] } | { error: string } {
+  const nodes: NodeModel[] = [];
+  const rows: ComponentRow[] = [];
+
+  function refusalFor(item: BuildNode, into: Parent) {
+    const def = nodeData(item.type);
+
+    if (!def?.ai) return `${item.type} can't be created`;
+    if (paid(item.type)) return `${item.type} needs Pro`;
+    if (!canContain(into.type, item.type))
+      return `${into.type} can't contain ${item.type}`;
+
+    const guaranteed = def.defaultComponents.map(entryType);
+
+    for (const [component, patch] of Object.entries(item.components ?? {})) {
+      const type = component as ComponentType;
+
+      if (!guaranteed.includes(type)) return `${item.type} has no ${type}`;
+
+      const error = checkAiPatch(item.type, type, patch);
+
+      if (error) return error;
+    }
+  }
+
+  function add(
+    item: BuildNode,
+    at: string,
+    into: Parent,
+    order: number,
+  ): string | undefined {
+    const refusal = refusalFor(item, into);
+
+    if (refusal) return `${at}: ${refusal}`;
+
+    const def = nodeData(item.type)!;
+    const id = crypto.randomUUID();
+    const path = childPath(into.path, id);
+
+    nodes.push({
+      id,
+      name: item.name ?? def.label,
+      path,
+      reference: null,
+      unsynced: null,
+      locked: false,
+      slides: parent.slides,
+      type: item.type,
+      sort_order: order,
+    });
+
+    for (const entry of def.defaultComponents) {
+      const type = entryType(entry);
+      const defaults = effectiveDefaults(item.type, type);
+      const created = deepMerge(defaults, def.createdWith?.[type] ?? {});
+      const data = deepMerge(created, item.components?.[type] ?? {});
+
+      rows.push({ node: id, type, data });
+    }
+
+    for (const [index, child] of (item.children ?? []).entries()) {
+      const error = add(
+        child,
+        `${at}.children[${index}]`,
+        { type: item.type, path },
+        index,
+      );
+
+      if (error) return error;
+    }
+  }
+
+  for (const [index, item] of tree.entries()) {
+    const error = add(
+      item,
+      `slides[${index}]`,
+      parent,
+      parent.nextOrder + index,
+    );
+
+    if (error) return { error };
+  }
+
+  return { nodes, rows };
+}

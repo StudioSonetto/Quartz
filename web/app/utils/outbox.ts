@@ -16,16 +16,6 @@ export type OutboxSnapshot = {
   deletedComponents: string[];
 };
 
-export function componentKey(node: string, type: string): string {
-  return `${node}:${type}`;
-}
-
-export function parseComponentKey(key: string): DeleteComponent {
-  const [node, type] = key.split(":");
-
-  return { node: node!, type: type as ComponentType };
-}
-
 export function isEmptyPayload(payload: SavePayload): boolean {
   return (
     !payload.nodesToUpsert.length &&

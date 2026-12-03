@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { setActivePinia, createPinia } from "pinia";
-import { buildTree } from "~/utils/tree";
 import { useDeckStore } from "~/stores/useDeckStore";
 import { useDeckSync } from "~/stores/useDeckSync";
 
@@ -21,8 +20,24 @@ const seedTreeWithA = (store: ReturnType<typeof useDeckStore>) => {
     [
       SLIDE,
       buildTree([
-        { id: "root-id", slides: SLIDE, name: "root", path: ROOT_PATH, type: "core.group", reference: null, sort_order: 0 },
-        { id: A, slides: SLIDE, name: "a", path: aPath, type: "core.group", reference: null, sort_order: 0 },
+        {
+          id: "root-id",
+          slides: SLIDE,
+          name: "root",
+          path: ROOT_PATH,
+          type: "core.group",
+          reference: null,
+          sort_order: 0,
+        },
+        {
+          id: A,
+          slides: SLIDE,
+          name: "a",
+          path: aPath,
+          type: "core.group",
+          reference: null,
+          sort_order: 0,
+        },
       ] as any),
     ],
   ]);

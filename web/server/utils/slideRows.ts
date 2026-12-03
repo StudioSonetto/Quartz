@@ -1,5 +1,5 @@
-import type { db } from "~~/server/db";
-import { nodes, slides } from "~~/server/db/schema";
+import { db } from "~~/server/db";
+import { decks, nodes, slides } from "~~/server/db/schema";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -31,3 +31,15 @@ export async function insertBlankSlide(
 
   return { ...slide, root };
 }
+
+export const createBlankDeck = (owner: string, title?: string) =>
+  db.transaction(async (tx) => {
+    const [deck] = await tx
+      .insert(decks)
+      .values({ lapidarist: owner, ...(title && { title }) })
+      .returning();
+
+    await insertBlankSlide(tx, deck!.id, 0);
+
+    return deck!;
+  });

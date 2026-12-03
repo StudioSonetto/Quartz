@@ -1,4 +1,4 @@
-const spaRoutes = ["/atelier", "/auth", "/live", "/discord"];
+const spaRoutes = ["/atelier", "/auth", "/live", "/discord", "/oauth"];
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-08-05",
@@ -78,6 +78,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     discordBotToken: "",
     discordClientSecret: "",
+    viewPassSecret: "",
     polarAccessToken: "",
     polarWebhookSecret: "",
     polarServer: "",

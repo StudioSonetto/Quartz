@@ -1,7 +1,7 @@
 <div align="center">
   <img src="https://github.com/user-attachments/assets/12754ced-aa32-4c01-94b2-8490f2876c57" width="150" alt="Quartz Logo" />
   <h3>Quartz</h3>
-  <p>Open core slides engine; built for ambitious presentations.</p>
+  <p>Quartz is open-core presentation software for 3D and interactive slides.</p>
   <div>
     <img src="https://img.shields.io/github/stars/StudioSonetto/Quartz?style=for-the-badge" alt="Stars" />
     <img src="https://img.shields.io/github/license/StudioSonetto/Quartz?style=for-the-badge" alt="License" />

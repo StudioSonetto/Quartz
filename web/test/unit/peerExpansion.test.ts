@@ -1,5 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { expandComponentsToPeers } from "../../server/utils/peers";
+
+const layout = (await import("~/modules/core/components/layout/data")) as {
+  default: ComponentTypeData;
+};
+
+beforeAll(() => {
+  registerTypeData({ nodeTypes: [], componentTypes: [layout.default] });
+});
 
 const row = (node: string, type: string, data: Record<string, any>) => ({
   node,
@@ -9,8 +17,12 @@ const row = (node: string, type: string, data: Record<string, any>) => ({
 
 const peers =
   (map: Record<string, string[]>, unsynced: Record<string, string[]> = {}) =>
-  (node: string, type: string) =>
-    unsynced[node]?.includes(type) ? [] : (map[node] ?? []);
+  (node: string) =>
+    (map[node] ?? []).map((id) => ({
+      id,
+      from: { path: "root.a", unsynced: unsynced[node] ?? [] },
+      to: { path: "root.a", unsynced: [] },
+    }));
 
 describe("expandComponentsToPeers", () => {
   it("returns rows untouched when there are no peers", () => {
@@ -61,10 +73,12 @@ describe("expandComponentsToPeers", () => {
     const out = expandComponentsToPeers(rows, peers({ a: ["b"] }));
 
     expect(out).toHaveLength(4);
-    expect(out.filter((r) => r.node === "b").map((r) => r.type).sort()).toEqual([
-      "core.transform",
-      "core.typography",
-    ]);
+    expect(
+      out
+        .filter((r) => r.node === "b")
+        .map((r) => r.type)
+        .sort(),
+    ).toEqual(["core.transform", "core.typography"]);
   });
 
   it("leaves an unsynced type on its own node", () => {
@@ -89,5 +103,41 @@ describe("expandComponentsToPeers", () => {
     expect(out[1]!.data).not.toBe(out[0]!.data);
     out[0]!.data.position.x = 9;
     expect(out[1]!.data.position.x).toBe(1);
+  });
+});
+
+describe("linkedData", () => {
+  const data = { mode: "grid", background: { type: "colour", value: "#000" } };
+  const own = { mode: "free", background: { type: "none" } };
+  const at = (unsynced: string[]) => ({ path: "root", unsynced });
+
+  it("sends only the background to a root that unsynced its layout", () => {
+    expect(
+      linkedData("core.layout", at([]), at(["core.layout"]), data, own),
+    ).toEqual({ mode: "free", background: data.background });
+  });
+
+  it("keeps a peer's own background when it unsynced that channel", () => {
+    expect(
+      linkedData(
+        "core.layout",
+        at([]),
+        at(["core.layout.background"]),
+        data,
+        own,
+      ),
+    ).toEqual({ mode: "grid", background: own.background });
+  });
+
+  it("shares nothing when both channels are off on either side", () => {
+    expect(
+      linkedData(
+        "core.layout",
+        at(["core.layout", "core.layout.background"]),
+        at([]),
+        data,
+        own,
+      ),
+    ).toBeUndefined();
   });
 });

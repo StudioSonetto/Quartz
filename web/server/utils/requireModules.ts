@@ -40,6 +40,5 @@ export async function requireAllowance(
     )
     .limit(1);
 
-  if (over.length)
-    throw createError({ statusCode: 403, statusMessage: "Module locked" });
+  if (over.length) throw quartzError(403, "module-locked", "Module locked");
 }

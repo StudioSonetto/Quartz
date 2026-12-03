@@ -28,11 +28,22 @@ const channels = computed(() => {
   return [
     { value: "name" as SyncChannel, label: "name", icon: "i-carbon-tag" },
     { value: "locked" as SyncChannel, label: "lock", icon: "i-carbon-locked" },
-    ...[...types].map((type) => ({
-      value: type as SyncChannel,
-      label: type.split(".").at(-1) ?? type,
-      icon: getComponentType(type)?.icon ?? "i-carbon-help",
-    })),
+    ...[...types].flatMap((type) => {
+      const icon = getComponentType(type)?.icon ?? "i-carbon-help";
+
+      return [
+        {
+          value: type as SyncChannel,
+          label: type.split(".").at(-1) ?? type,
+          icon,
+        },
+        ...fieldChannelsOf(type).map((field) => ({
+          value: `${type}.${field}` as SyncChannel,
+          label: field,
+          icon,
+        })),
+      ];
+    }),
   ];
 });
 

@@ -38,5 +38,6 @@ useSeoMeta({
   ogTitle: page.value.title,
   description: page.value.description,
   ogDescription: page.value.description,
+  robots: page.value.unlisted ? "noindex, nofollow" : undefined,
 });
 </script>

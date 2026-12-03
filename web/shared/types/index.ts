@@ -87,21 +87,27 @@ export interface NodeRenderer {
   render: (node: Tree, ctx: RenderContext) => RenderResult;
 }
 
-export interface ComponentTypeDef {
+export interface ComponentTypeData {
   type: ComponentType;
-  icon: string;
-  inspector: Component;
   defaultData: () => Record<string, any>;
   optional?: boolean;
   only?: NodeType[];
   migrate?: (data: Record<string, any>) => Record<string, any>;
-  fonts?: (data: Record<string, any>) => (string | undefined)[];
   // Fields auto-key never animates.
   unkeyed?: string[];
   units?: Record<string, string>;
   clock?: (
     data: Record<string, any>,
   ) => { end: number; loops: boolean } | undefined;
+  ai?: { fields: string[] };
+  // Fields that sync on their own channel, `<type>.<field>`.
+  syncFields?: string[];
+}
+
+export interface ComponentTypeDef extends ComponentTypeData {
+  icon: string;
+  inspector: Component;
+  fonts?: (data: Record<string, any>) => (string | undefined)[];
 }
 
 export type DefaultComponent =
@@ -148,15 +154,22 @@ export interface NavigateGesture {
   zoom: (delta: number) => void;
 }
 
-export interface NodeTypeDef {
+export interface NodeTypeData {
   type: NodeType;
   label: string;
-  icon: string;
   accepts: NodeType[];
-  defaultComponents: DefaultComponent[];
-  renderer: NodeRenderer;
-  creatable?: boolean;
   parents?: NodeType[];
+  defaultComponents: DefaultComponent[];
+  creatable?: boolean;
+  sizing?: "free" | "fixed" | "derived";
+  // Claude may create this type.
+  ai?: boolean;
+  createdWith?: Partial<Record<ComponentType, Record<string, unknown>>>;
+}
+
+export interface NodeTypeDef extends NodeTypeData {
+  icon: string;
+  renderer: NodeRenderer;
   onMount?: (nodeId: string) => void;
   onCreate?: (nodeId: string) => void;
   onDelete?: (nodeId: string) => void;
@@ -169,7 +182,6 @@ export interface NodeTypeDef {
   handles?: HandleDef;
   hitTest?: "element" | "contents";
   asset?: AssetDropDef;
-  sizing?: "free" | "fixed" | "derived";
   editing?: (node: Tree) => boolean;
 }
 

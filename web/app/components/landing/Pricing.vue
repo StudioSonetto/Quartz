@@ -19,7 +19,7 @@
           </th>
           <th>
             <h3>Pro</h3>
-            <p>7 days free trial.</p>
+            <p>${{ PRO_PRICE }} / month, 7 days free trial.</p>
           </th>
         </tr>
       </thead>

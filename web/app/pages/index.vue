@@ -36,10 +36,71 @@ onMounted(() => {
 
 onBeforeUnmount(() => lenis?.destroy());
 
+const title = "Quartz: 3D & Interactive Presentation Software";
+
 useSeoMeta({
-  title: "Quartz",
-  ogTitle: "Quartz",
-  description: "Open core slides engine; built for ambitious presenters.",
-  ogDescription: "Open core slides engine; built for ambitious presenters.",
+  title,
+  ogTitle: title,
+  description: TAGLINE,
+  ogDescription: TAGLINE,
+});
+
+const absolute = (path: string) => withSiteUrl(path).value;
+const home = absolute("/");
+const org = `${home}#org`;
+
+useHead({
+  script: [
+    {
+      type: "application/ld+json",
+      innerHTML: JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": org,
+            name: "Sonetto",
+            url: home,
+            logo: absolute("/favicon.svg"),
+            sameAs: [GITHUB_URL, DISCORD_URL],
+          },
+          {
+            "@type": "SoftwareApplication",
+            name: "Quartz",
+            url: home,
+            description: TAGLINE,
+            image: absolute("/images/og-image.png"),
+            applicationCategory: "BusinessApplication",
+            operatingSystem: "Web browser",
+            publisher: { "@id": org },
+            offers: [
+              {
+                "@type": "Offer",
+                name: "Basic",
+                price: "0",
+                priceCurrency: "USD",
+              },
+              {
+                "@type": "Offer",
+                name: "Pro",
+                price: String(PRO_PRICE),
+                priceCurrency: "USD",
+                priceSpecification: {
+                  "@type": "UnitPriceSpecification",
+                  price: PRO_PRICE,
+                  priceCurrency: "USD",
+                  referenceQuantity: {
+                    "@type": "QuantitativeValue",
+                    value: 1,
+                    unitCode: "MON",
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    },
+  ],
 });
 </script>

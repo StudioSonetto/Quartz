@@ -1,0 +1,694 @@
+import { serverSupabaseServiceRole } from "#supabase/server";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { and, asc, eq, gte, or, sql } from "drizzle-orm";
+import type { H3Event } from "h3";
+import { z } from "zod";
+import { db } from "~~/server/db";
+import { components, decks, nodes, slides } from "~~/server/db/schema";
+import { planTree, type BuildNode } from "./build";
+import { loadDeck, ownedDeck } from "./deck";
+import { outline, planText } from "./deckText";
+import { planFields } from "./edit";
+import { readTree } from "./read";
+
+class Refusal extends Error {}
+
+function refuse(message: string): never {
+  throw new Refusal(message);
+}
+
+const REASONS: Record<QuartzErrorCode, string> = {
+  "no-deck": "No deck with that id in your account",
+  "deck-limit":
+    "The free plan's deck limit is reached. Delete a deck in Quartz, or upgrade to Pro.",
+  "module-locked": "This needs Pro. Upgrade in Quartz to use it.",
+  "last-slide": "A deck keeps at least one slide",
+};
+
+function reasonOf(error: unknown) {
+  if (error instanceof Refusal) return error.message;
+
+  const code = errorCode(error);
+
+  if (code) return REASONS[code];
+
+  console.error("mcp tool failed", error);
+
+  return "Something went wrong";
+}
+
+const reply = (value: unknown) => ({
+  content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
+});
+
+const colour = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/)
+  .describe("hex colour, e.g. #1A1A1A");
+
+const paint = z.union([
+  z.object({ type: z.literal("colour"), value: colour }),
+  z.object({ type: z.literal("none") }),
+]);
+
+const componentPatches = z
+  .object({
+    "core.layout": z
+      .object({
+        mode: z
+          .enum(["free", "grid"])
+          .describe(
+            "grid lays the children out; free leaves them where they are",
+          ),
+        direction: z
+          .enum(["vertical", "horizontal"])
+          .describe("vertical: rows of `columns` cells; horizontal: one row"),
+        columns: z.number().int().min(1).max(12),
+        gap: z.number().min(0).describe("px between cells"),
+        padding: z.number().min(0).describe("px inside the edge"),
+        align: z
+          .enum(["start", "center", "end"])
+          .describe("vertical position of each child in its cell"),
+        justify: z
+          .enum(["start", "center", "end"])
+          .describe("horizontal position of each child in its cell"),
+        fill: z
+          .boolean()
+          .describe(
+            "columns share the width and children fill them, so text wraps",
+          ),
+        background: paint,
+      })
+      .partial()
+      .passthrough(),
+    "core.typography": z
+      .object({
+        content: z.string().describe("plain text"),
+        size: z.number().min(8).max(400).describe("px, on a 1920×1080 slide"),
+        colour,
+        alignment: z.enum(["left", "center", "right", "justify"]),
+      })
+      .partial()
+      .passthrough(),
+    "core.shape": z
+      .object({
+        fill: paint,
+        stroke: paint,
+        strokeWidth: z.number().min(0).describe("px"),
+      })
+      .partial()
+      .passthrough(),
+    "core.media": z
+      .object({
+        src: z.string().describe("an asset name from read_deck's `assets`"),
+        fit: z.enum(["cover", "contain", "fill"]),
+      })
+      .partial()
+      .passthrough(),
+  })
+  .partial()
+  .catchall(z.record(z.unknown()))
+  .describe("component type → the fields to set");
+
+type Patches = z.infer<typeof componentPatches>;
+
+const buildNode: z.ZodType<BuildNode> = z.lazy(() =>
+  z.object({
+    type: z.string().describe("a node type, e.g. core.group or core.text"),
+    name: z.string().optional(),
+    components: componentPatches.optional(),
+    children: z.array(buildNode).optional(),
+  }),
+) as z.ZodType<BuildNode>;
+
+const deckId = z.string().uuid().describe("a deck id from list_decks");
+
+const asEdits = (node: string, patches: Patches) =>
+  Object.entries(patches).map(([component, patch]) => ({
+    node,
+    component: component as ComponentType,
+    patch: patch as Record<string, unknown>,
+  }));
+
+async function editable(userId: string, deck: string) {
+  const loaded = await loadDeck(userId, deck);
+
+  if (loaded.deck.is_template)
+    refuse(
+      "This is a template. Make a deck from it with create_deck, then edit that deck.",
+    );
+
+  return loaded;
+}
+
+const touch = (tx: Pick<Tx, "update">, deck: string) =>
+  tx.update(decks).set({ last_modified: new Date() }).where(eq(decks.id, deck));
+
+type Edit = { node: string; component: ComponentType; patch: object };
+
+const setsLayout = (edit: Edit) =>
+  edit.component === "core.layout" &&
+  Object.keys(edit.patch).some((key) => key !== "background");
+
+// Unlinks a root's layout first, or one slide's layout would reach every slide.
+async function writeFields(
+  tx: Tx,
+  deckNodes: NodeModel[],
+  edits: Edit[],
+  write: ComponentRow[],
+) {
+  const written = new Set(write.map((row) => componentKey(row.node, row.type)));
+  const roots = new Set(
+    edits
+      .filter((edit) => written.has(componentKey(edit.node, edit.component)))
+      .filter(setsLayout)
+      .map((edit) => edit.node),
+  );
+
+  for (const node of deckNodes) {
+    if (!roots.has(node.id) || node.path !== ROOT_PATH) continue;
+    if (!syncs(node, "core.layout")) continue;
+
+    node.unsynced = [...unsyncedOf(node), "core.layout"];
+    await tx
+      .update(nodes)
+      .set({ unsynced: node.unsynced })
+      .where(eq(nodes.id, node.id));
+  }
+
+  const peers = await lookupPeers(
+    tx,
+    write.map((row) => row.node),
+  );
+
+  await writeWithPeers(tx, write, peers);
+}
+
+async function lockedTypes(userId: string, types: string[]) {
+  const locked = await lockedModulesIn(userId, types);
+
+  return (type: NodeType) => locked.includes(moduleOf(type));
+}
+
+const typesIn = (tree: BuildNode[]): string[] =>
+  tree.flatMap((item) => [item.type, ...typesIn(item.children ?? [])]);
+
+const slideIndexOf = (deckSlides: { id: string; index: number }[]) =>
+  new Map(deckSlides.map((slide) => [slide.id, slide.index]));
+
+function planOrRefuse(
+  parent: Parameters<typeof planTree>[0],
+  tree: BuildNode[],
+  paid: (type: NodeType) => boolean,
+  at: string,
+) {
+  const plan = planTree(parent, tree, paid);
+
+  if ("error" in plan) refuse(plan.error.replace(/^slides\[/, `${at}[`));
+
+  return plan as Exclude<typeof plan, { error: string }>;
+}
+
+async function readDeck(event: H3Event, userId: string, deck: string) {
+  const bucket = serverSupabaseServiceRole(event).storage.from("assets");
+  const [loaded, assets] = await Promise.all([
+    loadDeck(userId, deck),
+    listFolder(bucket, deck).then(
+      (names) => names ?? [],
+      () => [],
+    ),
+  ]);
+
+  return {
+    deck,
+    title: loaded.deck.title,
+    slides: readTree(loaded.nodes, loaded.rows, slideIndexOf(loaded.slides)),
+    assets,
+  };
+}
+
+export function buildServer(event: H3Event, userId: string) {
+  const server = new McpServer({ name: "quartz", version: "1.0.0" });
+
+  const tool = <Shape extends z.ZodRawShape>(
+    name: string,
+    description: string,
+    inputSchema: Shape,
+    run: (args: z.objectOutputType<Shape, z.ZodTypeAny>) => Promise<unknown>,
+  ) =>
+    server.registerTool(name, { description, inputSchema }, (async (
+      args: z.objectOutputType<Shape, z.ZodTypeAny>,
+    ) => {
+      try {
+        return reply(await run(args));
+      } catch (error) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: reasonOf(error) }],
+        };
+      }
+    }) as any);
+
+  const creatable = allNodeData()
+    .filter((def) => def.ai)
+    .map((def) => def.type)
+    .join(", ");
+
+  const building = [
+    "Compose with layout, never positions: put children in a core.group whose core.layout has mode grid, and set direction, columns, gap, padding, align and justify.",
+    "Each slide's root (its single top node) can itself be the layout container, so a lone centred title needs no wrapper group.",
+    `Node types you can create: ${creatable}.`,
+    "Sizes are px on a 1920×1080 slide.",
+  ].join(" ");
+
+  tool(
+    "list_decks",
+    "List the user's Quartz decks, newest first.",
+    {},
+    async () => {
+      const own = await decksOf(userId, {
+        id: decks.id,
+        title: decks.title,
+        last_modified: decks.last_modified,
+        is_template: decks.is_template,
+      });
+
+      return own
+        .filter((deck) => !deck.is_template)
+        .map(({ is_template: _, ...deck }) => deck);
+    },
+  );
+
+  tool(
+    "list_templates",
+    "List Quartz templates, with the first texts on each slide so you can tell what each is for.",
+    {},
+    async () => {
+      const templates = await db
+        .select({ id: decks.id, title: decks.title })
+        .from(decks)
+        .where(eq(decks.is_template, true))
+        .orderBy(asc(decks.title));
+
+      return Promise.all(
+        templates.map(async (template) => {
+          const rows = await deckRows(template.id);
+          const index = slideIndexOf(rows.slides);
+          const textNodes = rows.nodes.map((node) => ({
+            ...node,
+            slide: index.get(node.slides) ?? 0,
+          }));
+
+          return {
+            ...template,
+            slides: outline(textNodes, rows.rows).map((slide) => ({
+              index: slide.slide,
+              texts: slide.texts.slice(0, 2).map((text) => text.text),
+            })),
+          };
+        }),
+      );
+    },
+  );
+
+  tool(
+    "create_deck",
+    "Create a deck: a copy of a template, or a blank deck with one empty slide. Returns the deck as read_deck does. Fill the empty slide with add_nodes on its root, and add more with build_slides.",
+    {
+      template: z
+        .string()
+        .uuid()
+        .optional()
+        .describe("a template id from list_templates"),
+      title: z.string().min(1).max(200).optional(),
+    },
+    async ({ template, title }) => {
+      const [source] = await Promise.all([
+        template && findTemplate(template),
+        requireDeckRoom(userId),
+      ]);
+
+      if (template && !source) refuse("No template with that id");
+
+      const deck = source
+        ? await copyDeck(event, source, userId, title ? { title } : {})
+        : await createBlankDeck(userId, title);
+
+      return readDeck(event, userId, deck.id);
+    },
+  );
+
+  tool(
+    "read_deck",
+    "Read a deck: its slides as node trees, each node with the fields you may change, plus `assets`, the only valid core.media src values. A node with `locked` can't be changed; tell the user why.",
+    { deck: deckId },
+    ({ deck }) => readDeck(event, userId, deck),
+  );
+
+  tool(
+    "build_slides",
+    `Add whole slides to a deck. ${building} Each slide may set its root's core.layout, and lists its top-level nodes. Its layout is that slide's own, except the background, which reaches every slide still linked for background, so slides in one call can't each keep a different background.`,
+    {
+      deck: deckId,
+      at: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe("slide index to insert at; default the end"),
+      slides: z
+        .array(
+          z.object({
+            layout: componentPatches.shape["core.layout"].optional(),
+            nodes: z.array(buildNode),
+          }),
+        )
+        .min(1),
+    },
+    async ({ deck, at, slides: wanted }) => {
+      const [loaded, paid] = await Promise.all([
+        editable(userId, deck),
+        lockedTypes(
+          userId,
+          wanted.flatMap((slide) => typesIn(slide.nodes)),
+        ),
+      ]);
+      const start = Math.min(at ?? loaded.slides.length, loaded.slides.length);
+
+      const planned = wanted.map((slide, i) => {
+        const id = crypto.randomUUID();
+        const root = crypto.randomUUID();
+        const layout = slide.layout ?? {};
+        const layoutError = checkAiPatch("core.group", "core.layout", layout);
+
+        if (layoutError) refuse(`slides[${i}].layout: ${layoutError}`);
+
+        const plan = planOrRefuse(
+          { path: ROOT_PATH, type: "core.group", slides: id, nextOrder: 0 },
+          slide.nodes,
+          paid,
+          `slides[${i}].nodes`,
+        );
+
+        return { id, root, layout, ...plan };
+      });
+
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: decks.id })
+          .from(decks)
+          .where(eq(decks.id, deck))
+          .for("update");
+        await tx
+          .update(slides)
+          .set({ index: sql`${slides.index} + ${wanted.length}` })
+          .where(and(eq(slides.deck, deck), gte(slides.index, start)));
+
+        for (const [i, slide] of planned.entries()) {
+          await insertBlankSlide(tx, deck, start + i, slide);
+          await adoptFromPeers(tx, (t) => eq(t.slides, slide.id));
+
+          if (slide.nodes.length) await tx.insert(nodes).values(slide.nodes);
+          await writeWithPeers(tx, slide.rows, NO_PEERS);
+
+          if (!Object.keys(slide.layout).length) continue;
+
+          const rootNodes = await tx
+            .select()
+            .from(nodes)
+            .where(eq(nodes.id, slide.root));
+          const rootRows = (await tx
+            .select({
+              node: components.node,
+              type: components.type,
+              data: components.data,
+            })
+            .from(components)
+            .where(eq(components.node, slide.root))) as ComponentRow[];
+          const edits = asEdits(slide.root, { "core.layout": slide.layout });
+          const { write } = planFields(
+            rootNodes,
+            normaliseComponents(rootNodes, rootRows),
+            edits,
+          );
+
+          await writeFields(tx, rootNodes, edits, write);
+        }
+
+        await touch(tx, deck);
+      });
+
+      return readDeck(event, userId, deck);
+    },
+  );
+
+  tool(
+    "add_nodes",
+    `Add nodes inside an existing node (a slide root or a group). ${building}`,
+    {
+      deck: deckId,
+      parent: z.string().uuid().describe("the node to add into"),
+      nodes: z.array(buildNode).min(1),
+    },
+    async ({ deck, parent, nodes: wanted }) => {
+      const [loaded, paid] = await Promise.all([
+        editable(userId, deck),
+        lockedTypes(userId, typesIn(wanted)),
+      ]);
+      const into =
+        loaded.nodes.find((node) => node.id === parent) ??
+        refuse("That parent isn't in this deck");
+
+      if (into.locked) refuse("That parent is locked in Quartz");
+
+      const siblings = loaded.nodes.filter(
+        (node) =>
+          node.slides === into.slides && parentPath(node.path) === into.path,
+      );
+      const { nodes: created, rows } = planOrRefuse(
+        {
+          path: into.path,
+          type: into.type,
+          slides: into.slides,
+          nextOrder:
+            Math.max(-1, ...siblings.map((node) => node.sort_order)) + 1,
+        },
+        wanted,
+        paid,
+        "nodes",
+      );
+
+      await db.transaction(async (tx) => {
+        await tx.insert(nodes).values(created);
+        await writeWithPeers(tx, rows, NO_PEERS);
+        await touch(tx, deck);
+      });
+
+      return {
+        added: created
+          .filter((node) => parentPath(node.path) === into.path)
+          .map((node) => node.id),
+      };
+    },
+  );
+
+  tool(
+    "set_fields",
+    "Change fields on existing nodes. Only the fields read_deck lists are writable. Edits that can't be made come back in `skipped` with a reason to tell the user; the rest are written. Changing a slide root's layout (other than its background) unlinks that layout from the other slides, so it affects that slide only. The background syncs on its own, so a background change reaches every slide still linked for background.",
+    {
+      deck: deckId,
+      edits: z
+        .array(
+          z.object({ node: z.string().uuid(), components: componentPatches }),
+        )
+        .min(1),
+    },
+    async ({ deck, edits }) => {
+      const loaded = await editable(userId, deck);
+      const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
+      const { write, skipped } = planFields(
+        loaded.nodes,
+        normaliseComponents(loaded.nodes, loaded.rows),
+        flat,
+      );
+
+      if (write.length)
+        await db.transaction(async (tx) => {
+          await writeFields(tx, loaded.nodes, flat, write);
+          await touch(tx, deck);
+        });
+
+      return { written: write.length, skipped };
+    },
+  );
+
+  tool(
+    "set_text",
+    "Replace the text of text boxes, keeping each box's styling. Stay near each box's current length so the layout holds. Boxes that can't be changed come back in `skipped` with a reason to tell the user.",
+    {
+      deck: deckId,
+      edits: z
+        .array(z.object({ node: z.string().uuid(), text: z.string() }))
+        .min(1),
+    },
+    async ({ deck, edits }) => {
+      const loaded = await editable(userId, deck);
+      const rows = normaliseComponents(loaded.nodes, loaded.rows);
+      const text = planText(loaded.nodes, rows, edits);
+      const plain = new Map(edits.map((edit) => [edit.node, edit.text]));
+      const runs = new Map(
+        text.write.map((row) => [row.node, row.data.content]),
+      );
+      const flat = text.write.map((row) => ({
+        node: row.node,
+        component: "core.typography" as const,
+        patch: { content: plain.get(row.node)! },
+      }));
+      const fields = planFields(loaded.nodes, rows, flat);
+      const write = fields.write.map((row) => keepMarks(row, plain, runs));
+
+      if (write.length)
+        await db.transaction(async (tx) => {
+          await writeFields(tx, loaded.nodes, flat, write);
+          await touch(tx, deck);
+        });
+
+      return {
+        written: write.length,
+        skipped: [...text.skipped, ...fields.skipped],
+      };
+    },
+  );
+
+  tool(
+    "remove_nodes",
+    "Remove nodes and everything inside them. A slide root can't be removed; use remove_slides.",
+    {
+      deck: deckId,
+      nodes: z.array(z.string().uuid()).min(1),
+    },
+    async ({ deck, nodes: ids }) => {
+      const loaded = await editable(userId, deck);
+      const byId = new Map(loaded.nodes.map((node) => [node.id, node]));
+      const skipped: { node: string; reason: string }[] = [];
+      const gone: NodeModel[] = [];
+
+      const refusalFor = (node?: NodeModel) => {
+        if (!node) return "not in this deck";
+        if (node.path === ROOT_PATH)
+          return "a slide root can't be removed; use remove_slides";
+        if (node.locked) return "locked in Quartz";
+      };
+
+      for (const id of new Set(ids)) {
+        const node = byId.get(id);
+        const reason = refusalFor(node);
+
+        if (reason) skipped.push({ node: id, reason });
+        else gone.push(node!);
+      }
+
+      if (gone.length)
+        await db.transaction(async (tx) => {
+          await tx
+            .delete(nodes)
+            .where(
+              or(...gone.map((node) => inSubtree(node.slides, node.path))),
+            );
+          await touch(tx, deck);
+        });
+
+      return { removed: gone.length, skipped };
+    },
+  );
+
+  tool(
+    "remove_slides",
+    "Remove slides by index. A deck keeps at least one slide.",
+    {
+      deck: deckId,
+      slides: z.array(z.number().int().min(0)).min(1),
+    },
+    async ({ deck, slides: indexes }) => {
+      const loaded = await editable(userId, deck);
+      const byIndex = new Map(
+        loaded.slides.map((slide) => [slide.index, slide.id]),
+      );
+      const skipped: { slide: number; reason: string }[] = [];
+      let removed = 0;
+
+      for (const index of new Set(indexes)) {
+        const id = byIndex.get(index);
+
+        if (!id) {
+          skipped.push({ slide: index, reason: "no slide at that index" });
+          continue;
+        }
+
+        try {
+          await deleteSlide(event, deck, id);
+          removed++;
+        } catch (error) {
+          if (errorCode(error) !== "last-slide") throw error;
+          skipped.push({
+            slide: index,
+            reason: REASONS["last-slide"],
+          });
+        }
+      }
+
+      if (removed) await touch(db, deck);
+
+      return { removed, skipped };
+    },
+  );
+
+  tool(
+    "show_deck",
+    "Show the deck to the user.",
+    { deck: deckId },
+    async ({ deck }) => {
+      const { title } = await ownedDeck(userId, deck);
+
+      return {
+        deck,
+        title,
+        url: `${getSiteConfig(event).url}/atelier/${deck}`,
+      };
+    },
+  );
+
+  return server;
+}
+
+// A state copy of the old text gets the new text with the box's own marks.
+function keepMarks(
+  row: ComponentRow,
+  plain: Map<string, string>,
+  runs: Map<string, unknown>,
+): ComponentRow {
+  const content = runs.get(row.node);
+
+  if (row.type === "core.typography")
+    return { ...row, data: { ...row.data, content } };
+
+  if (row.type !== "core.base") return row;
+
+  const states = { ...row.data.states };
+
+  for (const [name, state] of Object.entries<any>(states)) {
+    const copy = state?.overrides?.["core.typography"];
+
+    if (copy?.content !== plain.get(row.node)) continue;
+
+    states[name] = {
+      ...state,
+      overrides: {
+        ...state.overrides,
+        "core.typography": { ...copy, content },
+      },
+    };
+  }
+
+  return { ...row, data: { ...row.data, states } };
+}

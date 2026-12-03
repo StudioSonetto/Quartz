@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { setActivePinia, createPinia } from "pinia";
-import { buildTree } from "~/utils/tree";
 import { useDeckStore } from "~/stores/useDeckStore";
 import { useDeckSync } from "~/stores/useDeckSync";
 
 const hoisted = vi.hoisted(() => {
-  const calls: Array<{ url: string; body: any; resolve: (v: any) => void }> = [];
+  const calls: Array<{ url: string; body: any; resolve: (v: any) => void }> =
+    [];
   const fetchMock = (url: string, opts: any) => {
     let resolve!: (v: any) => void;
     const promise = new Promise((res) => {
@@ -127,7 +127,12 @@ describe("reorderNodes", () => {
     store.trees = new Map([
       [
         SLIDE,
-        buildTree([root(), mk(G, gPath, 0), mk(A, pPath, 0), mk(C, cPath, 0)] as any),
+        buildTree([
+          root(),
+          mk(G, gPath, 0),
+          mk(A, pPath, 0),
+          mk(C, cPath, 0),
+        ] as any),
       ],
     ]);
 
