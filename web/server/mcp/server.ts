@@ -1,10 +1,12 @@
 import { serverSupabaseServiceRole } from "#supabase/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, asc, eq, gte, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { z } from "zod";
 import { db } from "~~/server/db";
 import { components, decks, nodes, slides } from "~~/server/db/schema";
+import { APP_URI, registerDeckApp } from "./app";
 import { planTree, type BuildNode } from "./build";
 import { loadDeck, ownedDeck } from "./deck";
 import { outline, planText } from "./deckText";
@@ -39,6 +41,11 @@ function reasonOf(error: unknown) {
 
 const reply = (value: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
+});
+
+const failure = (error: unknown) => ({
+  isError: true,
+  content: [{ type: "text" as const, text: reasonOf(error) }],
 });
 
 const colour = z
@@ -219,24 +226,62 @@ async function readDeck(event: H3Event, userId: string, deck: string) {
 export function buildServer(event: H3Event, userId: string) {
   const server = new McpServer({ name: "quartz", version: "1.0.0" });
 
+  const site = getSiteConfig(event).url;
+  const atelierUrl = (deck: string) => `${site}/atelier/${deck}`;
+
+  type Run<Shape extends z.ZodRawShape> = (
+    args: z.objectOutputType<Shape, z.ZodTypeAny> & { deck?: string },
+  ) => Promise<unknown>;
+
+  const guarded = <A>(
+    run: (args: A) => Promise<object>,
+    onError?: (args: A) => object,
+  ) =>
+    (async (args: A) => {
+      try {
+        return await run(args);
+      } catch (error) {
+        return { ...failure(error), ...onError?.(args) };
+      }
+    }) as any;
+
   const tool = <Shape extends z.ZodRawShape>(
     name: string,
     description: string,
     inputSchema: Shape,
-    run: (args: z.objectOutputType<Shape, z.ZodTypeAny>) => Promise<unknown>,
+    run: Run<Shape>,
   ) =>
-    server.registerTool(name, { description, inputSchema }, (async (
-      args: z.objectOutputType<Shape, z.ZodTypeAny>,
-    ) => {
-      try {
-        return reply(await run(args));
-      } catch (error) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: reasonOf(error) }],
-        };
-      }
-    }) as any);
+    server.registerTool(
+      name,
+      { description, inputSchema },
+      guarded(async (args: Parameters<typeof run>[0]) =>
+        reply(await run(args)),
+      ),
+    );
+
+  // Naming the deck lets the in-chat page show it, even after a refusal.
+  const showing = (deck?: string) =>
+    deck ? { structuredContent: { deck } } : {};
+
+  const deckTool = <Shape extends z.ZodRawShape>(
+    name: string,
+    description: string,
+    inputSchema: Shape,
+    run: Run<Shape>,
+  ) =>
+    registerAppTool(
+      server,
+      name,
+      { description, inputSchema, _meta: { ui: { resourceUri: APP_URI } } },
+      guarded(
+        async (args: Parameters<typeof run>[0]) => {
+          const value = (await run(args)) as { deck?: string };
+
+          return { ...reply(value), ...showing(args.deck ?? value.deck) };
+        },
+        (args) => showing(args.deck),
+      ),
+    );
 
   const creatable = allNodeData()
     .filter((def) => def.ai)
@@ -295,7 +340,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  tool(
+  deckTool(
     "create_deck",
     "Create a deck: a copy of a template, or a blank deck with one empty slide. Returns the deck as read_deck does. Fill the empty slide with add_nodes on its root, and add more with build_slides.",
     {
@@ -329,7 +374,7 @@ export function buildServer(event: H3Event, userId: string) {
     ({ deck }) => readDeck(event, userId, deck),
   );
 
-  tool(
+  deckTool(
     "build_slides",
     `Add whole slides to a deck. ${building} Each slide may set its root's core.layout, and lists its top-level nodes. Its layout is that slide's own, except the background, which reaches every slide still linked for background, so slides in one call can't each keep a different background.`,
     {
@@ -426,7 +471,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  tool(
+  deckTool(
     "add_nodes",
     `Add nodes inside an existing node (a slide root or a group). ${building}`,
     {
@@ -476,7 +521,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  tool(
+  deckTool(
     "set_fields",
     "Change fields on existing nodes. Only the fields read_deck lists are writable. Edits that can't be made come back in `skipped` with a reason to tell the user; the rest are written. Changing a slide root's layout (other than its background) unlinks that layout from the other slides, so it affects that slide only. The background syncs on its own, so a background change reaches every slide still linked for background.",
     {
@@ -506,7 +551,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  tool(
+  deckTool(
     "set_text",
     "Replace the text of text boxes, keeping each box's styling. Stay near each box's current length so the layout holds. Boxes that can't be changed come back in `skipped` with a reason to tell the user.",
     {
@@ -544,7 +589,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  tool(
+  deckTool(
     "remove_nodes",
     "Remove nodes and everything inside them. A slide root can't be removed; use remove_slides.",
     {
@@ -586,7 +631,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  tool(
+  deckTool(
     "remove_slides",
     "Remove slides by index. A deck keeps at least one slide.",
     {
@@ -627,9 +672,9 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  tool(
+  deckTool(
     "show_deck",
-    "Show the deck to the user.",
+    "Show the deck to the user: it plays in the chat, with a link to edit it in Quartz.",
     { deck: deckId },
     async ({ deck }) => {
       const { title } = await ownedDeck(userId, deck);
@@ -637,9 +682,34 @@ export function buildServer(event: H3Event, userId: string) {
       return {
         deck,
         title,
-        url: `${getSiteConfig(event).url}/atelier/${deck}`,
+        url: atelierUrl(deck),
       };
     },
+  );
+
+  registerDeckApp(server, site);
+
+  registerAppTool(
+    server,
+    "live_link",
+    {
+      description: "A one-hour link that plays the deck without signing in.",
+      inputSchema: { deck: deckId },
+      _meta: { ui: { resourceUri: APP_URI, visibility: ["app"] } },
+    },
+    guarded(async ({ deck }: { deck: string }) => {
+      const { title } = await ownedDeck(userId, deck);
+      const pass = signViewPass(deck, useRuntimeConfig(event).viewPassSecret);
+
+      return {
+        content: [{ type: "text" as const, text: "Link ready." }],
+        structuredContent: {
+          live: `${site}/live/${deck}?pass=${encodeURIComponent(pass)}`,
+          atelier: atelierUrl(deck),
+          title,
+        },
+      };
+    }),
   );
 
   return server;
