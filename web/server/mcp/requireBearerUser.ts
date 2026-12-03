@@ -8,11 +8,8 @@ export async function requireBearerUser(
 
   if (token) {
     const client = await serverSupabaseClient(event);
-    const { data, error } = await client.auth.getUser(token);
+    const { data } = await client.auth.getUser(token);
     if (data.user) return { id: data.user.id };
-    console.info("mcp auth refused", error?.status, error?.message);
-  } else {
-    console.info("mcp auth missing", getHeader(event, "authorization")?.slice(0, 12));
   }
 
   const { url } = getSiteConfig(event);

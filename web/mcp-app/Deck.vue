@@ -80,11 +80,12 @@ async function show(id: unknown) {
     });
     const next = result.structuredContent as LiveDeck | undefined;
 
-    if (result.isError || !next?.live) throw new Error();
+    if (result.isError || !next?.live) throw new Error(JSON.stringify(result));
 
     deck.value = next;
     problem.value = "";
-  } catch {
+  } catch (error) {
+    console.error("live_link failed", error);
     problem.value = "Unable to load deck";
   }
 }
