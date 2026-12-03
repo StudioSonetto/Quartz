@@ -15,15 +15,13 @@ const runsOf = (content: unknown): Run[] =>
 function lockReason(node: NodeModel, row?: ComponentRow) {
   if (node.type !== "core.text") return "not a text box";
   if (node.locked) return "locked in Quartz";
-  if (node.reference && syncs(node, "core.typography"))
-    return "linked — edit it in Quartz";
   if (row?.data.$bind?.content) return "bound to a variable";
 }
 
 export function outline(nodes: TextNode[], rows: ComponentRow[]) {
   const typography = typographyByNode(rows);
 
-  // Grouped by slide id: two slides can share an index, and would merge.
+  // Group by id, not index because two slides can share an index.
   return [...Map.groupBy(nodes, (node) => node.slides).values()]
     .sort((a, b) => a[0]!.slide - b[0]!.slide)
     .map((group) => ({

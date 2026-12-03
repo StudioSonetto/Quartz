@@ -1,0 +1,143 @@
+import type { ComponentRow } from "../utils/peers";
+
+type Edit = {
+  node: string;
+  component: ComponentType;
+  patch: Record<string, unknown>;
+};
+
+const rowKey = (node: string, type: ComponentType) => `${node}:${type}`;
+
+function stateCopies(base: ComponentRow | undefined, type: ComponentType) {
+  const states: Record<string, any> = base?.data.states ?? {};
+
+  return Object.entries(states).flatMap(([name, state]) => {
+    const copy = state?.overrides?.[type];
+
+    return isPlainObject(copy) ? [{ name, copy }] : [];
+  });
+}
+
+function hiddenReason(
+  row: ComponentRow,
+  field: string,
+  base?: ComponentRow,
+  anim?: ComponentRow,
+): string | undefined {
+  const tracks: { type?: ComponentType; path?: unknown[] }[] =
+    anim?.data.tracks ?? [];
+  const animated = tracks.some(
+    (track) => track.type === row.type && track.path?.[0] === field,
+  );
+
+  if (animated) return "animated — change it in Quartz";
+
+  const overridden = stateCopies(base, row.type).some(
+    ({ copy }) =>
+      Object.hasOwn(copy, field) && !deepEqual(copy[field], row.data[field]),
+  );
+
+  if (overridden) return "overridden by a state — change it in Quartz";
+
+  if (row.data.$bind?.[field]) return "bound to a variable";
+}
+
+function carryThrough(
+  base: ComponentRow,
+  type: ComponentType,
+  before: Record<string, any>,
+  after: Record<string, any>,
+  fields: string[],
+): ComponentRow | undefined {
+  const states = { ...base.data.states };
+  let changed = false;
+
+  for (const { name, copy } of stateCopies(base, type)) {
+    const stale = fields.filter(
+      (field) =>
+        Object.hasOwn(copy, field) && deepEqual(copy[field], before[field]),
+    );
+
+    if (!stale.length) continue;
+
+    const updated = { ...copy };
+
+    for (const field of stale) updated[field] = after[field];
+
+    states[name] = {
+      ...states[name],
+      overrides: { ...states[name].overrides, [type]: updated },
+    };
+    changed = true;
+  }
+
+  return changed ? { ...base, data: { ...base.data, states } } : undefined;
+}
+
+export function planFields(
+  nodes: NodeModel[],
+  rows: ComponentRow[],
+  edits: Edit[],
+) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const stored = new Map(rows.map((row) => [rowKey(row.node, row.type), row]));
+  const write = new Map<string, ComponentRow>();
+  const skipped: { node: string; reason: string }[] = [];
+
+  const rowFor = (node: string, type: ComponentType) =>
+    write.get(rowKey(node, type)) ?? stored.get(rowKey(node, type));
+
+  function refusalFor({ node: id, component, patch }: Edit) {
+    const node = byId.get(id);
+
+    if (!node) return "not in this deck";
+    if (node.locked) return "locked in Quartz";
+
+    const guaranteed = nodeData(node.type)?.defaultComponents.some(
+      (entry) => entryType(entry) === component,
+    );
+
+    if (!guaranteed && !rowFor(id, component))
+      return `${node.type} has no ${component}`;
+
+    return checkAiPatch(node.type, component, patch) ?? undefined;
+  }
+
+  for (const edit of edits) {
+    const { node: id, component, patch } = edit;
+    const refusal = refusalFor(edit);
+
+    if (refusal) {
+      skipped.push({ node: id, reason: refusal });
+
+      continue;
+    }
+
+    const node = byId.get(id)!;
+    const data =
+      rowFor(id, component)?.data ?? effectiveDefaults(node.type, component);
+    const source = { node: id, type: component, data };
+    const base = rowFor(id, "core.base");
+    const anim = rowFor(id, "core.animation");
+    const fields = Object.keys(patch);
+    const hidden = fields
+      .map((field) => hiddenReason(source, field, base, anim))
+      .find(Boolean);
+
+    if (hidden) {
+      skipped.push({ node: id, reason: hidden });
+
+      continue;
+    }
+
+    const next = deepMerge(data, patch);
+
+    write.set(rowKey(id, component), { ...source, data: next });
+
+    const carried = base && carryThrough(base, component, data, next, fields);
+
+    if (carried) write.set(rowKey(id, "core.base"), carried);
+  }
+
+  return { write: [...write.values()], skipped };
+}

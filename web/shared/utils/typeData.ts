@@ -26,6 +26,8 @@ export function isPlainObject(v: unknown): v is Record<string, any> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 export function deepMerge(
   base: Record<string, any>,
   override: Record<string, any>,
@@ -33,6 +35,8 @@ export function deepMerge(
   const out: Record<string, any> = { ...base };
 
   for (const key of Object.keys(override)) {
+    if (UNSAFE_KEYS.has(key)) continue;
+
     const b = base[key];
     const o = override[key];
 

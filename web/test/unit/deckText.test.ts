@@ -67,7 +67,7 @@ describe("outline", () => {
     ).toEqual([
       ["plain", "Old", 3, true, undefined],
       ["styled", "Hi there", 8, true, undefined],
-      ["linked", "Footer", 6, false, "linked — edit it in Quartz"],
+      ["linked", "Footer", 6, true, undefined],
       ["bound", "", 0, false, "bound to a variable"],
       ["own", "", 0, true, undefined],
       ["held", "", 0, false, "locked in Quartz"],
@@ -106,7 +106,6 @@ describe("planText", () => {
 
   it("skips what it must not write, with a reason, and still writes the rest", () => {
     const { write, skipped } = planText(nodes, rows, [
-      { node: "linked", text: "x" },
       { node: "bound", text: "x" },
       { node: "held", text: "x" },
       { node: "shape", text: "x" },
@@ -116,7 +115,6 @@ describe("planText", () => {
     ]);
 
     expect(skipped).toEqual([
-      { node: "linked", reason: "linked — edit it in Quartz" },
       { node: "bound", reason: "bound to a variable" },
       { node: "held", reason: "locked in Quartz" },
       { node: "shape", reason: "not a text box" },

@@ -6,4 +6,5 @@ export default {
   creatable: false,
   sizing: "derived",
   ai: true,
+  createdWith: { "core.layout": { fill: true } },
 } satisfies NodeTypeData;

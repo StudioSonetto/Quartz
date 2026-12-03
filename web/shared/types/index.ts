@@ -162,6 +162,7 @@ export interface NodeTypeData {
   sizing?: "free" | "fixed" | "derived";
   // Claude may create this type.
   ai?: boolean;
+  createdWith?: Partial<Record<ComponentType, Record<string, unknown>>>;
 }
 
 export interface NodeTypeDef extends NodeTypeData {
