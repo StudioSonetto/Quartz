@@ -19,6 +19,8 @@
   "dependencies": {
     "@discord/embedded-app-sdk": "^2.5.0",
     "@iconify-json/carbon": "^1.2.30",
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@nuxt/content": "^3.16.2",
     "@nuxt/image": "^2.2.1",
     "@nuxtjs/sitemap": "^8.6.2",

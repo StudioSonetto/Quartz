@@ -14,5 +14,5 @@ export async function requireDeckRoom(userId: string) {
     .where(and(eq(decks.lapidarist, userId), eq(decks.is_template, false)));
 
   if (owned!.n >= BASIC_DECK_LIMIT)
-    throw createError({ statusCode: 403, statusMessage: "Deck limit" });
+    throw quartzError(403, "deck-limit", "Deck limit");
 }

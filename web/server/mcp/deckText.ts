@@ -48,7 +48,7 @@ export function outline(nodes: TextNode[], rows: ComponentRow[]) {
 }
 
 export function planText(
-  nodes: TextNode[],
+  nodes: NodeModel[],
   rows: ComponentRow[],
   edits: { node: string; text: string }[],
 ) {

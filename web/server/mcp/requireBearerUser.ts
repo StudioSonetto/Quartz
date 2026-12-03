@@ -1,5 +1,4 @@
 import { serverSupabaseClient } from "#supabase/server";
-import { getSiteConfig } from "#site-config/server/composables";
 import type { H3Event } from "h3";
 
 export async function requireBearerUser(

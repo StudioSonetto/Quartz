@@ -1,7 +1,4 @@
-import {
-  serverSupabaseClient,
-  serverSupabaseServiceRole,
-} from "#supabase/server";
+import { serverSupabaseServiceRole } from "#supabase/server";
 import type { H3Event } from "h3";
 
 async function removeFiles(
@@ -15,9 +12,10 @@ async function removeFiles(
   if (error) throw error;
 }
 
+// Callers check ownership; a Claude (Bearer) request has no cookie session.
 export async function removeSnapshots(event: H3Event, paths: string[]) {
   try {
-    const client = await serverSupabaseClient(event);
+    const client = serverSupabaseServiceRole(event);
 
     await removeFiles(client.storage.from("snapshots"), paths);
   } catch (err) {

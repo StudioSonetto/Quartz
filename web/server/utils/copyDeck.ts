@@ -1,5 +1,5 @@
 import { serverSupabaseServiceRole } from "#supabase/server";
-import { eq, getColumns } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { db } from "~~/server/db";
 import { components, decks, nodes, slides } from "~~/server/db/schema";
@@ -15,20 +15,12 @@ export async function copyDeck(
     () => null,
   );
 
-  const [sourceSlides, sourceNodes, sourceComponents] = await Promise.all([
-    db.select().from(slides).where(eq(slides.deck, source.id)),
-    db
-      .select(getColumns(nodes))
-      .from(nodes)
-      .innerJoin(slides, eq(nodes.slides, slides.id))
-      .where(eq(slides.deck, source.id)),
-    db
-      .select(getColumns(components))
-      .from(components)
-      .innerJoin(nodes, eq(components.node, nodes.id))
-      .innerJoin(slides, eq(nodes.slides, slides.id))
-      .where(eq(slides.deck, source.id)),
-  ]);
+  const {
+    slides: sourceSlides,
+    nodes: sourceNodes,
+    rows,
+  } = await deckRows(source.id);
+  const sourceComponents = rows.map(({ slide: _, ...row }) => row);
 
   const slideIds = new Map(
     sourceSlides.map((s) => [s.id, crypto.randomUUID()]),
@@ -107,3 +99,10 @@ export async function copyDeck(
 
   return deck;
 }
+
+export const findTemplate = (id: string) =>
+  db
+    .select()
+    .from(decks)
+    .where(and(eq(decks.id, id), eq(decks.is_template, true)))
+    .then(([row]) => row);
