@@ -23,7 +23,7 @@ function orientation(el: HTMLElement, container: HTMLElement) {
   for (let n = el.parentElement; n && n !== container; n = n.parentElement)
     m = matrixOf(getComputedStyle(n)).multiply(m);
 
-  const scale = Math.hypot(m.a, m.b) || 1;
+  const scale = (Math.hypot(m.a, m.b) || 1) * (el.currentCSSZoom ?? 1);
 
   return {
     angle: (Math.atan2(m.b, m.a) * 180) / Math.PI,

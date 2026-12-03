@@ -72,6 +72,8 @@ export function gridStyle(
     padding: `${layout.padding * scale}px`,
     alignItems: layout.align,
     justifyItems: layout.justify,
+    alignContent: layout.align,
+    justifyContent: layout.justify,
   };
 
   const track = layout.fill ? "minmax(0, 1fr)" : "max-content";

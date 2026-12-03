@@ -14,7 +14,7 @@
         @update:value="(v) => setMode(v)"
       />
     </NodeComponentRow>
-    <NodeComponentRow name="direction">
+    <NodeComponentRow v-if="grid" name="direction">
       <NodeComponentRowFieldRadio
         :options="[
           { value: 'vertical', icon: 'i-carbon-arrow-down' },
@@ -60,68 +60,70 @@
         @update:value="(v) => setFit(v)"
       />
     </NodeComponentRow>
-    <NodeComponentRow name="padding">
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="field(['padding'])"
-        @update:value="(v) => set(['padding'], v)"
-      />
-    </NodeComponentRow>
-    <NodeComponentRow
-      v-if="field(['direction']) !== 'horizontal'"
-      name="columns"
-    >
-      <NodeComponentRowFieldNumber
-        :min="1"
-        :value="field(['columns'])"
-        @update:value="(v) => set(['columns'], v)"
-      />
-    </NodeComponentRow>
-    <NodeComponentRow v-if="field(['mode']) === 'grid'" name="fill">
-      <NodeComponentRowFieldRadio
-        :options="[
-          { value: 'off', icon: 'i-carbon-fit-to-width' },
-          { value: 'on', icon: 'i-carbon-fit-to-screen' },
-        ]"
-        :value="
-          field(['fill']) === undefined
-            ? undefined
-            : field(['fill'])
-              ? 'on'
-              : 'off'
-        "
-        @update:value="(v) => set(['fill'], one(v) === 'on')"
-      />
-    </NodeComponentRow>
-    <NodeComponentRow name="gap">
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="field(['gap'])"
-        @update:value="(v) => set(['gap'], v)"
-      />
-    </NodeComponentRow>
-    <NodeComponentRow name="align">
-      <NodeComponentRowFieldRadio
-        :options="[
-          { value: 'start', icon: 'i-carbon-align-vertical-top' },
-          { value: 'center', icon: 'i-carbon-align-vertical-center' },
-          { value: 'end', icon: 'i-carbon-align-vertical-bottom' },
-        ]"
-        :value="field(['align'])"
-        @update:value="(v) => set(['align'], v)"
-      />
-    </NodeComponentRow>
-    <NodeComponentRow name="justify">
-      <NodeComponentRowFieldRadio
-        :options="[
-          { value: 'start', icon: 'i-carbon-align-horizontal-left' },
-          { value: 'center', icon: 'i-carbon-align-horizontal-center' },
-          { value: 'end', icon: 'i-carbon-align-horizontal-right' },
-        ]"
-        :value="field(['justify'])"
-        @update:value="(v) => set(['justify'], v)"
-      />
-    </NodeComponentRow>
+    <template v-if="grid">
+      <NodeComponentRow name="padding">
+        <NodeComponentRowFieldNumber
+          :min="0"
+          :value="field(['padding'])"
+          @update:value="(v) => set(['padding'], v)"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow
+        v-if="field(['direction']) !== 'horizontal'"
+        name="columns"
+      >
+        <NodeComponentRowFieldNumber
+          :min="1"
+          :value="field(['columns'])"
+          @update:value="(v) => set(['columns'], v)"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow name="fill">
+        <NodeComponentRowFieldRadio
+          :options="[
+            { value: 'off', icon: 'i-carbon-fit-to-width' },
+            { value: 'on', icon: 'i-carbon-fit-to-screen' },
+          ]"
+          :value="
+            field(['fill']) === undefined
+              ? undefined
+              : field(['fill'])
+                ? 'on'
+                : 'off'
+          "
+          @update:value="(v) => set(['fill'], one(v) === 'on')"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow name="gap">
+        <NodeComponentRowFieldNumber
+          :min="0"
+          :value="field(['gap'])"
+          @update:value="(v) => set(['gap'], v)"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow name="align">
+        <NodeComponentRowFieldRadio
+          :options="[
+            { value: 'start', icon: 'i-carbon-align-vertical-top' },
+            { value: 'center', icon: 'i-carbon-align-vertical-center' },
+            { value: 'end', icon: 'i-carbon-align-vertical-bottom' },
+          ]"
+          :value="field(['align'])"
+          @update:value="(v) => set(['align'], v)"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow name="justify">
+        <NodeComponentRowFieldRadio
+          :options="[
+            { value: 'start', icon: 'i-carbon-align-horizontal-left' },
+            { value: 'center', icon: 'i-carbon-align-horizontal-center' },
+            { value: 'end', icon: 'i-carbon-align-horizontal-right' },
+          ]"
+          :value="field(['justify'])"
+          @update:value="(v) => set(['justify'], v)"
+        />
+      </NodeComponentRow>
+    </template>
   </NodeComponent>
 </template>
 
@@ -137,6 +139,8 @@ const DEFAULT_COLOUR = "#FAFAFA";
 const { getNodeComponent } = useNodeComponents();
 const { updateComponent } = useDeckStore();
 const { field, set } = useMergedFields(() => props.components);
+
+const grid = computed(() => field(["mode"]) === "grid");
 const { imageNames: imageOptions } = storeToRefs(useAssetsStore());
 
 const hasRoot = computed(() => props.nodes.some((n) => n.path === ROOT_PATH));
