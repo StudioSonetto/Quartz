@@ -15,7 +15,13 @@ export function registerDeckApp(server: McpServer, site: string) {
         text: (await useStorage("assets:mcp-app").getItem<string>(
           "index.html",
         ))!,
-        _meta: { ui: { csp: { frameDomains: [site] }, prefersBorder: false } },
+        _meta: {
+          ui: {
+            csp: { frameDomains: [site] },
+            prefersBorder: false,
+            preferredDisplayMode: "fullscreen",
+          },
+        },
       },
     ],
   }));

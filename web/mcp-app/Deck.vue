@@ -60,7 +60,10 @@ import { computed, ref } from "vue";
 
 type LiveDeck = { live: string; atelier: string; title: string };
 
-const app = new App({ name: "Quartz", version: "1.0.0" });
+const app = new App(
+  { name: "Quartz", version: "1.0.0" },
+  { availableDisplayModes: ["fullscreen"] },
+);
 const deck = ref<LiveDeck>();
 const problem = ref("");
 
@@ -80,12 +83,11 @@ async function show(id: unknown) {
     });
     const next = result.structuredContent as LiveDeck | undefined;
 
-    if (result.isError || !next?.live) throw new Error(JSON.stringify(result));
+    if (result.isError || !next?.live) throw new Error();
 
     deck.value = next;
     problem.value = "";
-  } catch (error) {
-    console.error("live_link failed", error);
+  } catch {
     problem.value = "Unable to load deck";
   }
 }

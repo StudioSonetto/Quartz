@@ -374,7 +374,7 @@ export function buildServer(event: H3Event, userId: string) {
     ({ deck }) => readDeck(event, userId, deck),
   );
 
-  deckTool(
+  tool(
     "build_slides",
     `Add whole slides to a deck. ${building} Each slide may set its root's core.layout, and lists its top-level nodes. Its layout is that slide's own, except the background, which reaches every slide still linked for background, so slides in one call can't each keep a different background.`,
     {
@@ -471,7 +471,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  deckTool(
+  tool(
     "add_nodes",
     `Add nodes inside an existing node (a slide root or a group). ${building}`,
     {
@@ -521,7 +521,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  deckTool(
+  tool(
     "set_fields",
     "Change fields on existing nodes. Only the fields read_deck lists are writable. Edits that can't be made come back in `skipped` with a reason to tell the user; the rest are written. Changing a slide root's layout (other than its background) unlinks that layout from the other slides, so it affects that slide only. The background syncs on its own, so a background change reaches every slide still linked for background.",
     {
@@ -551,7 +551,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  deckTool(
+  tool(
     "set_text",
     "Replace the text of text boxes, keeping each box's styling. Stay near each box's current length so the layout holds. Boxes that can't be changed come back in `skipped` with a reason to tell the user.",
     {
@@ -589,7 +589,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  deckTool(
+  tool(
     "remove_nodes",
     "Remove nodes and everything inside them. A slide root can't be removed; use remove_slides.",
     {
@@ -631,7 +631,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
   );
 
-  deckTool(
+  tool(
     "remove_slides",
     "Remove slides by index. A deck keeps at least one slide.",
     {
@@ -674,7 +674,7 @@ export function buildServer(event: H3Event, userId: string) {
 
   deckTool(
     "show_deck",
-    "Show the deck to the user: it plays in the chat, with a link to edit it in Quartz.",
+    "Show the deck to the user: it plays beside the chat, with a link to edit it in Quartz. Call it once after a round of changes, not after each one.",
     { deck: deckId },
     async ({ deck }) => {
       const { title } = await ownedDeck(userId, deck);
