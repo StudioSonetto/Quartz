@@ -130,17 +130,6 @@ const asEdits = (node: string, patches: Patches) =>
     patch: patch as Record<string, unknown>,
   }));
 
-async function editable(userId: string, deck: string) {
-  const loaded = await loadDeck(userId, deck);
-
-  if (loaded.deck.is_template)
-    refuse(
-      "This is a template. Make a deck from it with create_deck, then edit that deck.",
-    );
-
-  return loaded;
-}
-
 const touch = (tx: Pick<Tx, "update">, deck: string) =>
   tx.update(decks).set({ last_modified: new Date() }).where(eq(decks.id, deck));
 
@@ -263,20 +252,15 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "list_decks",
-    "List the user's Quartz decks, newest first.",
+    "List the user's Quartz decks, newest first. `template: true` marks a template the user made; editing it changes every deck made from it from then on, so confirm with the user first.",
     {},
-    async () => {
-      const own = await decksOf(userId, {
+    () =>
+      decksOf(userId, {
         id: decks.id,
         title: decks.title,
         last_modified: decks.last_modified,
-        is_template: decks.is_template,
-      });
-
-      return own
-        .filter((deck) => !deck.is_template)
-        .map(({ is_template: _, ...deck }) => deck);
-    },
+        template: decks.is_template,
+      }),
   );
 
   tool(
@@ -367,7 +351,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
     async ({ deck, at, slides: wanted }) => {
       const [loaded, paid] = await Promise.all([
-        editable(userId, deck),
+        loadDeck(userId, deck),
         lockedTypes(
           userId,
           wanted.flatMap((slide) => typesIn(slide.nodes)),
@@ -452,7 +436,7 @@ export function buildServer(event: H3Event, userId: string) {
     },
     async ({ deck, parent, nodes: wanted }) => {
       const [loaded, paid] = await Promise.all([
-        editable(userId, deck),
+        loadDeck(userId, deck),
         lockedTypes(userId, typesIn(wanted)),
       ]);
       const into =
@@ -504,7 +488,7 @@ export function buildServer(event: H3Event, userId: string) {
         .min(1),
     },
     async ({ deck, edits }) => {
-      const loaded = await editable(userId, deck);
+      const loaded = await loadDeck(userId, deck);
       const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
       const { write, skipped } = planFields(
         loaded.nodes,
@@ -532,7 +516,7 @@ export function buildServer(event: H3Event, userId: string) {
         .min(1),
     },
     async ({ deck, edits }) => {
-      const loaded = await editable(userId, deck);
+      const loaded = await loadDeck(userId, deck);
       const rows = normaliseComponents(loaded.nodes, loaded.rows);
       const text = planText(loaded.nodes, rows, edits);
       const plain = new Map(edits.map((edit) => [edit.node, edit.text]));
@@ -568,7 +552,7 @@ export function buildServer(event: H3Event, userId: string) {
       nodes: z.array(z.string().uuid()).min(1),
     },
     async ({ deck, nodes: ids }) => {
-      const loaded = await editable(userId, deck);
+      const loaded = await loadDeck(userId, deck);
       const byId = new Map(loaded.nodes.map((node) => [node.id, node]));
       const skipped: { node: string; reason: string }[] = [];
       const gone: NodeModel[] = [];
@@ -610,7 +594,7 @@ export function buildServer(event: H3Event, userId: string) {
       slides: z.array(z.number().int().min(0)).min(1),
     },
     async ({ deck, slides: indexes }) => {
-      const loaded = await editable(userId, deck);
+      const loaded = await loadDeck(userId, deck);
       const byIndex = new Map(
         loaded.slides.map((slide) => [slide.index, slide.id]),
       );

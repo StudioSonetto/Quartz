@@ -4,11 +4,7 @@ import { decks } from "~~/server/db/schema";
 
 export async function ownedDeck(userId: string, deck: string) {
   const [found] = await db
-    .select({
-      id: decks.id,
-      title: decks.title,
-      is_template: decks.is_template,
-    })
+    .select({ id: decks.id, title: decks.title })
     .from(decks)
     .where(and(eq(decks.id, deck), eq(decks.lapidarist, userId)));
 
