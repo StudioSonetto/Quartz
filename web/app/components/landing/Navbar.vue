@@ -22,7 +22,7 @@
         <UIButton
           variant="ghost"
           class="stars"
-          :to="`https://github.com/${GITHUB_REPO}`"
+          :to="GITHUB_URL"
           target="_blank"
         >
           <div class="i-carbon-logo-github" />

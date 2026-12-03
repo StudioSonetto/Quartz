@@ -2,7 +2,7 @@
   <footer ref="root">
     <div class="footer-about">
       <NuxtLink to="/" data-reveal class="footer-brand">quartz</NuxtLink>
-      <p data-reveal>Open-core slides engine for ambitious presentations.</p>
+      <p data-reveal>{{ TAGLINE }}</p>
       <p data-reveal class="footer-copyright">
         © {{ new Date().getFullYear() }} Sonetto
       </p>

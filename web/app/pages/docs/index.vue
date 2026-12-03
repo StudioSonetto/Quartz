@@ -2,7 +2,7 @@
   <div class="docs-index">
     <h1>Documentation</h1>
     <ul>
-      <li v-for="page in pages ?? []" :key="page.path">
+      <li v-for="page in listed" :key="page.path">
         <NuxtLink :to="page.path">
           <span class="title">{{ page.title }}</span>
           <span v-if="page.description" class="description">
@@ -47,8 +47,10 @@
 const { data: pages } = await useAsyncData("docs-index", () =>
   queryCollection("docs").all(),
 );
+const listed = computed(() => (pages.value ?? []).filter((p) => !p.unlisted));
 
 useSeoMeta({
   title: "Docs | Quartz",
+  description: TAGLINE,
 });
 </script>
