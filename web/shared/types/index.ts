@@ -100,6 +100,8 @@ export interface ComponentTypeData {
     data: Record<string, any>,
   ) => { end: number; loops: boolean } | undefined;
   ai?: { fields: string[] };
+  // Fields that sync on their own channel, `<type>.<field>`.
+  syncFields?: string[];
 }
 
 export interface ComponentTypeDef extends ComponentTypeData {

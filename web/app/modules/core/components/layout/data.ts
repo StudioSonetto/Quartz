@@ -11,6 +11,7 @@ export default {
     justify: "start",
     fill: false,
   }),
+  syncFields: ["background"],
   ai: {
     fields: [
       "mode",

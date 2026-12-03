@@ -6,8 +6,6 @@ type Edit = {
   patch: Record<string, unknown>;
 };
 
-const rowKey = (node: string, type: ComponentType) => `${node}:${type}`;
-
 function stateCopies(base: ComponentRow | undefined, type: ComponentType) {
   const states: Record<string, any> = base?.data.states ?? {};
 
@@ -80,12 +78,14 @@ export function planFields(
   edits: Edit[],
 ) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const stored = new Map(rows.map((row) => [rowKey(row.node, row.type), row]));
+  const stored = new Map(
+    rows.map((row) => [componentKey(row.node, row.type), row]),
+  );
   const write = new Map<string, ComponentRow>();
   const skipped: { node: string; reason: string }[] = [];
 
   const rowFor = (node: string, type: ComponentType) =>
-    write.get(rowKey(node, type)) ?? stored.get(rowKey(node, type));
+    write.get(componentKey(node, type)) ?? stored.get(componentKey(node, type));
 
   function refusalFor({ node: id, component, patch }: Edit) {
     const node = byId.get(id);
@@ -132,11 +132,11 @@ export function planFields(
 
     const next = deepMerge(data, patch);
 
-    write.set(rowKey(id, component), { ...source, data: next });
+    write.set(componentKey(id, component), { ...source, data: next });
 
     const carried = base && carryThrough(base, component, data, next, fields);
 
-    if (carried) write.set(rowKey(id, "core.base"), carried);
+    if (carried) write.set(componentKey(id, "core.base"), carried);
   }
 
   return { write: [...write.values()], skipped };

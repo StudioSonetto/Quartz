@@ -450,7 +450,9 @@ export const useDeckStore = defineStore("deck", () => {
       if (!tree?.id) return;
 
       for (const n of flattenTree(tree)) {
-        if (n.reference === key && n.type === type)
+        const linked = n.reference === key && n.type === type;
+
+        if (linked && (!channel || syncs(n, channel)))
           out.push({ node: n, slideIndex });
       }
     });
@@ -1167,6 +1169,8 @@ export const useDeckStore = defineStore("deck", () => {
 
     history.capture(target.slides);
 
+    const was = unsyncedOf(target);
+
     Object.assign(target, patch);
 
     sync.enqueueNode(id);
@@ -1174,9 +1178,19 @@ export const useDeckStore = defineStore("deck", () => {
     if (patch.reference !== undefined) return;
 
     if (patch.unsynced !== undefined) {
+      const now = unsyncedOf(target);
+      const added = now.filter((c) => !was.includes(c));
+      const removed = was.filter((c) => !now.includes(c));
+
+      // Only the toggled channels spread, or a peer's own unlinks get overwritten.
       for (const { node } of peersOf(id)) {
         history.capture(node.slides);
-        node.unsynced = patch.unsynced ? [...patch.unsynced] : null;
+        node.unsynced = patch.unsynced && [
+          ...unsyncedOf(node).filter(
+            (c) => !removed.includes(c) && !added.includes(c),
+          ),
+          ...added,
+        ];
         sync.enqueueNode(node.id);
       }
       return;
@@ -1486,11 +1500,14 @@ export const useDeckStore = defineStore("deck", () => {
         const types = new Set([...own, ...theirs].map((c) => c.type));
 
         return [...types].flatMap((type) => {
-          const c =
-            (syncs(first, type) && theirs.find((t) => t.type === type)) ||
-            own.find((o) => o.type === type);
+          const mine = own.find((o) => o.type === type);
+          const peer = theirs.find((t) => t.type === type);
+          const data =
+            peer && linkedData(type, first, first, peer.data, mine?.data);
 
-          return c ? [{ ...c, node: node.id }] : [];
+          if (data) return [{ ...peer, node: node.id, data }];
+
+          return mine ? [{ ...mine, node: node.id }] : [];
         });
       }),
     };
@@ -1706,16 +1723,19 @@ export const useDeckStore = defineStore("deck", () => {
 
     writeComponentAt(slideIndex, component);
 
-    for (const { slideIndex, node } of peersOf(
-      component.node,
-      component.type,
-      located,
-    )) {
-      writeComponentAt(slideIndex, {
-        ...component,
-        node: node.id,
-        data: JSON.parse(JSON.stringify(component.data)),
-      });
+    if (!located) return;
+
+    for (const { slideIndex, node } of peersOf(component.node, null, located)) {
+      const data = linkedData(
+        component.type,
+        located.node,
+        node,
+        component.data,
+        getComponent(node.id, component.type)?.data,
+      );
+
+      if (data)
+        writeComponentAt(slideIndex, { ...component, node: node.id, data });
     }
   }
 

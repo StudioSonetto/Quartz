@@ -10,6 +10,21 @@ import {
   slides,
 } from "~~/server/db/schema";
 
+const channels = new Set<string>([
+  "name",
+  "locked",
+  ...componentType.enumValues,
+]);
+
+// Field channels are `<type>.<field>`, e.g. core.layout.background.
+const isSyncChannel = (value: string) =>
+  channels.has(value) ||
+  componentType.enumValues.some(
+    (type) =>
+      value.startsWith(`${type}.`) &&
+      /^[A-Za-z]\w*$/.test(value.slice(type.length + 1)),
+  );
+
 const bodySchema = z.object({
   nodesToUpsert: z
     .array(
@@ -20,7 +35,7 @@ const bodySchema = z.object({
         path: z.string(),
         reference: z.string().nullable().optional(),
         unsynced: z
-          .array(z.enum(["name", "locked", ...componentType.enumValues]))
+          .array(z.string().refine(isSyncChannel, "unknown sync channel"))
           .nullable()
           .optional(),
         locked: z.boolean().default(false),
@@ -182,8 +197,7 @@ export default defineEventHandler(async (event) => {
         .delete(nodes)
         .where(
           and(
-            eq(nodes.slides, node.slides),
-            sql`${nodes.path} <@ ${node.path}::ltree`,
+            inSubtree(node.slides, node.path),
             notInArray(nodes.id, [...upsertIds]),
           ),
         );
@@ -196,7 +210,8 @@ export default defineEventHandler(async (event) => {
         ...relocked.map((node) => node.id),
       ]),
     ].filter((id) => !created.has(id));
-    const peersFor = await lookupPeers(tx, peerLookupIds);
+    const peers = await lookupPeers(tx, peerLookupIds);
+    const { peersFor } = peers;
 
     const namePushes = new Map<string, Set<string>>();
 
@@ -238,7 +253,7 @@ export default defineEventHandler(async (event) => {
         .where(inArray(nodes.id, [...targets]));
     }
 
-    await writeWithPeers(tx, componentsToUpsert, peersFor);
+    await writeWithPeers(tx, componentsToUpsert, peers);
 
     if (created.size)
       await adoptFromPeers(tx, (t) => inArray(t.id, [...created]));
