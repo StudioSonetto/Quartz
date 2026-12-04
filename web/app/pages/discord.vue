@@ -75,9 +75,10 @@ const clientId = useRuntimeConfig().public.discordClientId;
 
 const sdk = new DiscordSDK(clientId);
 
-// Created in setup: Nuxt composables inside it lose their context after an await.
-const sync = usePresenterSync(sdk.instanceId, presenting, load);
 const discordPass = useDiscordPass();
+const sync = usePresenterSync(sdk.instanceId, presenting, () => {
+  if (discordPass.value) load();
+});
 
 const controls = usePresentationControls(() => presenting.value);
 
