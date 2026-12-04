@@ -96,17 +96,6 @@ const isGridChild = computed(() => isNodeGridChild(props.node));
 
 const parentIsRoot = computed(() => props.node.parent?.path === ROOT_PATH);
 
-const gridParent = computed(() => {
-  const parent = props.node.parent;
-
-  return isGridChild.value &&
-    parent &&
-    !parentIsRoot.value &&
-    !deck.selectedNodeIds.includes(parent.id)
-    ? parent
-    : undefined;
-});
-
 const locked = computed(() => presenting.value || isNodeLocked(props.node));
 
 const navigate = getNodeType(props.node.type)?.navigate;
@@ -206,7 +195,20 @@ const { x, y, isDragging } = useDraggable(element, {
   },
 });
 
+function dragTarget(): Tree | undefined {
+  if (locked.value) return;
+
+  const node = isGridChild.value
+    ? [...ancestors(props.node.parent)].find((n) => !isNodeGridChild(n))
+    : props.node;
+
+  if (!node || node.path === ROOT_PATH || isNodeLocked(node)) return;
+
+  return node;
+}
+
 const dragStart = ref<{
+  node: Tree;
   transform: { x: number; y: number };
   pointer: { x: number; y: number };
   box: Rect;
@@ -236,34 +238,41 @@ watchThrottled(
       );
     }
 
-    if (locked.value || isGridChild.value) return;
-
-    const transform = getNodeComponent(props.node.id, "core.transform");
-
-    if (!transform) return;
-
-    if (anyBound(transform.data, ["position.x", "position.y"])) return;
-
     if (!dragStart.value) {
-      const box = element.value && canvasRect(element.value);
+      const node = dragTarget();
+      const transform = node && getNodeComponent(node.id, "core.transform");
+
+      if (!transform || anyBound(transform.data, ["position.x", "position.y"]))
+        return;
+
+      const el = document.getElementById(node.id);
+      const box = el && canvasRect(el);
 
       if (!box) return;
 
-      const { position } = renderData(props.node, "core.transform");
+      const { position } = renderData(node, "core.transform");
 
       dragStart.value = {
+        node,
         transform: { x: position.x, y: position.y },
         pointer: { x: newX, y: newY },
         box,
       };
 
+      // Handles follow what moves, not the grid child that was pressed.
+      if (node !== props.node) select(node);
+
       move.start();
-      begin([props.node.id]);
+      begin([node.id]);
 
       return;
     }
 
-    const { transform: startPos, pointer, box } = dragStart.value;
+    const { node, transform: startPos, pointer, box } = dragStart.value;
+    const transform = getNodeComponent(node.id, "core.transform");
+
+    if (!transform) return;
+
     const { x: scaleX, y: scaleY } = scale();
 
     const snapped = apply({
@@ -340,13 +349,12 @@ const elementStyle = computed(() => {
     def?.hitTest !== "contents" &&
     !presenting.value;
 
-  if (passThrough || (gridParent.value && !editable()))
-    return { ...style, pointerEvents: "none" };
+  if (passThrough) return { ...style, pointerEvents: "none" };
 
   return style;
 });
 
-const { selectFromEvent, clear } = useNodeSelection();
+const { select, selectFromEvent, clear } = useNodeSelection();
 const marquee = inject(marqueeKey);
 const { soleSelected } = storeToRefs(deck);
 
@@ -365,7 +373,7 @@ function onSelect(event: MouseEvent) {
 
   const picked = pickAt(event);
 
-  const target = picked ?? gridParent.value ?? props.node;
+  const target = picked ?? props.node;
 
   if (selectFromEvent(target, event)) return;
 

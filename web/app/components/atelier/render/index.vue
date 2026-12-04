@@ -103,7 +103,7 @@ const deckStore = useDeckStore();
 const history = useHistoryStore();
 const { currentTree, currentSlides, currentSlidesIndex } =
   storeToRefs(deckStore);
-const { select, clear } = useNodeSelection();
+const { clear } = useNodeSelection();
 const atelier = useAtelierStore();
 const { canvasSize } = storeToRefs(atelier);
 const { getNodeComponent } = useNodeComponents();
@@ -161,12 +161,7 @@ function onCanvasClick(event: MouseEvent) {
   if (!pressedCanvas || !props.canEdit) return;
   if (atelier.activeTool === "text" && event.button === 0 && loaded.value)
     return placeText(event);
-  if (atelier.activeTool !== "select") return;
-
-  const root = currentTree.value;
-
-  if (rootLayout.value?.mode === "grid" && root) select(root);
-  else clear();
+  if (atelier.activeTool === "select") clear();
 }
 
 function onCanvasMenu(event: MouseEvent) {
