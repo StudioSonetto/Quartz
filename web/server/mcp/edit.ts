@@ -100,7 +100,7 @@ export function planFields(
     if (locked) return locked;
 
     if (!aiHolds(node.type, component) && !rowFor(id, component))
-      return `${node.type} has no ${component}`;
+      return noComponent(node.type, component);
 
     return checkAiPatch(node.type, component, patch) ?? undefined;
   }

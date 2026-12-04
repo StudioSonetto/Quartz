@@ -33,7 +33,7 @@ export function planTree(
     for (const [component, patch] of Object.entries(item.components ?? {})) {
       const type = component as ComponentType;
 
-      if (!aiHolds(item.type, type)) return `${item.type} has no ${type}`;
+      if (!aiHolds(item.type, type)) return noComponent(item.type, type);
 
       const error = checkAiPatch(item.type, type, patch);
 

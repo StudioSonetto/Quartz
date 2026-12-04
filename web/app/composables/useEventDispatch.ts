@@ -1,15 +1,3 @@
-export const EVENT_TRIGGERS = ["click", "hover", "key", "enter"] as const;
-
-export const EVENT_ACTIONS = [
-  "setState",
-  "toggleState",
-  "animate",
-  "seek",
-  "nextSlide",
-  "prevSlide",
-  "goToSlide",
-] as const;
-
 export type EventTrigger = (typeof EVENT_TRIGGERS)[number];
 export type EventAction = (typeof EVENT_ACTIONS)[number];
 

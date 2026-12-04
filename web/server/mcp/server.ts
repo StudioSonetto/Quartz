@@ -48,7 +48,7 @@ function reasonOf(error: unknown) {
 }
 
 const reply = (value: unknown) => ({
-  content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
+  content: [{ type: "text" as const, text: JSON.stringify(value) }],
 });
 
 const failure = (error: unknown) => ({
@@ -149,7 +149,12 @@ function planOrRefuse(
   return plan as Exclude<typeof plan, { error: string }>;
 }
 
-async function readDeck(event: H3Event, userId: string, deck: string) {
+async function readDeck(
+  event: H3Event,
+  userId: string,
+  deck: string,
+  only?: number[],
+) {
   const bucket = serverSupabaseServiceRole(event).storage.from("assets");
   const [loaded, assets] = await Promise.all([
     loadDeck(userId, deck),
@@ -168,7 +173,7 @@ async function readDeck(event: H3Event, userId: string, deck: string) {
       loaded.rows,
       slideIndexOf(loaded.slides),
       paid,
-    ),
+    ).filter((slide) => !only || only.includes(slide.slide)),
     assets,
   };
 }
@@ -321,14 +326,20 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "read_deck",
-    "Read a deck: its slides as node trees, each node with the fields you may change, plus `assets`, the only valid core.media src values. A node with `locked` can't be changed; tell the user why.",
-    { deck: deckId },
-    ({ deck }) => readDeck(event, userId, deck),
+    "Read a deck: its slides as node trees, each node with the fields you may change and `canAdd`, the optional components writing to would add, plus `assets`, the only valid core.media src values. A node with `locked` can't be changed; tell the user why.",
+    {
+      deck: deckId,
+      slides: z
+        .array(z.number().int().min(0))
+        .optional()
+        .describe("slide indexes to read; default all"),
+    },
+    ({ deck, slides: only }) => readDeck(event, userId, deck, only),
   );
 
   tool(
     "build_slides",
-    `Add whole slides to a deck. ${building} Each slide may set its root's core.layout, and lists its top-level nodes. Its layout is that slide's own, except the background, which reaches every slide still linked for background, so slides in one call can't each keep a different background.`,
+    `Add whole slides to a deck. ${building} Each slide may set its root's core.layout, and lists its top-level nodes. Its layout is that slide's own, except the background, which reaches every slide still linked for background, so slides in one call can't each keep a different background. Returns only the new slides, as read_deck does.`,
     {
       deck: deckId,
       at: z
@@ -419,7 +430,27 @@ export function buildServer(event: H3Event, userId: string) {
         await touch(tx, deck);
       });
 
-      return readDeck(event, userId, deck);
+      return readDeck(
+        event,
+        userId,
+        deck,
+        planned.map((_, i) => start + i),
+      );
+    },
+  );
+
+  tool(
+    "rename_deck",
+    "Rename a deck.",
+    { deck: deckId, title: z.string().trim().min(1).max(200) },
+    async ({ deck, title }) => {
+      await ownedDeck(userId, deck);
+      await db
+        .update(decks)
+        .set({ title, last_modified: new Date() })
+        .where(eq(decks.id, deck));
+
+      return { deck, title };
     },
   );
 

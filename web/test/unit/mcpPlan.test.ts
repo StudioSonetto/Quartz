@@ -3,6 +3,7 @@ import type { ComponentRow } from "~~/server/utils/peers";
 import { planFields } from "~~/server/mcp/edit";
 import { planTree } from "~~/server/mcp/build";
 import { withPeers } from "~~/server/mcp/derived";
+import { readTree } from "~~/server/mcp/read";
 
 const modules = import.meta.glob(
   "~/modules/core/{nodes,components}/*/data.ts",
@@ -441,9 +442,10 @@ describe("optional components", () => {
       [{ node: "g", component: "core.path", patch: { speed: 2 } }],
     );
 
-    expect(skipped).toEqual([
-      { node: "g", reason: "core.group has no core.path" },
-    ]);
+    expect(skipped[0]!.reason).toMatch(
+      /^core.group has no core.path; it can take /,
+    );
+    expect(skipped[0]!.reason).not.toMatch(/take .*core.path/);
   });
 
   it("builds a node with an optional component", () => {
@@ -530,5 +532,75 @@ describe("planTree", () => {
         (r) => r.node === child!.id && r.type === "core.typography",
       )!.data.content,
     ).toBe("Hi");
+  });
+});
+
+describe("events", () => {
+  const text = [node("t")];
+  const handlers = (list: object[]) => ({
+    node: "t",
+    component: "core.event" as const,
+    patch: { handlers: list },
+  });
+
+  it("adds a click handler that plays the slide", () => {
+    const { write, skipped } = planFields(
+      text,
+      [],
+      [handlers([{ on: "click", action: "animate" }])],
+    );
+
+    expect(skipped).toEqual([]);
+    expect(write[0]!.data.handlers).toEqual([
+      { on: "click", action: "animate" },
+    ]);
+  });
+
+  it("refuses state actions", () => {
+    const { skipped } = planFields(
+      text,
+      [],
+      [handlers([{ on: "click", action: "setState", state: "a" }])],
+    );
+
+    expect(skipped[0]!.reason).toContain("handlers");
+  });
+
+  it("keeps the user's state handlers", () => {
+    const own = { on: "hover", action: "toggleState", state: "a" };
+    const { write } = planFields(
+      text,
+      [row("t", "core.event", { handlers: [own] })],
+      [handlers([{ on: "click", action: "nextSlide" }])],
+    );
+
+    expect(write[0]!.data.handlers).toEqual([
+      own,
+      { on: "click", action: "nextSlide" },
+    ]);
+  });
+
+  it("names what a node can take when it refuses a component", () => {
+    const { skipped } = planFields(
+      text,
+      [],
+      [{ node: "t", component: "core.media", patch: { fit: "cover" } }],
+    );
+
+    expect(skipped[0]!.reason).toContain("core.animation");
+    expect(skipped[0]!.reason).toContain("core.event");
+  });
+});
+
+describe("readTree", () => {
+  it("lists the optional components a node can still take", () => {
+    const [slide] = readTree(
+      [node("t", { path: "root" })],
+      [row("t", "core.event", { handlers: [] })],
+      new Map([["s1", 0]]),
+    );
+
+    expect(slide!.nodes[0]!.canAdd).toContain("core.animation");
+    expect(slide!.nodes[0]!.canAdd).not.toContain("core.event");
   });
 });

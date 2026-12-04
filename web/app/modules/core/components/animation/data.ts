@@ -11,7 +11,7 @@ const nested = (path: string[], value: unknown) =>
 
 // Each key is checked as the edit it stands for.
 function trackProblem(node: NodeType, track: Track) {
-  if (!aiHolds(node, track.type)) return `${node} has no ${track.type}`;
+  if (!aiHolds(node, track.type)) return noComponent(node, track.type);
 
   if (track.keys.some((key, i) => i && key.t <= track.keys[i - 1]!.t))
     return "key times must be increasing";

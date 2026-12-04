@@ -70,3 +70,15 @@ export const mediaFields = (field: string) => ({
       ? mediaSpan(data as MediaTiming)
       : undefined,
 });
+
+export const EVENT_TRIGGERS = ["click", "hover", "key", "enter"] as const;
+
+export const EVENT_ACTIONS = [
+  "setState",
+  "toggleState",
+  "animate",
+  "seek",
+  "nextSlide",
+  "prevSlide",
+  "goToSlide",
+] as const;

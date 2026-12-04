@@ -25,3 +25,19 @@ export const aiAttachable = (node: NodeType, type: ComponentType) =>
 
 export const aiHolds = (node: NodeType, type: ComponentType) =>
   isGuaranteed(node, type) || aiAttachable(node, type);
+
+export const aiOptional = (node: NodeType) =>
+  allComponentData()
+    .filter(
+      (def) => !isGuaranteed(node, def.type) && aiAttachable(node, def.type),
+    )
+    .map((def) => def.type);
+
+// Tool descriptions load once per chat; a refusal is always current.
+export function noComponent(node: NodeType, type: ComponentType) {
+  const takes = aiOptional(node);
+
+  return takes.length
+    ? `${node} has no ${type}; it can take ${takes.join(", ")}`
+    : `${node} has no ${type}`;
+}

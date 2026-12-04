@@ -7,6 +7,7 @@ export interface ReadNode {
   name: string;
   fields: Partial<Record<ComponentType, Record<string, unknown>>>;
   locked?: string;
+  canAdd?: ComponentType[];
   children: ReadNode[];
 }
 
@@ -33,6 +34,10 @@ export function readTree(
     }
 
     const locked = lockReason(node, paid);
+    const has = new Set((byNode.get(node.id) ?? []).map((row) => row.type));
+    const canAdd = locked
+      ? []
+      : aiOptional(node.type).filter((t) => !has.has(t));
 
     return {
       id: node.id,
@@ -40,6 +45,7 @@ export function readTree(
       name: node.name,
       fields,
       ...(locked ? { locked } : {}),
+      ...(canAdd.length ? { canAdd } : {}),
       children: node.children.map(read),
     };
   };
