@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { ComponentRow } from "~~/server/utils/peers";
 import { planFields } from "~~/server/mcp/edit";
 import { planTree } from "~~/server/mcp/build";
+import { withPeers } from "~~/server/mcp/derived";
 
 const modules = import.meta.glob(
   "~/modules/core/{nodes,components}/*/data.ts",
@@ -183,6 +184,54 @@ describe("planFields", () => {
       "locked in Quartz",
       "not in this deck",
     ]);
+  });
+});
+
+describe("planFields on a derived-children type", () => {
+  beforeAll(() => {
+    registerTypeData({
+      nodeTypes: [
+        {
+          type: "test.obj" as any,
+          label: "Obj",
+          accepts: [],
+          defaultComponents: ["core.media"],
+          ai: { describe: "a test object" },
+          childrenFrom: { component: "core.media", field: "src" },
+        },
+      ],
+      componentTypes: [],
+    });
+  });
+
+  const obj = [node("o", { type: "test.obj" as any })];
+  const rows = [row("o", "core.media", { src: "a.png" })];
+
+  it("clears children when the derived-from field changes", () => {
+    const { cleared } = planFields(obj, rows, [
+      { node: "o", component: "core.media", patch: { src: "b.png" } },
+    ]);
+
+    expect(cleared).toEqual(["o"]);
+  });
+
+  it("keeps children when the field is written unchanged", () => {
+    const { cleared } = planFields(obj, rows, [
+      { node: "o", component: "core.media", patch: { src: "a.png" } },
+    ]);
+
+    expect(cleared).toEqual([]);
+  });
+
+  it("clears a linked copy that syncs the derived-from field", () => {
+    const byId = new Map(obj.map((n) => [n.id, n]));
+    const peers = {
+      linksOf: () => [],
+      peersFor: (_: string, channel: string) =>
+        channel === "core.media" ? ["copy"] : [],
+    };
+
+    expect(withPeers(["o"], byId, peers).sort()).toEqual(["copy", "o"]);
   });
 });
 

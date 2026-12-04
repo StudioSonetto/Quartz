@@ -83,6 +83,7 @@ export function planFields(
   );
   const write = new Map<string, ComponentRow>();
   const skipped: { node: string; reason: string }[] = [];
+  const cleared = new Set<string>();
 
   const rowFor = (node: string, type: ComponentType) =>
     write.get(componentKey(node, type)) ?? stored.get(componentKey(node, type));
@@ -134,10 +135,18 @@ export function planFields(
 
     write.set(componentKey(id, component), { ...source, data: next });
 
+    const derived = nodeData(node.type)?.childrenFrom;
+
+    if (
+      derived?.component === component &&
+      !deepEqual(data[derived.field], next[derived.field])
+    )
+      cleared.add(id);
+
     const carried = base && carryThrough(base, component, data, next, fields);
 
     if (carried) write.set(componentKey(id, "core.base"), carried);
   }
 
-  return { write: [...write.values()], skipped };
+  return { write: [...write.values()], skipped, cleared: [...cleared] };
 }

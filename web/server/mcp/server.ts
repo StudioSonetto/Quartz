@@ -9,6 +9,7 @@ import { components, decks, nodes, slides } from "~~/server/db/schema";
 import { APP_URI, registerDeckApp } from "./app";
 import { planTree, type BuildNode } from "./build";
 import { loadDeck, ownedDeck } from "./deck";
+import { clearChildren, withPeers } from "./derived";
 import { outline, planText } from "./deckText";
 import { planFields } from "./edit";
 import { readTree } from "./read";
@@ -78,6 +79,7 @@ async function writeFields(
   deckNodes: NodeModel[],
   edits: Edit[],
   write: ComponentRow[],
+  cleared: string[],
 ) {
   const written = new Set(write.map((row) => componentKey(row.node, row.type)));
   const roots = new Set(
@@ -104,6 +106,17 @@ async function writeFields(
   );
 
   await writeWithPeers(tx, write, peers);
+
+  if (!cleared.length) return;
+
+  const byId = new Map(deckNodes.map((node) => [node.id, node]));
+  const stale = withPeers(cleared, byId, peers).flatMap((id) => {
+    const node = byId.get(id);
+
+    return node ? [node] : [];
+  });
+
+  await clearChildren(tx, stale);
 }
 
 async function lockedTypes(userId: string, types: string[]) {
@@ -379,13 +392,13 @@ export function buildServer(event: H3Event, userId: string) {
             .from(components)
             .where(eq(components.node, slide.root))) as ComponentRow[];
           const edits = asEdits(slide.root, { "core.layout": slide.layout });
-          const { write } = planFields(
+          const { write, cleared } = planFields(
             rootNodes,
             normaliseComponents(rootNodes, rootRows),
             edits,
           );
 
-          await writeFields(tx, rootNodes, edits, write);
+          await writeFields(tx, rootNodes, edits, write, cleared);
         }
 
         await touch(tx, deck);
@@ -457,7 +470,7 @@ export function buildServer(event: H3Event, userId: string) {
     async ({ deck, edits }) => {
       const loaded = await loadDeck(userId, deck);
           const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
-      const { write, skipped } = planFields(
+      const { write, skipped, cleared } = planFields(
         loaded.nodes,
         normaliseComponents(loaded.nodes, loaded.rows),
         flat,
@@ -465,7 +478,7 @@ export function buildServer(event: H3Event, userId: string) {
 
       if (write.length)
         await db.transaction(async (tx) => {
-          await writeFields(tx, loaded.nodes, flat, write);
+          await writeFields(tx, loaded.nodes, flat, write, cleared);
           await touch(tx, deck);
         });
 
@@ -500,7 +513,7 @@ export function buildServer(event: H3Event, userId: string) {
 
       if (write.length)
         await db.transaction(async (tx) => {
-          await writeFields(tx, loaded.nodes, flat, write);
+          await writeFields(tx, loaded.nodes, flat, write, fields.cleared);
           await touch(tx, deck);
         });
 

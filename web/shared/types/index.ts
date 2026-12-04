@@ -166,6 +166,8 @@ export interface NodeTypeData {
   sizing?: "free" | "fixed" | "derived";
   // Claude may create this type; `describe` tells it what the type is for.
   ai?: { describe: string };
+  // Children are derived from this field; a server write that changes it clears them.
+  childrenFrom?: { component: ComponentType; field: string };
   createdWith?: Partial<Record<ComponentType, Record<string, unknown>>>;
 }
 
