@@ -4,6 +4,10 @@ export const useSnapshotsStore = defineStore("snapshots", () => {
 
   const covers = ref<Record<string, string>>({});
 
+  // Before the first listing every slide looks like it has no snapshot.
+  const listed = (deck: string) =>
+    cached.value.deck === deck && cached.value.at > 0;
+
   const objectName = (slides: string) => `${slides}.png`;
 
   function snapshotUrl(slides: string) {
@@ -81,6 +85,7 @@ export const useSnapshotsStore = defineStore("snapshots", () => {
   }
 
   return {
+    listed,
     snapshotUrl,
     coverUrl,
     fetchSnapshots,

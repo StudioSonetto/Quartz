@@ -23,7 +23,9 @@ export function useRemoteChanges(deckId: string) {
       store.slideOfNode.get(node) ?? inserted.get(node);
     const picked = pickRemote(rows, known, sync.isBusy);
 
-    for (const [slideId, list] of picked) store.applyRemote(slideId, list);
+    for (const [slideId, list] of picked)
+      if (store.applyRemote(slideId, list))
+        useStaleSnapshots().slides.add(slideId);
   }
 
   function push(table: RemoteRow["table"], payload: any) {

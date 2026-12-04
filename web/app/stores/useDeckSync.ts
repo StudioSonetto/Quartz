@@ -38,9 +38,16 @@ export const useDeckSync = defineStore("deck-sync", () => {
     );
   }
 
+  function staleSlideOf(node: string) {
+    const slide = useDeckStore().slideOfNode.get(node);
+
+    if (slide) useStaleSnapshots().slides.add(slide);
+  }
+
   function enqueueNode(id: string) {
     if (readOnly.value) return;
 
+    staleSlideOf(id);
     dirtyNodes.value.add(id);
 
     scheduleFlush();
@@ -51,6 +58,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
 
     const key = componentKey(node, type);
 
+    staleSlideOf(node);
     deletedComponents.value.delete(key);
     dirtyComponents.value.add(key);
 
@@ -62,6 +70,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
 
     const key = componentKey(node, type);
 
+    staleSlideOf(node);
     dirtyComponents.value.delete(key);
     deletedComponents.value.add(key);
 
@@ -89,6 +98,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
 
     dropNode(nodeId);
 
+    useStaleSnapshots().slides.add(del.slides);
     deletedNodes.value.push(del);
 
     scheduleFlush();
