@@ -125,6 +125,10 @@ async function lockedTypes(userId: string, types: string[]) {
   return (type: NodeType) => locked.includes(moduleOf(type));
 }
 
+const typesOf = (deckNodes: NodeModel[]) => [
+  ...new Set(deckNodes.map((node) => node.type)),
+];
+
 const typesIn = (tree: BuildNode[]): string[] =>
   tree.flatMap((item) => [item.type, ...typesIn(item.children ?? [])]);
 
@@ -153,11 +157,17 @@ async function readDeck(event: H3Event, userId: string, deck: string) {
       () => [],
     ),
   ]);
+  const paid = await lockedTypes(userId, typesOf(loaded.nodes));
 
   return {
     deck,
     title: loaded.deck.title,
-    slides: readTree(loaded.nodes, loaded.rows, slideIndexOf(loaded.slides)),
+    slides: readTree(
+      loaded.nodes,
+      loaded.rows,
+      slideIndexOf(loaded.slides),
+      paid,
+    ),
     assets,
   };
 }
@@ -469,11 +479,13 @@ export function buildServer(event: H3Event, userId: string) {
     },
     async ({ deck, edits }) => {
       const loaded = await loadDeck(userId, deck);
-          const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
+      const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+      const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
       const { write, skipped, cleared } = planFields(
         loaded.nodes,
         normaliseComponents(loaded.nodes, loaded.rows),
         flat,
+        paid,
       );
 
       if (write.length)

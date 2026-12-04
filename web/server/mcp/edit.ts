@@ -1,4 +1,5 @@
 import type { ComponentRow } from "../utils/peers";
+import { lockReason } from "./lock";
 
 type Edit = {
   node: string;
@@ -76,6 +77,7 @@ export function planFields(
   nodes: NodeModel[],
   rows: ComponentRow[],
   edits: Edit[],
+  paid: (type: NodeType) => boolean = () => false,
 ) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const stored = new Map(
@@ -92,7 +94,10 @@ export function planFields(
     const node = byId.get(id);
 
     if (!node) return "not in this deck";
-    if (node.locked) return "locked in Quartz";
+
+    const locked = lockReason(node, paid);
+
+    if (locked) return locked;
 
     const guaranteed = nodeData(node.type)?.defaultComponents.some(
       (entry) => entryType(entry) === component,

@@ -1,4 +1,5 @@
 import type { ComponentRow } from "../utils/peers";
+import { lockReason } from "./lock";
 
 export interface ReadNode {
   id: string;
@@ -13,6 +14,7 @@ export function readTree(
   nodes: NodeModel[],
   rows: ComponentRow[],
   slideIndex: Map<string, number>,
+  paid: (type: NodeType) => boolean = () => false,
 ): { slide: number; nodes: ReadNode[] }[] {
   const normalised = normaliseComponents(nodes, structuredClone(rows));
   const byNode = Map.groupBy(normalised, (row) => row.node);
@@ -30,12 +32,14 @@ export function readTree(
         );
     }
 
+    const locked = lockReason(node, paid);
+
     return {
       id: node.id,
       type: node.type,
       name: node.name,
       fields,
-      ...(node.locked ? { locked: "locked in Quartz" } : {}),
+      ...(locked ? { locked } : {}),
       children: node.children.map(read),
     };
   };

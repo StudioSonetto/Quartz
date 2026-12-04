@@ -223,6 +223,18 @@ describe("planFields on a derived-children type", () => {
     expect(cleared).toEqual([]);
   });
 
+  it("refuses edits to a paid type", () => {
+    const { write, skipped } = planFields(
+      obj,
+      rows,
+      [{ node: "o", component: "core.media", patch: { src: "b.png" } }],
+      (type) => type === ("test.obj" as any),
+    );
+
+    expect(write).toEqual([]);
+    expect(skipped).toEqual([{ node: "o", reason: "needs Pro" }]);
+  });
+
   it("clears a linked copy that syncs the derived-from field", () => {
     const byId = new Map(obj.map((n) => [n.id, n]));
     const peers = {
