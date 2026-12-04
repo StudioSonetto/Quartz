@@ -1,41 +1,39 @@
 // Safari refuses canvases over 4096².
 const MAX_SIDE = 4096;
 
-export function mediaSnapshotClone(node: string, doc: Document) {
-  const media = document
+// The capture stretches a video frame over the box, ignoring object-fit, so a
+// still of the current frame stands in for the video until the clone is taken.
+export function mediaSnapshot(node: string) {
+  const video = document
     .getElementById(node)
-    ?.querySelector<HTMLImageElement | HTMLVideoElement>(".element-media");
-  const box = doc.getElementById(node);
+    ?.querySelector<HTMLVideoElement>("video.element-media");
 
-  if (!media || !box) return;
+  if (!video?.videoWidth) return;
 
-  const [sw, sh] =
-    media instanceof HTMLVideoElement
-      ? [media.videoWidth, media.videoHeight]
-      : [media.naturalWidth, media.naturalHeight];
+  const canvas = document.createElement("canvas");
+  const k = Math.min(
+    1,
+    MAX_SIDE / Math.max(video.videoWidth, video.videoHeight),
+  );
 
-  if (!sw || !sh) return;
+  canvas.width = Math.round(video.videoWidth * k);
+  canvas.height = Math.round(video.videoHeight * k);
+  canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-  const bw = parseFloat(box.style.width);
-  const bh = parseFloat(box.style.height);
-  const k = Math.min(Math.max(sw / bw, sh / bh), MAX_SIDE / Math.max(bw, bh));
+  const still = document.createElement("img");
 
-  const canvas = doc.createElement("canvas");
-  const w = (canvas.width = Math.ceil(bw * k));
-  const h = (canvas.height = Math.ceil(bh * k));
+  for (const { name, value } of video.attributes)
+    if (name === "class" || name === "style" || name.startsWith("data-v-"))
+      still.setAttribute(name, value);
 
-  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+  // PNG, not JPEG: a .webm or .mov can carry alpha.
+  still.src = canvas.toDataURL("image/png");
 
-  const ctx = canvas.getContext("2d")!;
-  const fit = media.style.objectFit;
-  const s = (fit === "contain" ? Math.min : Math.max)(w / sw, h / sh);
-  const [dw, dh] =
-    fit === "contain" || fit === "cover" ? [sw * s, sh * s] : [w, h];
+  video.setAttribute("data-snapshot-ignore", "");
+  video.after(still);
 
-  ctx.roundRect(0, 0, w, h, (parseFloat(box.style.borderRadius) || 0) * k);
-  ctx.clip();
-  ctx.drawImage(media, (w - dw) / 2, (h - dh) / 2, dw, dh);
-
-  box.style.borderRadius = "0px";
-  box.replaceChildren(canvas);
+  return () => {
+    still.remove();
+    video.removeAttribute("data-snapshot-ignore");
+  };
 }

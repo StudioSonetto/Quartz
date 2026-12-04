@@ -38,7 +38,27 @@ export const useAssetsStore = defineStore("assets", () => {
   const faceKey = (deck: string, name: string) => `${deck}/${name}`;
 
   const faces = ref<Record<string, FontMeta>>({});
-  const fontFaces = new Map<string, FontFace | null>();
+  // Served fonts' removers; null while loading.
+  const servedFonts = new Map<string, (() => void) | null>();
+
+  // A rule, not document.fonts.add: snapshots embed fonts only from stylesheets.
+  function addFontRule(buffer: ArrayBuffer, meta: FontMeta) {
+    const url = URL.createObjectURL(new Blob([buffer]));
+    const style = document.createElement("style");
+    const family = JSON.stringify(meta.family);
+
+    style.textContent = `@font-face { font-family: ${family}; src: url(${url}); font-weight: ${meta.weight}; font-style: ${meta.style}; }`;
+    document.head.appendChild(style);
+
+    document.fonts
+      .load(`${meta.style} ${meta.weight} 1em ${family}`)
+      .catch(() => {});
+
+    return () => {
+      style.remove();
+      URL.revokeObjectURL(url);
+    };
+  }
 
   const fonts = computed<FontAsset[]>(() =>
     assets.value
@@ -227,11 +247,9 @@ export const useAssetsStore = defineStore("assets", () => {
 
     for (const asset of removed) {
       const key = faceKey(deck, asset.name);
-      const face = fontFaces.get(key);
 
-      if (face) document.fonts.delete(face);
-
-      fontFaces.delete(key);
+      servedFonts.get(key)?.();
+      servedFonts.delete(key);
       delete faces.value[key];
     }
 
@@ -240,14 +258,14 @@ export const useAssetsStore = defineStore("assets", () => {
 
   async function serveFonts(deck: string) {
     const pending = fonts.value.filter(
-      (f) => !fontFaces.has(faceKey(deck, f.name)),
+      (f) => !servedFonts.has(faceKey(deck, f.name)),
     );
 
     await Promise.all(
       pending.map(async (font) => {
         const key = faceKey(deck, font.name);
 
-        fontFaces.set(key, null);
+        servedFonts.set(key, null);
 
         try {
           const response = await fetch(font.url);
@@ -257,21 +275,19 @@ export const useAssetsStore = defineStore("assets", () => {
 
           const buffer = await response.arrayBuffer();
           const meta = (await readFontMeta(buffer)) ?? fontFromName(font.name);
-          const fontFace = new FontFace(meta.family, buffer, {
+          // Only to reject a broken file before it reaches the page.
+          await new FontFace(meta.family, buffer, {
             weight: meta.weight,
             style: meta.style,
-          });
-
-          await fontFace.load();
+          }).load();
 
           // Deleted while loading.
-          if (!fontFaces.has(key)) return;
+          if (!servedFonts.has(key)) return;
 
-          document.fonts.add(fontFace);
-          fontFaces.set(key, fontFace);
+          servedFonts.set(key, addFontRule(buffer, meta));
           faces.value[key] = meta;
         } catch (error) {
-          fontFaces.delete(key);
+          servedFonts.delete(key);
           console.error(error);
         }
       }),

@@ -30,7 +30,7 @@ export function useExport() {
   const rows = useDopesheetRows();
   const display = usePlayheadDisplay(() => rows.value);
 
-  const { render } = useSnapshot();
+  const { render, batch } = useSnapshot();
 
   const fileName = () => deckTitle.value.trim() || "deck";
 
@@ -72,6 +72,8 @@ export function useExport() {
     }
   };
 
+  const runBatch = (job: () => Promise<void>) => run(() => batch(job));
+
   const png = () =>
     run(async () => {
       if (playhead.playing.value) {
@@ -87,7 +89,7 @@ export function useExport() {
     });
 
   const pdf = () =>
-    run(async () => {
+    runBatch(async () => {
       const start = slides.value[currentSlidesIndex.value]?.id;
       const time = playhead.time.value;
       const wasPlaying = playhead.playing.value;

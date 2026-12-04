@@ -2,7 +2,7 @@ import { markRaw } from "vue";
 import Media from "../../components/media/Media.vue";
 import { applyMediaAsset } from "../../components/media/apply";
 import { frameReady } from "../../components/media/frame";
-import { mediaSnapshotClone } from "../../components/media/snapshot";
+import { mediaSnapshot } from "../../components/media/snapshot";
 import data from "./data";
 
 const loadingStyle = {
@@ -14,7 +14,7 @@ export default {
   ...data,
   icon: "i-carbon-media-library",
   ready: frameReady,
-  snapshotClone: mediaSnapshotClone,
+  snapshot: mediaSnapshot,
   onCreate: (nodeId) => {
     const first = useAssetsStore().media[0]?.name;
 

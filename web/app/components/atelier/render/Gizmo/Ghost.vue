@@ -1,14 +1,14 @@
 <template>
   <div
     v-if="preview?.mode === 'file'"
-    data-html2canvas-ignore
+    data-snapshot-ignore
     class="drop-surface"
   >
     <span>Drop to upload</span>
   </div>
   <div
     v-else-if="preview"
-    data-html2canvas-ignore
+    data-snapshot-ignore
     class="drop-ghost"
     :style="style"
   >

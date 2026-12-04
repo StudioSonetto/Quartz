@@ -3,7 +3,7 @@
     <div
       v-for="[id, box] in rects"
       :key="id"
-      data-html2canvas-ignore
+      data-snapshot-ignore
       class="node-outline"
       :style="{
         left: `${box.left + box.width / 2}px`,

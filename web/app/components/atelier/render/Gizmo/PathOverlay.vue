@@ -1,5 +1,5 @@
 <template>
-  <div v-if="active" data-html2canvas-ignore class="path-overlay">
+  <div v-if="active" data-snapshot-ignore class="path-overlay">
     <template v-for="view in [overlay()]" :key="0">
       <svg v-if="view.preview" class="path-preview">
         <path :d="view.preview" />

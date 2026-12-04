@@ -1,32 +1,27 @@
-import html2canvas from "html2canvas";
+import {
+  type Context,
+  type Options,
+  createContext,
+  destroyContext,
+  domToCanvas,
+} from "modern-screenshot";
 
-function toBlob(
-  captured: HTMLCanvasElement,
-  source: Size,
-  width: number,
-  type: string,
-) {
+// The capture is a pixel or so off `width` after rounding; this pins it exactly.
+function toBlob(captured: HTMLCanvasElement, width: number, type: string) {
   const output = document.createElement("canvas");
 
   output.width = width;
-  output.height = Math.round((width * source.height) / source.width);
+  output.height = Math.round((width * captured.height) / captured.width);
 
-  const context = output.getContext("2d")!;
+  output
+    .getContext("2d")!
+    .drawImage(captured, 0, 0, output.width, output.height);
 
-  context.drawImage(
-    captured,
-    0,
-    0,
-    source.width,
-    source.height,
-    0,
-    0,
-    output.width,
-    output.height,
-  );
-
-  return new Promise<Blob>((resolve) =>
-    output.toBlob((blob) => resolve(blob!), type),
+  return new Promise<Blob>((resolve, reject) =>
+    output.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Canvas too large"))),
+      type,
+    ),
   );
 }
 
@@ -74,81 +69,93 @@ export function useSnapshot() {
 
     if (!scale) return;
 
-    let painted: Size = rect;
-
     const restores: (() => void)[] = [];
-    let capturing: Promise<HTMLCanvasElement>;
+    const restoreAll = () => restores.splice(0).forEach((r) => r());
+
+    const options: Options = {
+      scale,
+      // The default 30 s holds every capture on a video that already errored.
+      timeout: 15000,
+      filter: (node: Node) =>
+        !(node instanceof Element && node.hasAttribute("data-snapshot-ignore")),
+      style: { borderRadius: "0px" },
+      // Restored once cloned, not after the slower embed and paint, so the
+      // live slide shows snapshot-only state as briefly as possible.
+      onCloneNode: restoreAll,
+    };
 
     try {
+      // Context creation waits on every img and video; the snapshot hooks
+      // change the live slide, so they run only once that wait is over.
+      const context = await contextFor(el, options);
+
       for (const node of nodes) {
         const restore = getNodeType(node.type)?.snapshot?.(node.id);
 
         if (restore) restores.push(restore);
       }
 
-      capturing = html2canvas(el, {
-        scale,
-        useCORS: true,
-        ignoreElements: (node) => node.classList.contains("render-cover"),
-        onclone: async (doc, clone) => {
-          const loaded = [...document.fonts].filter(
-            (face) => face.status === "loaded",
-          );
+      const captured = await domToCanvas(context);
 
-          for (const face of loaded) {
-            try {
-              doc.fonts.add(face);
-            } catch {}
-          }
+      // Left the page mid-capture: a detached element paints blank.
+      if (!el.isConnected) return;
 
-          await Promise.all(
-            [...doc.fonts]
-              .filter((face) =>
-                loaded.some(
-                  (l) =>
-                    l.family === face.family &&
-                    l.weight === face.weight &&
-                    l.style === face.style,
-                ),
-              )
-              .map((face) => face.load().catch(() => {})),
-          );
-
-          for (const node of nodes)
-            getNodeType(node.type)?.snapshotClone?.(node.id, doc);
-
-          clone.style.borderRadius = "0px";
-
-          painted = clone.getBoundingClientRect();
-        },
-      });
+      return toBlob(captured, width, type);
     } finally {
-      restores.forEach((restore) => restore());
+      restoreAll();
     }
-
-    const captured = await capturing;
-
-    return toBlob(
-      captured,
-      snapshotSource(painted, scale, captured),
-      width,
-      type,
-    );
   };
 
-  const capture = async () => {
+  // Set while batching: captures share one context, whose size is fixed at
+  // creation, so a resized render rebuilds it.
+  type Batch = { context?: Context<HTMLElement> };
+
+  let batched: Batch | null = null;
+
+  const contextFor = async (el: HTMLElement, options: Options) => {
+    if (!batched) return createContext(el, { ...options, autoDestruct: true });
+
+    const cached = batched.context;
+
+    if (cached?.node === el && cached.scale === options.scale) {
+      cached.onCloneNode = options.onCloneNode!;
+
+      return cached;
+    }
+
+    if (cached) destroyContext(cached);
+
+    return (batched.context = await createContext(el, options));
+  };
+
+  const batch = async <T>(job: () => Promise<T>) => {
+    const current: Batch = (batched = {});
+
+    try {
+      return await job();
+    } finally {
+      if (current.context) destroyContext(current.context);
+
+      batched = null;
+    }
+  };
+
+  // False when nothing was captured, e.g. the slide changed mid-wait.
+  const capture = async (): Promise<boolean> => {
     const slides = currentSlides.value;
-
-    if (!slides) return;
-
     const tree = currentTree.value;
-    if (!tree) return;
 
-    if (isEmptyTree(tree)) return await dropSnapshot(slides.deck, slides.id);
+    if (!slides || !tree) return false;
+
+    if (isEmptyTree(tree)) {
+      await dropSnapshot(slides.deck, slides.id);
+
+      return true;
+    }
 
     const blob = await render(SNAPSHOT_WIDTH);
 
-    if (!blob) return;
+    if (!blob) return false;
 
     const { error } = await client.storage
       .from("snapshots")
@@ -161,10 +168,13 @@ export function useSnapshot() {
     if (error) throw error;
 
     await refreshSnapshot(slides.deck, slides.id);
+
+    return true;
   };
 
   return {
     capture,
     render,
+    batch,
   };
 }

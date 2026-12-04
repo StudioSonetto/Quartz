@@ -40,6 +40,7 @@
         :deck="deck ?? currentSlides!.deck"
         :slides="coverSlides"
         class="render-cover"
+        data-snapshot-ignore
       />
     </Transition>
     <button

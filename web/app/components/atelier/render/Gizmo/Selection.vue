@@ -2,7 +2,7 @@
   <Transition name="fade-fast">
     <div
       v-if="box"
-      data-html2canvas-ignore
+      data-snapshot-ignore
       ref="selectionEl"
       class="selection"
       :style="{

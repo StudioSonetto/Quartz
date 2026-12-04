@@ -55,6 +55,8 @@ export function ensureFonts(
     const link = document.createElement("link");
 
     link.rel = "stylesheet";
+    // Snapshots embed fonts from the sheet's rules, unreadable without CORS.
+    link.crossOrigin = "anonymous";
     link.href = fontshareCssUrl(family);
     link.onload = () => served.set(family, true);
     link.onerror = () => served.delete(family);

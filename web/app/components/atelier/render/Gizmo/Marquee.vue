@@ -1,12 +1,12 @@
 <template>
   <div
-    data-html2canvas-ignore
+    data-snapshot-ignore
     class="marquee-detector"
     @pointerdown="onDown"
   ></div>
   <div
     v-if="rect"
-    data-html2canvas-ignore
+    data-snapshot-ignore
     class="marquee"
     :style="rectStyle"
   ></div>

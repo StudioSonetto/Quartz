@@ -2,7 +2,7 @@
   <Transition name="fade-fast">
     <div
       v-if="box"
-      data-html2canvas-ignore
+      data-snapshot-ignore
       class="handles"
       :style="{
         left: `${box.left + box.width / 2}px`,
