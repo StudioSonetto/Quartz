@@ -262,6 +262,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
   }
 
   return {
+    readOnly,
     status,
     hasPending,
     isBusy,
