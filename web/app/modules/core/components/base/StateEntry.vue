@@ -15,7 +15,7 @@
     </NodeComponentRow>
     <NodeComponentRow name="easing">
       <NodeComponentRowFieldSelect
-        :options="EASING_OPTIONS"
+        :options="EASING_NAMES"
         :value="props.state.easing"
         @update:value="(easing: string) => emit('patch', { easing })"
       />

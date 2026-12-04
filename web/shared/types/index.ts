@@ -100,8 +100,20 @@ export interface ComponentTypeData {
   clock?: (
     data: Record<string, any>,
   ) => { end: number; loops: boolean } | undefined;
-  // The fields Claude may write, and what each means.
-  ai?: { schema: AnyZodObject };
+  // The fields Claude may write.
+  ai?: {
+    schema: AnyZodObject;
+    // Rules the schema can't express.
+    check?: (
+      node: NodeType,
+      patch: Record<string, unknown>,
+    ) => string | undefined;
+    // Stored data a Claude write keeps.
+    keep?: (
+      stored: Record<string, any>,
+      patch: Record<string, unknown>,
+    ) => Record<string, unknown>;
+  };
   // Fields that sync on their own channel, `<type>.<field>`.
   syncFields?: string[];
 }
@@ -164,9 +176,9 @@ export interface NodeTypeData {
   defaultComponents: DefaultComponent[];
   creatable?: boolean;
   sizing?: "free" | "fixed" | "derived";
-  // Claude may create this type; `describe` tells it what the type is for.
+  // Claude may create this type.
   ai?: { describe: string };
-  // Children are derived from this field; a server write that changes it clears them.
+  // A server write to this field clears the children.
   childrenFrom?: { component: ComponentType; field: string };
   createdWith?: Partial<Record<ComponentType, Record<string, unknown>>>;
 }
@@ -248,4 +260,16 @@ export interface ContextMenuEvent extends CustomEvent {
     event: MouseEvent;
     menuItems: ContextMenuItem[];
   };
+}
+
+export interface TrackKey {
+  t: number;
+  value: number | string;
+  easing?: string;
+}
+
+export interface Track {
+  type: ComponentType;
+  path: string[];
+  keys: TrackKey[];
 }

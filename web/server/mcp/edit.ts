@@ -29,7 +29,7 @@ function hiddenReason(
     (track) => track.type === row.type && track.path?.[0] === field,
   );
 
-  if (animated) return "animated — change it in Quartz";
+  if (animated) return "animated — change its track";
 
   const overridden = stateCopies(base, row.type).some(
     ({ copy }) =>
@@ -99,11 +99,7 @@ export function planFields(
 
     if (locked) return locked;
 
-    const guaranteed = nodeData(node.type)?.defaultComponents.some(
-      (entry) => entryType(entry) === component,
-    );
-
-    if (!guaranteed && !rowFor(id, component))
+    if (!aiHolds(node.type, component) && !rowFor(id, component))
       return `${node.type} has no ${component}`;
 
     return checkAiPatch(node.type, component, patch) ?? undefined;
@@ -136,7 +132,8 @@ export function planFields(
       continue;
     }
 
-    const next = deepMerge(data, patch);
+    const keep = componentData(component)?.ai?.keep;
+    const next = deepMerge(data, keep ? keep(data, patch) : patch);
 
     write.set(componentKey(id, component), { ...source, data: next });
 

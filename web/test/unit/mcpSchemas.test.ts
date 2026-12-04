@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { componentPatches, creatableSentence } from "~~/server/mcp/schemas";
+import {
+  componentPatches,
+  creatableSentence,
+  optionalSentence,
+} from "~~/server/mcp/schemas";
 
 const modules = import.meta.glob(
   "~/modules/core/{nodes,components}/*/data.ts",
@@ -21,9 +25,16 @@ beforeAll(() => {
         ai: { describe: "a test box" },
       },
     ],
-    componentTypes: all
-      .filter(([p]) => p.includes("/components/"))
-      .map(([, m]) => m),
+    componentTypes: [
+      ...all.filter(([p]) => p.includes("/components/")).map(([, m]) => m),
+      {
+        type: "core.event" as any,
+        optional: true,
+        only: ["core.text"],
+        defaultData: () => ({ on: "" }),
+        ai: { schema: z.object({ on: z.string() }) },
+      },
+    ],
   });
 });
 
@@ -32,6 +43,8 @@ describe("connector schemas", () => {
     const patches = componentPatches();
 
     expect(Object.keys(patches.shape).sort()).toEqual([
+      "core.animation",
+      "core.event",
       "core.layout",
       "core.media",
       "core.shape",
@@ -56,5 +69,9 @@ describe("connector schemas", () => {
     expect(sentence).toContain("core.text (a text box; set core.typography)");
     expect(sentence).toContain("test.box (a test box)");
     expect(sentence).not.toContain("core.transform");
+  });
+
+  it("names optional components and the nodes that take them", () => {
+    expect(optionalSentence()).toContain("core.event (core.text)");
   });
 });

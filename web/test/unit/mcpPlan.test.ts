@@ -60,7 +60,7 @@ describe("planFields", () => {
     const { write, skipped } = planFields(nodes, rows, [
       { node: "a", component: "core.typography", patch: { size: "big" } },
       { node: "a", component: "core.transform", patch: { position: {} } },
-      { node: "a", component: "core.typography", patch: { colour: "#fff" } },
+      { node: "a", component: "core.typography", patch: { colour: "#FFFFFF" } },
     ]);
 
     expect(skipped).toHaveLength(2);
@@ -71,7 +71,7 @@ describe("planFields", () => {
     expect(write[0]!.data).toMatchObject({
       content: "Hi",
       size: 30,
-      colour: "#fff",
+      colour: "#FFFFFF",
     });
   });
 
@@ -117,7 +117,7 @@ describe("planFields", () => {
       planFields(nodes, withAnimation, [
         { node: "a", component: "core.typography", patch: { size: 40 } },
       ]).skipped[0]!.reason,
-    ).toBe("animated — change it in Quartz");
+    ).toBe("animated — change its track");
     expect(
       planFields(nodes, withState, [
         { node: "a", component: "core.typography", patch: { size: 40 } },
@@ -244,6 +244,220 @@ describe("planFields on a derived-children type", () => {
     };
 
     expect(withPeers(["o"], byId, peers).sort()).toEqual(["copy", "o"]);
+  });
+});
+
+describe("animation tracks", () => {
+  beforeAll(() => {
+    registerTypeData({
+      nodeTypes: [
+        {
+          type: "test.spin" as any,
+          label: "Spin",
+          accepts: [],
+          defaultComponents: ["core.transition" as any],
+        },
+      ],
+      componentTypes: [
+        {
+          type: "core.transition" as any,
+          defaultData: () => ({ rotation: { x: 0, y: 0, z: 0 } }),
+          ai: {
+            schema: z.object({
+              rotation: z.object({
+                x: z.number(),
+                y: z.number(),
+                z: z.number(),
+              }),
+            }),
+          },
+        },
+      ],
+    });
+  });
+
+  const text = [node("t")];
+  const track = (
+    type: string,
+    path: string[],
+    keys: object[],
+    extra: object = {},
+  ) => ({
+    node: "t",
+    component: "core.animation" as const,
+    patch: { tracks: [{ type, path, keys }], ...extra },
+  });
+  const reasonFor = (edit: ReturnType<typeof track>) =>
+    planFields(text, [], [edit]).skipped[0]?.reason;
+
+  it("writes a track on a writable field, with loop", () => {
+    const { write, skipped } = planFields(
+      text,
+      [],
+      [
+        track(
+          "core.typography",
+          ["size"],
+          [
+            { t: 0, value: 30 },
+            { t: 1000, value: 60 },
+          ],
+          { loop: "on" },
+        ),
+      ],
+    );
+
+    expect(skipped).toEqual([]);
+    expect(write[0]!.data.loop).toBe("on");
+    expect(write[0]!.data.tracks).toHaveLength(1);
+  });
+
+  it("refuses a track on a field Claude can't write", () => {
+    const reason = reasonFor(
+      track("core.transform", ["position", "x"], [{ t: 0, value: 1 }]),
+    );
+
+    expect(reason).toContain("tracks[0]");
+    expect(reason).toContain("isn't writable");
+  });
+
+  it("refuses a value of the wrong kind", () => {
+    expect(
+      reasonFor(track("core.typography", ["colour"], [{ t: 0, value: 5 }])),
+    ).toContain("must be a string");
+  });
+
+  it("refuses a value outside the field's range", () => {
+    expect(
+      reasonFor(track("core.typography", ["size"], [{ t: 0, value: 5000 }])),
+    ).toContain("400");
+  });
+
+  it("refuses a string track that isn't a colour", () => {
+    expect(
+      reasonFor(
+        track("core.typography", ["alignment"], [{ t: 0, value: "center" }]),
+      ),
+    ).toContain("colour");
+  });
+
+  it("refuses a key off the 10 ms grid", () => {
+    expect(
+      reasonFor(track("core.typography", ["size"], [{ t: 15, value: 30 }])),
+    ).toContain("10 ms");
+  });
+
+  it("refuses keys out of time order", () => {
+    expect(
+      reasonFor(
+        track(
+          "core.typography",
+          ["size"],
+          [
+            { t: 1000, value: 60 },
+            { t: 0, value: 30 },
+          ],
+        ),
+      ),
+    ).toContain("increasing");
+  });
+
+  it("refuses a track on a component the node can't hold", () => {
+    expect(
+      reasonFor(track("core.media", ["fit"], [{ t: 0, value: "cover" }])),
+    ).toContain("tracks[0]: core.text has no core.media");
+  });
+
+  it("accepts a nested path such as one rotation axis", () => {
+    const { skipped } = planFields(
+      [node("s", { type: "test.spin" as any })],
+      [],
+      [
+        {
+          ...track(
+            "core.transition",
+            ["rotation", "y"],
+            [
+              { t: 0, value: 0 },
+              { t: 4000, value: 360 },
+            ],
+          ),
+          node: "s",
+        },
+      ],
+    );
+
+    expect(skipped).toEqual([]);
+  });
+
+  it("keeps the user's tracks on fields Claude can't write", () => {
+    const own = {
+      type: "core.transform",
+      path: ["position", "x"],
+      keys: [{ t: 0, value: 0 }],
+    };
+    const { write } = planFields(
+      text,
+      [row("t", "core.animation", { tracks: [own], stateKeys: [] })],
+      [track("core.typography", ["size"], [{ t: 0, value: 30 }])],
+    );
+
+    expect(write[0]!.data.tracks).toContainEqual(own);
+    expect(write[0]!.data.tracks).toHaveLength(2);
+  });
+});
+
+describe("optional components", () => {
+  beforeAll(() => {
+    registerTypeData({
+      nodeTypes: [],
+      componentTypes: [
+        {
+          type: "core.path" as any,
+          optional: true,
+          only: ["core.text"],
+          defaultData: () => ({ speed: 1 }),
+          ai: { schema: z.object({ speed: z.number() }) },
+        },
+      ],
+    });
+  });
+
+  it("adds an optional component by writing to it", () => {
+    const { write, skipped } = planFields(
+      [node("a")],
+      [],
+      [{ node: "a", component: "core.path", patch: { speed: 2 } }],
+    );
+
+    expect(skipped).toEqual([]);
+    expect(write).toEqual([row("a", "core.path", { speed: 2 })]);
+  });
+
+  it("refuses an optional component the node type can't take", () => {
+    const { skipped } = planFields(
+      [node("g", { type: "core.group" })],
+      [],
+      [{ node: "g", component: "core.path", patch: { speed: 2 } }],
+    );
+
+    expect(skipped).toEqual([
+      { node: "g", reason: "core.group has no core.path" },
+    ]);
+  });
+
+  it("builds a node with an optional component", () => {
+    const result = planTree(
+      parent,
+      [{ type: "core.text", components: { "core.path": { speed: 3 } } }],
+      () => false,
+    );
+
+    if ("error" in result) throw new Error(result.error);
+
+    expect(result.rows).toContainEqual(
+      expect.objectContaining({ type: "core.path", data: { speed: 3 } }),
+    );
   });
 });
 

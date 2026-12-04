@@ -1,17 +1,3 @@
-import type { ComponentType } from "#shared/types";
-
-export interface TrackKey {
-  t: number;
-  value: number | string;
-  easing?: string;
-}
-
-export interface Track {
-  type: ComponentType;
-  path: string[];
-  keys: TrackKey[];
-}
-
 export function placeKey<K extends { t: number }>(
   keys: K[] | undefined,
   key: K,

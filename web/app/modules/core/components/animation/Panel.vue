@@ -142,9 +142,9 @@ function setLoop(loop: string) {
   if (target) patchAnimation(target.node, () => ({ loop: loop || undefined }));
 }
 
-const STATE_EASING_OPTIONS = [
+const STATE_EASING_NAMES = [
   { value: "", label: "state's easing" },
-  ...EASING_OPTIONS,
+  ...EASING_NAMES,
 ];
 
 const lastBefore = (times: number[], t: number) =>
@@ -174,7 +174,7 @@ const rows = computed(() => {
             t,
           ),
           easing: state.easing ?? "",
-          options: STATE_EASING_OPTIONS,
+          options: STATE_EASING_NAMES,
           set: (easing: string) =>
             patchAnimation(target.node, (data) => ({
               stateKeys: setEasingAt(data.stateKeys, t, easing || undefined),
@@ -196,7 +196,7 @@ const rows = computed(() => {
         t,
       ),
       easing: key.easing ?? "linear",
-      options: EASING_OPTIONS,
+      options: EASING_NAMES,
       set: (easing: string) =>
         patchAnimation(target.node, (data) => ({
           tracks: setKeyEasing(

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { BuildNode } from "./build";
 
-// Passthrough keeps unlisted fields, so checkAiPatch refuses them by name.
+// Passthrough keeps unlisted fields so checkAiPatch can name them.
 export function componentPatches() {
   const shape = Object.fromEntries(
     allComponentData().flatMap((def) =>
@@ -39,4 +39,16 @@ export function creatableSentence() {
   );
 
   return `Node types you can create: ${types.join(", ")}.`;
+}
+
+export function optionalSentence() {
+  const types = allComponentData().flatMap((def) =>
+    def.optional && def.ai
+      ? [`${def.type} (${def.only?.join(", ") ?? "any node"})`]
+      : [],
+  );
+
+  return types.length
+    ? `Optional components you can add by writing to them: ${types.join(", ")}.`
+    : "";
 }

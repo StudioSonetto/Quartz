@@ -104,7 +104,10 @@ export interface StateKey {
   easing?: string;
 }
 
-const EASINGS: Record<string, (t: number) => number> = {
+const EASINGS: Record<
+  Exclude<EasingName, "linear" | "spring">,
+  (t: number) => number
+> = {
   "ease-in": easeIn,
   "ease-out": easeOut,
   "ease-in-out": easeInOut,
@@ -116,8 +119,6 @@ const EASINGS: Record<string, (t: number) => number> = {
   "circ-in-out": circInOut,
   anticipate,
 };
-
-export const EASING_OPTIONS = ["linear", ...Object.keys(EASINGS), "spring"];
 
 function bezierPoints(
   easing: string,
@@ -163,7 +164,7 @@ export function ease(
   if (!easing) return t;
   if (easing === "spring") return springAt(t, duration);
 
-  const named = EASINGS[easing];
+  const named = EASINGS[easing as keyof typeof EASINGS];
 
   if (named) return named(t);
 

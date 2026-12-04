@@ -47,6 +47,22 @@ export function checkPatch(
   return null;
 }
 
+// Track keys skip the tool's parse, so ranges are checked here.
+function schemaProblem(
+  component: ComponentType,
+  patch: Record<string, unknown>,
+) {
+  const parsed = componentData(component)
+    ?.ai?.schema.deepPartial()
+    .safeParse(patch);
+
+  if (!parsed || parsed.success) return undefined;
+
+  const issue = parsed.error.issues[0]!;
+
+  return `${issue.path.join(".")}: ${issue.message}`;
+}
+
 export function checkAiPatch(
   node: NodeType,
   component: ComponentType,
@@ -57,7 +73,15 @@ export function checkAiPatch(
 
   if (unlisted) return `${component}.${unlisted} isn't writable`;
 
-  const error = checkPatch(effectiveDefaults(node, component), patch);
+  // A key without a default (a nullable field) has no kind to check.
+  const defaults = effectiveDefaults(node, component);
+  const shaped = Object.fromEntries(
+    Object.entries(patch).filter(([key]) => Object.hasOwn(defaults, key)),
+  );
+  const error =
+    checkPatch(defaults, shaped) ??
+    schemaProblem(component, patch) ??
+    componentData(component)?.ai?.check?.(node, patch);
 
-  return error && `${component}: ${error}`;
+  return error ? `${component}: ${error}` : null;
 }

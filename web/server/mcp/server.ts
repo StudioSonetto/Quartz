@@ -17,6 +17,7 @@ import {
   buildNode,
   componentPatches,
   creatableSentence,
+  optionalSentence,
   type Patches,
 } from "./schemas";
 
@@ -234,13 +235,17 @@ export function buildServer(event: H3Event, userId: string) {
 
   const patches = componentPatches();
   const buildNodes = buildNode(patches);
+  const optional = optionalSentence();
 
   const building = [
     "Compose 2D with layout, never positions: put children in a core.group whose core.layout has mode grid, and set direction, columns, gap, padding, align and justify.",
     "Each slide's root (its single top node) can itself be the layout container, so a lone centred title needs no wrapper group.",
     creatableSentence(),
+    optional,
     "Sizes are px on a 1920×1080 slide.",
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   tool(
     "list_decks",
@@ -470,7 +475,7 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "set_fields",
-    "Change fields on existing nodes. Only the fields read_deck lists are writable. Edits that can't be made come back in `skipped` with a reason to tell the user; the rest are written. Changing a slide root's layout (other than its background) unlinks that layout from the other slides, so it affects that slide only. The background syncs on its own, so a background change reaches every slide still linked for background.",
+    `Change fields on existing nodes. Only the fields read_deck lists are writable, plus the fields of an optional component, which writing adds. ${optional} Edits that can't be made come back in \`skipped\` with a reason to tell the user; the rest are written. Changing a slide root's layout (other than its background) unlinks that layout from the other slides, so it affects that slide only. The background syncs on its own, so a background change reaches every slide still linked for background.`,
     {
       deck: deckId,
       edits: z

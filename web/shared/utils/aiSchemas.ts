@@ -16,3 +16,12 @@ export const vec3Schema = z.object({
 
 export const aiFields = (type: ComponentType): string[] =>
   Object.keys(componentData(type)?.ai?.schema.shape ?? {});
+
+// Claude adds an optional component by writing to it.
+export const aiAttachable = (node: NodeType, type: ComponentType) =>
+  !!componentData(type)?.optional &&
+  !!componentData(type)?.ai &&
+  canAttach(node, type);
+
+export const aiHolds = (node: NodeType, type: ComponentType) =>
+  isGuaranteed(node, type) || aiAttachable(node, type);

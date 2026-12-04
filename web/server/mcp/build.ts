@@ -30,12 +30,10 @@ export function planTree(
     if (!canContain(into.type, item.type))
       return `${into.type} can't contain ${item.type}`;
 
-    const guaranteed = def.defaultComponents.map(entryType);
-
     for (const [component, patch] of Object.entries(item.components ?? {})) {
       const type = component as ComponentType;
 
-      if (!guaranteed.includes(type)) return `${item.type} has no ${type}`;
+      if (!aiHolds(item.type, type)) return `${item.type} has no ${type}`;
 
       const error = checkAiPatch(item.type, type, patch);
 
@@ -69,8 +67,12 @@ export function planTree(
       sort_order: order,
     });
 
-    for (const entry of def.defaultComponents) {
-      const type = entryType(entry);
+    const types = new Set([
+      ...def.defaultComponents.map(entryType),
+      ...(Object.keys(item.components ?? {}) as ComponentType[]),
+    ]);
+
+    for (const type of types) {
       const defaults = effectiveDefaults(item.type, type);
       const created = deepMerge(defaults, def.createdWith?.[type] ?? {});
       const data = deepMerge(created, item.components?.[type] ?? {});

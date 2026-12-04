@@ -1,4 +1,4 @@
 import { z as zod } from "zod";
 
-// One zod for every layer: a sibling-checkout layer can't resolve web/node_modules.
+// Layers can't resolve web/node_modules, so they share this zod.
 export const z = zod;

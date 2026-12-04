@@ -48,17 +48,6 @@ export const creatableTypesFor = (parentType: NodeType): NodeTypeDef[] =>
     (t) => isCreatable(t) && canContain(parentType, t.type),
   );
 
-export const isGuaranteed = (
-  nodeType: NodeType,
-  type: ComponentType,
-): boolean =>
-  getNodeType(nodeType)?.defaultComponents.some(
-    (entry) => entryType(entry) === type,
-  ) ?? false;
-
-export const canAttach = (nodeType: NodeType, type: ComponentType): boolean =>
-  getComponentType(type)?.only?.includes(nodeType) ?? true;
-
 export const optionalComponentsFor = (nodeType: NodeType): ComponentTypeDef[] =>
   allComponentTypes().filter(
     (c) =>

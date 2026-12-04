@@ -24,7 +24,7 @@
     </NodeComponentRow>
     <NodeComponentRow name="easing" path="easing" v-slot="{ value, update }">
       <NodeComponentRowFieldSelect
-        :options="EASING_OPTIONS"
+        :options="EASING_NAMES"
         :value="value"
         @update:value="update"
       />

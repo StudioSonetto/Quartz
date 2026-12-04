@@ -13,7 +13,24 @@ export function assetKind(name: string): AssetKind | undefined {
   );
 }
 
-const TIME_STEP = 10;
+export const TIME_STEP = 10;
+
+export const EASING_NAMES = [
+  "linear",
+  "ease-in",
+  "ease-out",
+  "ease-in-out",
+  "back-in",
+  "back-out",
+  "back-in-out",
+  "circ-in",
+  "circ-out",
+  "circ-in-out",
+  "anticipate",
+  "spring",
+] as const;
+
+export type EasingName = (typeof EASING_NAMES)[number];
 
 export const roundTime = (ms: number) => Math.round(ms / TIME_STEP) * TIME_STEP;
 

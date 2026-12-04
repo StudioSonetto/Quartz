@@ -19,6 +19,14 @@ export function resetTypeData() {
   components.clear();
 }
 
+export const isGuaranteed = (node: NodeType, type: ComponentType): boolean =>
+  nodeData(node)?.defaultComponents.some(
+    (entry) => entryType(entry) === type,
+  ) ?? false;
+
+export const canAttach = (node: NodeType, type: ComponentType): boolean =>
+  componentData(type)?.only?.includes(node) ?? true;
+
 export const canContain = (parent: NodeType, child: NodeType): boolean =>
   (nodeData(parent)?.accepts.includes(child) ?? false) ||
   (nodeData(child)?.parents?.includes(parent) ?? false);

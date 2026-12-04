@@ -105,7 +105,7 @@ const emit = defineEmits<{
 const { view, seek } = usePlayhead();
 
 function openMenu(event: MouseEvent, key: { t: number; easing?: string }) {
-  const options = props.state ? ["", ...EASING_OPTIONS] : EASING_OPTIONS;
+  const options = props.state ? ["", ...EASING_NAMES] : EASING_NAMES;
   const current = key.easing ?? (props.state ? "" : "linear");
 
   useContextMenu().open(event, [

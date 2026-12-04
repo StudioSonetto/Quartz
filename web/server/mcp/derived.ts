@@ -2,7 +2,7 @@ import { or } from "drizzle-orm";
 import { nodes } from "~~/server/db/schema";
 import type { Peers } from "~~/server/utils/peers";
 
-// A linked copy receives the same field, so its derived children go stale too.
+// Linked copies get the field too, so their children go stale.
 export function withPeers(
   ids: string[],
   byId: Map<string, NodeModel>,
