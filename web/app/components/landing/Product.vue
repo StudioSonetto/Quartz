@@ -6,7 +6,16 @@
   >
     <div class="product-grid">
       <div v-for="feature in features" :key="feature.title">
-        <div data-reveal class="product-media">
+        <component
+          :is="hasMedia(feature) ? 'button' : 'div'"
+          :type="hasMedia(feature) ? 'button' : undefined"
+          data-reveal
+          class="product-media"
+          :aria-label="
+            hasMedia(feature) ? `Enlarge: ${feature.title}` : undefined
+          "
+          @click="lightbox?.open(feature)"
+        >
           <NuxtImg
             v-if="feature.image"
             :src="feature.image"
@@ -15,11 +24,21 @@
             loading="lazy"
             decoding="async"
           />
-        </div>
+          <video
+            v-else-if="feature.video"
+            :src="feature.video"
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="metadata"
+          />
+        </component>
         <h3 data-reveal>{{ feature.title }}</h3>
         <p data-reveal>{{ feature.text }}</p>
       </div>
     </div>
+    <LandingLightbox ref="lightbox" />
   </LandingSection>
 </template>
 
@@ -28,10 +47,19 @@
   @apply grid md:grid-cols-2 gap-x-8 gap-y-16;
 
   .product-media {
-    @apply w-full aspect-video bg-dark-500 border-rd overflow-hidden;
+    @apply block w-full aspect-video p-0 border-none;
+    @apply bg-dark-500 border-rd overflow-hidden;
 
-    img {
-      @apply w-full h-full object-cover;
+    > * {
+      @apply w-full h-full object-cover transition-transform duration-500;
+    }
+
+    &:is(button) {
+      @apply cursor-zoom-in;
+
+      &:hover > * {
+        @apply scale-102;
+      }
     }
   }
 
@@ -46,7 +74,18 @@
 </style>
 
 <script setup lang="ts">
-const features: { title: string; text: string; image?: string }[] = [
+type Feature = {
+  title: string;
+  text: string;
+  image?: string;
+  video?: string;
+};
+
+const lightbox = useTemplateRef("lightbox");
+
+const hasMedia = (feature: Feature) => !!(feature.image || feature.video);
+
+const features: Feature[] = [
   {
     title: "Node based editor with modern UI & UX.",
     text: "Flexible and reusable. Empower your slides with nodes using dynamic and scriptable values and states.",
@@ -59,6 +98,7 @@ const features: { title: string; text: string; image?: string }[] = [
   {
     title: "Complex and interactive animations.",
     text: "Key component values to animate them with the built-in dopesheet, and trigger them by Events.",
+    video: "/videos/product-animation.mp4",
   },
   {
     title: "Present or pitch ambitiously.",

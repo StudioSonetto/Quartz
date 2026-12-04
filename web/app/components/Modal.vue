@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="modal" @transitionend.self="onTransitionEnd">
+  <dialog ref="modal" class="modal" @transitionend.self="onTransitionEnd">
     <div class="modal-header">
       <h4>{{ props.title }}</h4>
       <UIButton variant="icon" @click="close" aria-label="Close">
@@ -13,7 +13,7 @@
 </template>
 
 <style scoped lang="postcss">
-dialog {
+.modal {
   @apply absolute top-1/2 left-1/2;
   @apply translate-x-[-50%] translate-y-[-50%];
   @apply min-w-sm border-2 border-dark-200 border-rd;
@@ -48,11 +48,11 @@ dialog {
 }
 
 @starting-style {
-  dialog[open] {
+  .modal[open] {
     @apply opacity-0 scale-95;
   }
 
-  dialog[open]::backdrop {
+  .modal[open]::backdrop {
     @apply bg-transparent;
   }
 }

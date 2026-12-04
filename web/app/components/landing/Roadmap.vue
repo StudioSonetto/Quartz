@@ -112,6 +112,11 @@ const stages = [
     status: "now",
   },
   {
+    label: "AI Features",
+    icon: "i-carbon-magic-wand",
+    status: "now",
+  },
+  {
     label: "QoL for Presenters",
     icon: "i-carbon-user-speaker",
     status: "next",
@@ -124,11 +129,6 @@ const stages = [
   },
   { label: "Templates", icon: "i-carbon-template", status: "next" },
   { label: "Community Features", icon: "i-carbon-events", status: "next" },
-  {
-    label: "AI Features",
-    icon: "i-carbon-magic-wand",
-    status: "next",
-  },
   {
     label: "More Modules",
     icon: "i-carbon-plug",
