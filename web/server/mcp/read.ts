@@ -21,7 +21,7 @@ export function readTree(
     const fields: ReadNode["fields"] = {};
 
     for (const row of byNode.get(node.id) ?? []) {
-      const listed = componentData(row.type)?.ai?.fields ?? [];
+      const listed = aiFields(row.type);
       const visible = listed.filter((key) => Object.hasOwn(row.data, key));
 
       if (listed.length)

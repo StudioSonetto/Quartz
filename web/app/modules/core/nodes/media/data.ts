@@ -9,5 +9,5 @@ export default {
     { type: "core.transform", data: { size: { width: 480, height: 270 } } },
     "core.media",
   ],
-  ai: true,
+  ai: { describe: "an image, GIF or video from read_deck's `assets`" },
 } satisfies NodeTypeData;

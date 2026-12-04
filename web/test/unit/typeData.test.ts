@@ -39,4 +39,20 @@ describe("typeData", () => {
       wrap: false,
     });
   });
+
+  it("lists a component's writable fields from its ai schema", () => {
+    registerTypeData({
+      nodeTypes: [],
+      componentTypes: [
+        {
+          type: "core.typography",
+          defaultData: () => ({}),
+          ai: { schema: z.object({ content: z.string(), size: z.number() }) },
+        } as any,
+        { type: "core.transform", defaultData: () => ({}) } as any,
+      ],
+    });
+    expect(aiFields("core.typography")).toEqual(["content", "size"]);
+    expect(aiFields("core.transform")).toEqual([]);
+  });
 });

@@ -13,5 +13,12 @@ export default {
     textTransform: "none",
     opacity: 1,
   }),
-  ai: { fields: ["content", "size", "colour", "alignment"] },
+  ai: {
+    schema: z.object({
+      content: z.string().describe("plain text"),
+      size: z.number().min(8).max(400).describe("px, on a 1920×1080 slide"),
+      colour: colourSchema,
+      alignment: z.enum(["left", "center", "right", "justify"]),
+    }),
+  },
 } satisfies ComponentTypeData;

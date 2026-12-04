@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import type { Component } from "vue";
+import type { AnyZodObject } from "zod";
 
 import type { components, decks, nodes, slides } from "~~/server/db/schema";
 
@@ -99,7 +100,8 @@ export interface ComponentTypeData {
   clock?: (
     data: Record<string, any>,
   ) => { end: number; loops: boolean } | undefined;
-  ai?: { fields: string[] };
+  // The fields Claude may write, and what each means.
+  ai?: { schema: AnyZodObject };
   // Fields that sync on their own channel, `<type>.<field>`.
   syncFields?: string[];
 }
@@ -162,8 +164,8 @@ export interface NodeTypeData {
   defaultComponents: DefaultComponent[];
   creatable?: boolean;
   sizing?: "free" | "fixed" | "derived";
-  // Claude may create this type.
-  ai?: boolean;
+  // Claude may create this type; `describe` tells it what the type is for.
+  ai?: { describe: string };
   createdWith?: Partial<Record<ComponentType, Record<string, unknown>>>;
 }
 

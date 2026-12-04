@@ -12,6 +12,7 @@ export function registerTypeData(m: {
 export const nodeData = (t: NodeType) => nodes.get(t);
 export const componentData = (t: ComponentType) => components.get(t);
 export const allNodeData = () => [...nodes.values()];
+export const allComponentData = () => [...components.values()];
 
 export function resetTypeData() {
   nodes.clear();

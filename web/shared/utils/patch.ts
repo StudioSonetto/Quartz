@@ -52,7 +52,7 @@ export function checkAiPatch(
   component: ComponentType,
   patch: Record<string, unknown>,
 ): string | null {
-  const listed = componentData(component)?.ai?.fields ?? [];
+  const listed = aiFields(component);
   const unlisted = Object.keys(patch).find((key) => !listed.includes(key));
 
   if (unlisted) return `${component}.${unlisted} isn't writable`;

@@ -1,0 +1,42 @@
+import { z } from "zod";
+import type { BuildNode } from "./build";
+
+// Passthrough keeps unlisted fields, so checkAiPatch refuses them by name.
+export function componentPatches() {
+  const shape = Object.fromEntries(
+    allComponentData().flatMap((def) =>
+      def.ai ? [[def.type, def.ai.schema.partial().passthrough()]] : [],
+    ),
+  ) as Record<ComponentType, z.AnyZodObject>;
+
+  return z
+    .object(shape)
+    .partial()
+    .catchall(z.record(z.unknown()))
+    .describe("component type → the fields to set");
+}
+
+export type Patches = z.infer<ReturnType<typeof componentPatches>>;
+
+export function buildNode(
+  patches: ReturnType<typeof componentPatches>,
+): z.ZodType<BuildNode> {
+  const node: z.ZodType<BuildNode> = z.lazy(() =>
+    z.object({
+      type: z.string().describe("a node type, e.g. core.group or core.text"),
+      name: z.string().optional(),
+      components: patches.optional(),
+      children: z.array(node).optional(),
+    }),
+  ) as z.ZodType<BuildNode>;
+
+  return node;
+}
+
+export function creatableSentence() {
+  const types = allNodeData().flatMap((def) =>
+    def.ai ? [`${def.type} (${def.ai.describe})`] : [],
+  );
+
+  return `Node types you can create: ${types.join(", ")}.`;
+}

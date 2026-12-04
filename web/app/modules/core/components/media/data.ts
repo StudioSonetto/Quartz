@@ -8,5 +8,10 @@ export default {
     ...MEDIA_DEFAULTS,
   }),
   ...mediaFields("src"),
-  ai: { fields: ["src", "fit"] },
+  ai: {
+    schema: z.object({
+      src: z.string().describe("an asset name from read_deck's `assets`"),
+      fit: z.enum(["cover", "contain", "fill"]),
+    }),
+  },
 } satisfies ComponentTypeData;

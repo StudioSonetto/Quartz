@@ -8,5 +8,11 @@ export default {
     radius: 0,
     sides: 3,
   }),
-  ai: { fields: ["fill", "stroke", "strokeWidth"] },
+  ai: {
+    schema: z.object({
+      fill: paintSchema,
+      stroke: paintSchema,
+      strokeWidth: z.number().min(0).describe("px"),
+    }),
+  },
 } satisfies ComponentTypeData;

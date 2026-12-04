@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 const defaults = {
   content: "Hello",
@@ -94,5 +94,37 @@ describe("deepMerge", () => {
 
     expect(Object.getPrototypeOf(next)).toBe(Object.prototype);
     expect((next as any).polluted).toBeUndefined();
+  });
+});
+
+describe("checkAiPatch", () => {
+  beforeEach(() => {
+    resetTypeData();
+    registerTypeData({
+      nodeTypes: [
+        {
+          type: "core.text",
+          label: "Text",
+          accepts: [],
+          defaultComponents: ["core.typography"],
+        } as any,
+      ],
+      componentTypes: [
+        {
+          type: "core.typography",
+          defaultData: () => ({ content: "", font: "Azeret Mono" }),
+          ai: { schema: z.object({ content: z.string() }) },
+        } as any,
+      ],
+    });
+  });
+
+  it("refuses a field outside the ai schema", () => {
+    expect(checkAiPatch("core.text", "core.typography", { font: "x" })).toBe(
+      "core.typography.font isn't writable",
+    );
+    expect(
+      checkAiPatch("core.text", "core.typography", { content: "Hi" }),
+    ).toBe(null);
   });
 });

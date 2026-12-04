@@ -14,5 +14,5 @@ export default {
     },
     "core.syntax",
   ],
-  ai: true,
+  ai: { describe: "a code block with syntax highlighting" },
 } satisfies NodeTypeData;

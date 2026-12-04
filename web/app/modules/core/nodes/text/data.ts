@@ -3,5 +3,5 @@ export default {
   label: "Text",
   accepts: [],
   defaultComponents: ["core.base", "core.transform", "core.typography"],
-  ai: true,
+  ai: { describe: "a text box; set core.typography" },
 } satisfies NodeTypeData;

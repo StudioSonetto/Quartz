@@ -9,5 +9,5 @@ export default {
     { type: "core.transform", data: { size: { width: 240, height: 240 } } },
     "core.shape",
   ],
-  ai: true,
+  ai: { describe: "a filled rectangle or other shape" },
 } satisfies NodeTypeData;

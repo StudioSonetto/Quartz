@@ -12,6 +12,12 @@ import { loadDeck, ownedDeck } from "./deck";
 import { outline, planText } from "./deckText";
 import { planFields } from "./edit";
 import { readTree } from "./read";
+import {
+  buildNode,
+  componentPatches,
+  creatableSentence,
+  type Patches,
+} from "./schemas";
 
 class Refusal extends Error {}
 
@@ -47,86 +53,6 @@ const failure = (error: unknown) => ({
   isError: true,
   content: [{ type: "text" as const, text: reasonOf(error) }],
 });
-
-const colour = z
-  .string()
-  .regex(/^#[0-9a-fA-F]{6}$/)
-  .describe("hex colour, e.g. #1A1A1A");
-
-const paint = z.union([
-  z.object({ type: z.literal("colour"), value: colour }),
-  z.object({ type: z.literal("none") }),
-]);
-
-const componentPatches = z
-  .object({
-    "core.layout": z
-      .object({
-        mode: z
-          .enum(["free", "grid"])
-          .describe(
-            "grid lays the children out; free leaves them where they are",
-          ),
-        direction: z
-          .enum(["vertical", "horizontal"])
-          .describe("vertical: rows of `columns` cells; horizontal: one row"),
-        columns: z.number().int().min(1).max(12),
-        gap: z.number().min(0).describe("px between cells"),
-        padding: z.number().min(0).describe("px inside the edge"),
-        align: z
-          .enum(["start", "center", "end"])
-          .describe("vertical position of each child in its cell"),
-        justify: z
-          .enum(["start", "center", "end"])
-          .describe("horizontal position of each child in its cell"),
-        fill: z
-          .boolean()
-          .describe(
-            "columns share the width and children fill them, so text wraps",
-          ),
-        background: paint,
-      })
-      .partial()
-      .passthrough(),
-    "core.typography": z
-      .object({
-        content: z.string().describe("plain text"),
-        size: z.number().min(8).max(400).describe("px, on a 1920×1080 slide"),
-        colour,
-        alignment: z.enum(["left", "center", "right", "justify"]),
-      })
-      .partial()
-      .passthrough(),
-    "core.shape": z
-      .object({
-        fill: paint,
-        stroke: paint,
-        strokeWidth: z.number().min(0).describe("px"),
-      })
-      .partial()
-      .passthrough(),
-    "core.media": z
-      .object({
-        src: z.string().describe("an asset name from read_deck's `assets`"),
-        fit: z.enum(["cover", "contain", "fill"]),
-      })
-      .partial()
-      .passthrough(),
-  })
-  .partial()
-  .catchall(z.record(z.unknown()))
-  .describe("component type → the fields to set");
-
-type Patches = z.infer<typeof componentPatches>;
-
-const buildNode: z.ZodType<BuildNode> = z.lazy(() =>
-  z.object({
-    type: z.string().describe("a node type, e.g. core.group or core.text"),
-    name: z.string().optional(),
-    components: componentPatches.optional(),
-    children: z.array(buildNode).optional(),
-  }),
-) as z.ZodType<BuildNode>;
 
 const deckId = z.string().uuid().describe("a deck id from list_decks");
 
@@ -283,15 +209,13 @@ export function buildServer(event: H3Event, userId: string) {
       ),
     );
 
-  const creatable = allNodeData()
-    .filter((def) => def.ai)
-    .map((def) => def.type)
-    .join(", ");
+  const patches = componentPatches();
+  const buildNodes = buildNode(patches);
 
   const building = [
-    "Compose with layout, never positions: put children in a core.group whose core.layout has mode grid, and set direction, columns, gap, padding, align and justify.",
+    "Compose 2D with layout, never positions: put children in a core.group whose core.layout has mode grid, and set direction, columns, gap, padding, align and justify.",
     "Each slide's root (its single top node) can itself be the layout container, so a lone centred title needs no wrapper group.",
-    `Node types you can create: ${creatable}.`,
+    creatableSentence(),
     "Sizes are px on a 1920×1080 slide.",
   ].join(" ");
 
@@ -388,8 +312,8 @@ export function buildServer(event: H3Event, userId: string) {
       slides: z
         .array(
           z.object({
-            layout: componentPatches.shape["core.layout"].optional(),
-            nodes: z.array(buildNode),
+            layout: patches.shape["core.layout"].optional(),
+            nodes: z.array(buildNodes),
           }),
         )
         .min(1),
@@ -477,7 +401,7 @@ export function buildServer(event: H3Event, userId: string) {
     {
       deck: deckId,
       parent: z.string().uuid().describe("the node to add into"),
-      nodes: z.array(buildNode).min(1),
+      nodes: z.array(buildNodes).min(1),
     },
     async ({ deck, parent, nodes: wanted }) => {
       const [loaded, paid] = await Promise.all([
@@ -527,14 +451,12 @@ export function buildServer(event: H3Event, userId: string) {
     {
       deck: deckId,
       edits: z
-        .array(
-          z.object({ node: z.string().uuid(), components: componentPatches }),
-        )
+        .array(z.object({ node: z.string().uuid(), components: patches }))
         .min(1),
     },
     async ({ deck, edits }) => {
       const loaded = await loadDeck(userId, deck);
-      const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
+          const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
       const { write, skipped } = planFields(
         loaded.nodes,
         normaliseComponents(loaded.nodes, loaded.rows),

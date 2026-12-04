@@ -5,6 +5,6 @@ export default {
   defaultComponents: ["core.base", "core.transform", "core.layout"],
   creatable: false,
   sizing: "derived",
-  ai: true,
+  ai: { describe: "a container; its core.layout lays out its children" },
   createdWith: { "core.layout": { fill: true } },
 } satisfies NodeTypeData;
