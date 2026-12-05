@@ -77,6 +77,14 @@ export function gridStyle(
   };
 
   const track = layout.fill ? "minmax(0, 1fr)" : "max-content";
+  if (layout.widths?.length)
+    return {
+      ...base,
+      gridTemplateColumns: layout.widths
+        .map((w: number) => `minmax(0, ${w}fr)`)
+        .join(" "),
+      ...(layout.direction === "horizontal" && { gridAutoFlow: "column" }),
+    };
 
   return layout.direction === "horizontal"
     ? { ...base, gridAutoFlow: "column", gridAutoColumns: track }

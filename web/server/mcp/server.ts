@@ -11,7 +11,7 @@ import { planTree, type BuildNode } from "./build";
 import { loadDeck, ownedDeck } from "./deck";
 import { clearChildren, withPeers } from "./derived";
 import { outline, planText } from "./deckText";
-import { planFields } from "./edit";
+import { aiDeck, planFields } from "./edit";
 import { readTree } from "./read";
 import {
   buildNode,
@@ -141,8 +141,9 @@ function planOrRefuse(
   tree: BuildNode[],
   paid: (type: NodeType) => boolean,
   at: string,
+  deck: AiDeck,
 ) {
-  const plan = planTree(parent, tree, paid);
+  const plan = planTree(parent, tree, paid, deck);
 
   if ("error" in plan) refuse(plan.error.replace(/^slides\[/, `${at}[`));
 
@@ -367,6 +368,7 @@ export function buildServer(event: H3Event, userId: string) {
         ),
       ]);
       const start = Math.min(at ?? loaded.slides.length, loaded.slides.length);
+      const known = aiDeck(loaded.rows);
 
       const planned = wanted.map((slide, i) => {
         const id = crypto.randomUUID();
@@ -381,6 +383,7 @@ export function buildServer(event: H3Event, userId: string) {
           slide.nodes,
           paid,
           `slides[${i}].nodes`,
+          known,
         );
 
         return { id, root, layout, ...plan };
@@ -419,11 +422,14 @@ export function buildServer(event: H3Event, userId: string) {
             .from(components)
             .where(eq(components.node, slide.root))) as ComponentRow[];
           const edits = asEdits(slide.root, { "core.layout": slide.layout });
-          const { write, cleared } = planFields(
+          const { write, skipped, cleared } = planFields(
             rootNodes,
             normaliseComponents(rootNodes, rootRows),
             edits,
           );
+
+          if (skipped.length)
+            refuse(`slides[${i}].layout: ${skipped[0]!.reason}`);
 
           await writeFields(tx, rootNodes, edits, write, cleared);
         }
@@ -489,6 +495,7 @@ export function buildServer(event: H3Event, userId: string) {
         wanted,
         paid,
         "nodes",
+        aiDeck(loaded.rows),
       );
 
       await db.transaction(async (tx) => {
@@ -523,6 +530,7 @@ export function buildServer(event: H3Event, userId: string) {
         normaliseComponents(loaded.nodes, loaded.rows),
         flat,
         paid,
+        aiDeck(loaded.rows),
       );
 
       if (write.length)

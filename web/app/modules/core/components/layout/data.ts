@@ -6,13 +6,23 @@ export default {
     background: { type: "none" },
     padding: 0,
     columns: 1,
+    widths: [],
     gap: 0,
     align: "start",
     justify: "start",
     fill: false,
   }),
   syncFields: ["background"],
+  unkeyed: ["widths"],
   ai: {
+    check: (_node, patch) => {
+      if (
+        Array.isArray(patch.widths) &&
+        patch.widths.length &&
+        "columns" in patch
+      )
+        return "send widths or columns, not both";
+    },
     schema: z.object({
       mode: z
         .enum(["free", "grid"])
@@ -23,6 +33,12 @@ export default {
         .enum(["vertical", "horizontal"])
         .describe("vertical: rows of `columns` cells; horizontal: one row"),
       columns: z.number().int().min(1).max(12),
+      widths: z
+        .array(z.number().positive())
+        .max(12)
+        .describe(
+          "relative column widths, e.g. [3, 2] for 60/40; replaces columns and children fill them. [] for equal columns",
+        ),
       gap: z.number().min(0).describe("px between cells"),
       padding: z.number().min(0).describe("px inside the edge"),
       align: z

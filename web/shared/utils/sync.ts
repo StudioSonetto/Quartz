@@ -9,8 +9,10 @@ export interface SyncTarget {
   unsynced?: string[] | null;
 }
 
+const ROOT_UNSYNCED = ["name", "core.animation", "core.event"];
+
 export function unsyncedOf(node: SyncTarget): string[] {
-  return node.unsynced ?? (node.path === ROOT_PATH ? ["name"] : []);
+  return node.unsynced ?? (node.path === ROOT_PATH ? ROOT_UNSYNCED : []);
 }
 
 export function syncs(node: SyncTarget, channel: SyncChannel): boolean {

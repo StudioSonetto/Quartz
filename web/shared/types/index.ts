@@ -105,10 +105,10 @@ export interface ComponentTypeData {
     schema: AnyZodObject;
     // Narrows the schema's fields for a node type; default: all of them.
     fields?: (node: NodeType) => string[];
-    // Rules the schema can't express.
     check?: (
       node: NodeType,
       patch: Record<string, unknown>,
+      deck?: AiDeck,
     ) => string | undefined;
     // Stored data a Claude write keeps.
     keep?: (
@@ -116,14 +116,18 @@ export interface ComponentTypeData {
       patch: Record<string, unknown>,
     ) => Record<string, unknown>;
   };
+  fonts?: (data: Record<string, any>) => (string | undefined)[];
   // Fields that sync on their own channel, `<type>.<field>`.
   syncFields?: string[];
+}
+
+export interface AiDeck {
+  fonts: ReadonlySet<string>;
 }
 
 export interface ComponentTypeDef extends ComponentTypeData {
   icon: string;
   inspector: Component;
-  fonts?: (data: Record<string, any>) => (string | undefined)[];
 }
 
 export type DefaultComponent =

@@ -118,17 +118,17 @@ describe("planFields", () => {
       planFields(nodes, withAnimation, [
         { node: "a", component: "core.typography", patch: { size: 40 } },
       ]).skipped[0]!.reason,
-    ).toBe("animated — change its track");
+    ).toBe("core.typography.size: animated — change its track");
     expect(
       planFields(nodes, withState, [
         { node: "a", component: "core.typography", patch: { size: 40 } },
       ]).skipped[0]!.reason,
-    ).toBe("overridden by a state — change it in Quartz");
+    ).toBe("core.typography.size: overridden by a state — change it in Quartz");
     expect(
       planFields(nodes, bound, [
         { node: "a", component: "core.typography", patch: { content: "x" } },
       ]).skipped[0]!.reason,
-    ).toBe("bound to a variable");
+    ).toBe("core.typography.content: bound to a variable");
   });
 
   it("carries an edit into state copies that still match the base", () => {

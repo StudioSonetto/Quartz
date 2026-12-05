@@ -18,6 +18,7 @@ export function planTree(
   },
   tree: BuildNode[],
   paid: (type: NodeType) => boolean,
+  deck?: AiDeck,
 ): { nodes: NodeModel[]; rows: ComponentRow[] } | { error: string } {
   const nodes: NodeModel[] = [];
   const rows: ComponentRow[] = [];
@@ -35,7 +36,7 @@ export function planTree(
 
       if (!aiHolds(item.type, type)) return noComponent(item.type, type);
 
-      const error = checkAiPatch(item.type, type, patch);
+      const error = checkAiPatch(item.type, type, patch, deck);
 
       if (error) return error;
     }
@@ -75,7 +76,7 @@ export function planTree(
     for (const type of types) {
       const defaults = effectiveDefaults(item.type, type);
       const created = deepMerge(defaults, def.createdWith?.[type] ?? {});
-      const data = deepMerge(created, item.components?.[type] ?? {});
+      const data = aiMerge(type, created, item.components?.[type] ?? {});
 
       rows.push({ node: id, type, data });
     }

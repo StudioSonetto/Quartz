@@ -84,6 +84,20 @@ export const fonts = [
   "Zodiak",
 ] as const;
 
+export const FONT_CATALOGUE: ReadonlySet<string> = new Set<string>(fonts);
+
+export function fontsIn(
+  rows: readonly { type: ComponentType; data: Record<string, any> }[],
+): string[] {
+  const used = rows.flatMap(
+    (row) => componentData(row.type)?.fonts?.(row.data) ?? [],
+  );
+
+  return [...new Set(used)].filter(
+    (font): font is string => typeof font === "string" && !!font,
+  );
+}
+
 export function fontSlug(family: string): string {
   return family.toLowerCase().replace(/\s+/g, "-");
 }

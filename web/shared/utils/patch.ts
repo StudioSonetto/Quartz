@@ -67,6 +67,7 @@ export function checkAiPatch(
   node: NodeType,
   component: ComponentType,
   patch: Record<string, unknown>,
+  deck?: AiDeck,
 ): string | null {
   const shape = componentData(component)?.ai?.schema.shape ?? {};
   const listed = aiFields(component, node);
@@ -82,7 +83,17 @@ export function checkAiPatch(
   const error =
     checkPatch(defaults, shaped) ??
     schemaProblem(component, patch) ??
-    componentData(component)?.ai?.check?.(node, patch);
+    componentData(component)?.ai?.check?.(node, patch, deck);
 
   return error ? `${component}: ${error}` : null;
+}
+
+export function aiMerge(
+  component: ComponentType,
+  data: Record<string, any>,
+  patch: Record<string, unknown>,
+) {
+  const keep = componentData(component)?.ai?.keep;
+
+  return deepMerge(data, keep ? keep(data, patch) : patch);
 }

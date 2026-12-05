@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setNested } from "~/utils/mergedComponent";
+import { setNested } from "~~/shared/utils/nested";
 
 // If setNested mutated its input, editing one node in a multi-selection would
 // corrupt the others' stored data — visible only on opening a different node.

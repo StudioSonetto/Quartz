@@ -68,8 +68,14 @@
           @update:value="(v) => set(['padding'], v)"
         />
       </NodeComponentRow>
+      <NodeComponentRow name="widths">
+        <NodeComponentRowFieldText
+          :value="widthsText"
+          @update:value="setWidths"
+        />
+      </NodeComponentRow>
       <NodeComponentRow
-        v-if="field(['direction']) !== 'horizontal'"
+        v-if="field(['direction']) !== 'horizontal' && !widthsText"
         name="columns"
       >
         <NodeComponentRowFieldNumber
@@ -141,6 +147,21 @@ const { updateComponent } = useDeckStore();
 const { field, set } = useMergedFields(() => props.components);
 
 const grid = computed(() => field(["mode"]) === "grid");
+
+const widthsText = computed(() => {
+  const widths = field(["widths"]);
+
+  return Array.isArray(widths) ? widths.join(" ") : undefined;
+});
+
+function setWidths(text: string) {
+  const widths = text
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number);
+
+  if (widths.every((w) => Number.isFinite(w) && w > 0)) set(["widths"], widths);
+}
 const { imageNames: imageOptions } = storeToRefs(useAssetsStore());
 
 const hasRoot = computed(() => props.nodes.some((n) => n.path === ROOT_PATH));

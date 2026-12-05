@@ -1,6 +1,7 @@
-import { FONTSHARE_CSS, fonts } from "~~/shared/utils/fonts";
-
-const CATALOGUE: ReadonlySet<string> = new Set<string>(fonts);
+import {
+  FONTSHARE_CSS,
+  FONT_CATALOGUE as CATALOGUE,
+} from "~~/shared/utils/fonts";
 
 const served = reactive(new Map<string, boolean>());
 
@@ -10,18 +11,8 @@ function fontshareCssUrl(family: string): string {
   return `${base}?f[]=${fontSlug(family)}&display=swap`;
 }
 
-export function fontsInComponents(
-  components: readonly ComponentModel[],
-): string[] {
-  const fields = components.flatMap(
-    (component) =>
-      getComponentType(component.type)?.fonts?.(component.data) ?? [],
-  );
-
-  return [...new Set(fields)].filter(
-    (font): font is string => typeof font === "string" && !!font,
-  );
-}
+export const fontsInComponents = (components: readonly ComponentModel[]) =>
+  fontsIn(components);
 
 export function fontWeights(family: string): [number, number][] | null {
   if (!import.meta.client || (CATALOGUE.has(family) && !served.get(family)))

@@ -1,8 +1,18 @@
-const nested = (path: string[], value: unknown) =>
-  path.reduceRight<unknown>(
-    (inner, key) => ({ [key]: inner }),
-    value,
-  ) as Record<string, unknown>;
+function keyedPatch(node: NodeType, track: Track, value: unknown) {
+  const [field, ...rest] = track.path as [string, ...string[]];
+  const whole = effectiveDefaults(node, track.type)[field];
+
+  if (!rest.length || !isPlainObject(whole)) return { [field]: value };
+
+  const next = setNested(whole, rest, value);
+
+  return {
+    [field]:
+      "type" in next && typeof value === "string"
+        ? { ...next, type: "colour" }
+        : next,
+  };
+}
 
 const trackKey = (track: Track) => `${track.type}:${track.path.join(".")}`;
 
@@ -19,7 +29,11 @@ function trackProblem(node: NodeType, track: Track) {
     if (typeof key.value !== "number" && typeof key.value !== "string")
       return "values must be numbers or colours";
 
-    const edit = checkAiPatch(node, track.type, nested(track.path, key.value));
+    const edit = checkAiPatch(
+      node,
+      track.type,
+      keyedPatch(node, track, key.value),
+    );
 
     if (edit) return edit;
     if (typeof key.value === "string" && !/^#[0-9a-fA-F]{6}$/.test(key.value))
@@ -44,7 +58,9 @@ export default {
             path: z
               .array(z.string())
               .min(1)
-              .describe('the field path, e.g. ["rotation", "y"]'),
+              .describe(
+                'the field path, e.g. ["rotation", "y"]; a colour inside a fill or background is ["fill", "value"]',
+              ),
             keys: z
               .array(
                 z.object({
@@ -59,11 +75,11 @@ export default {
                   easing: easingSchema.optional(),
                 }),
               )
-              .min(1),
+              .describe("[] removes the track"),
           }),
         )
         .describe(
-          "keyframed tracks on the slide's one clock; the slide lasts until its last key. A track you send replaces the stored track on the same component and path; every other track stays.",
+          "keyframed tracks on the slide's one clock; the slide lasts until its last key. A track you send replaces the stored track on the same component and path, and one with no keys removes it; every other track stays.",
         ),
       loop: z
         .enum(["on", "mirror"])
@@ -89,7 +105,11 @@ export default {
         (track) => !sent.has(trackKey(track)),
       );
 
-      return { ...patch, tracks: [...fixed, ...(patch.tracks as Track[])] };
+      const kept = (patch.tracks as Track[]).filter(
+        (track) => track.keys.length,
+      );
+
+      return { ...patch, tracks: [...fixed, ...kept] };
     },
   },
 } satisfies ComponentTypeData;

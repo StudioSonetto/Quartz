@@ -34,20 +34,6 @@ export function allEqual<T>(values: T[], mixed: T): T {
   return values.every((v) => v === first) ? first : mixed;
 }
 
-// Clone `data` along the given key path and set the value at its end, leaving
-// the original (and any untouched nested objects) unchanged. Used by the merged
-// panels to write one field without mutating the stored component data in place.
-export function setNested(data: any, path: string[], value: unknown): any {
-  // Immutable nested set via spread — copies only the touched path and reads
-  // values through the (possibly reactive/Proxy) source, so it is safe on Pinia
-  // store data where structuredClone throws a DataCloneError on the Proxy.
-  const [head, ...rest] = path;
-  return {
-    ...data,
-    [head!]: rest.length ? setNested(data[head!], rest, value) : value,
-  };
-}
-
 // Auto-key compares against the stored data, so edits must never write into it.
 export function withData<C extends { data: any }>(
   component: C,

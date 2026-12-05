@@ -1,12 +1,12 @@
 // A bare `fonts` is the DOM's document.fonts global, not the catalogue.
-import { fonts } from "~~/shared/utils/fonts";
+import { FONT_CATALOGUE, fonts } from "~~/shared/utils/fonts";
 
 const marks = {
   font: z
     .string()
     .min(1)
     .describe(
-      `a font family: ${fonts.join(", ")}; or keep a family the deck already uses`,
+      `a font family: ${fonts.join(", ")}; or one the deck already uses`,
     ),
   size: z.number().min(8).max(400).describe("px, on a 1920×1080 slide"),
   weight: z
@@ -28,6 +28,13 @@ const marks = {
   style: z.array(z.enum(TEXT_STYLES)),
 } satisfies Record<(typeof MARK_KEYS)[number], unknown>;
 
+const usedFonts = (data: Record<string, any>) => [
+  data.font as string | undefined,
+  ...(Array.isArray(data.content) ? data.content : []).map(
+    (run: { marks?: { font?: string } }) => run.marks?.font,
+  ),
+];
+
 const run = z.object({
   text: z.string(),
   marks: z.object(marks).partial().optional(),
@@ -48,7 +55,18 @@ export default {
     textTransform: "none",
     opacity: 1,
   }),
+  fonts: usedFonts,
   ai: {
+    check: (_node, patch, deck) => {
+      if (!deck) return;
+
+      const unknown = usedFonts(patch).find(
+        (font) => font && !FONT_CATALOGUE.has(font) && !deck.fonts.has(font),
+      );
+
+      if (unknown)
+        return `${unknown} isn't a Quartz font or one this deck uses; pick a listed family`;
+    },
     schema: z.object({
       content: z
         .union([z.string(), z.array(run).min(1)])

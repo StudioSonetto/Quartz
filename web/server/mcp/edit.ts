@@ -73,6 +73,10 @@ function carryThrough(
   return changed ? { ...base, data: { ...base.data, states } } : undefined;
 }
 
+export const aiDeck = (rows: ComponentRow[]): AiDeck => ({
+  fonts: new Set(fontsIn(rows)),
+});
+
 const movesRoot = (component: ComponentType, patch: Record<string, unknown>) =>
   component === "core.transform" ||
   (component === "core.animation" &&
@@ -84,6 +88,7 @@ export function planFields(
   rows: ComponentRow[],
   edits: Edit[],
   paid: (type: NodeType) => boolean = () => false,
+  deck?: AiDeck,
 ) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const stored = new Map(
@@ -111,7 +116,7 @@ export function planFields(
     if (!aiHolds(node.type, component) && !rowFor(id, component))
       return noComponent(node.type, component);
 
-    return checkAiPatch(node.type, component, patch) ?? undefined;
+    return checkAiPatch(node.type, component, patch, deck) ?? undefined;
   }
 
   for (const edit of edits) {
@@ -130,19 +135,21 @@ export function planFields(
     const source = { node: id, type: component, data };
     const base = rowFor(id, "core.base");
     const anim = rowFor(id, "core.animation");
-    const fields = Object.keys(patch);
-    const hidden = fields
-      .map((field) => hiddenReason(source, field, base, anim))
-      .find(Boolean);
+    const visible: Record<string, unknown> = {};
 
-    if (hidden) {
-      skipped.push({ node: id, reason: hidden });
+    for (const [field, value] of Object.entries(patch)) {
+      const reason = hiddenReason(source, field, base, anim);
 
-      continue;
+      if (reason)
+        skipped.push({ node: id, reason: `${component}.${field}: ${reason}` });
+      else visible[field] = value;
     }
 
-    const keep = componentData(component)?.ai?.keep;
-    const next = deepMerge(data, keep ? keep(data, patch) : patch);
+    const fields = Object.keys(visible);
+
+    if (!fields.length) continue;
+
+    const next = aiMerge(component, data, visible);
 
     write.set(componentKey(id, component), { ...source, data: next });
 
