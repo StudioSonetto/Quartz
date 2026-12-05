@@ -1,6 +1,9 @@
 export const unsupportedFile = (name: string) =>
   `Can't use ${name}. Use an image, an .mp4, .webm or .mov video, a font, or a 3D model.`;
 
+export const tooLarge = (name: string) =>
+  `Can't use ${name}. Files must be under 50 MB.`;
+
 export const ASSET_ACCEPT = Object.keys(FORMATS).join(",");
 
 export function hasFiles(event: DragEvent) {

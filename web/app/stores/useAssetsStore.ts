@@ -155,8 +155,8 @@ export const useAssetsStore = defineStore("assets", () => {
         return [];
       }
 
-      if (assetKind(file.name) === "video" && file.size > ASSET_MAX_BYTES) {
-        problems.push(`Can't use ${file.name}. Videos must be under 50 MB.`);
+      if (file.size > ASSET_MAX_BYTES) {
+        problems.push(tooLarge(file.name));
 
         return [];
       }
@@ -174,10 +174,16 @@ export const useAssetsStore = defineStore("assets", () => {
       planned.map(async ({ file, name }) => {
         const { error } = await client.storage
           .from("assets")
-          .upload(`${deck}/${name}`, file, { cacheControl: "31536000" });
+          .upload(`${deck}/${name}`, file, {
+            cacheControl: "31536000",
+            contentType: assetFormat(name)!.mime,
+          });
 
         if (error) console.error(error);
         if (error?.message.includes("row-level security")) full = true;
+        else if (error?.statusCode === "415")
+          problems.push(unsupportedFile(name));
+        else if (error?.statusCode === "413") problems.push(tooLarge(name));
         else if (error)
           problems.push(`Couldn't upload ${name}: ${error.message}`);
 
