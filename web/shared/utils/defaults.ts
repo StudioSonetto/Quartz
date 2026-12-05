@@ -82,3 +82,79 @@ export const EVENT_ACTIONS = [
   "prevSlide",
   "goToSlide",
 ] as const;
+
+export const SLIDE_TRANSITION_KINDS = [
+  "fade",
+  "push",
+  "magic",
+  "none",
+] as const;
+
+export const SHAPE_KINDS = ["rect", "ellipse", "line", "polygon"] as const;
+
+export const CORNERS = ["tl", "tr", "br", "bl"] as const;
+
+export const TEXT_TRANSFORMS = [
+  "none",
+  "uppercase",
+  "lowercase",
+  "capitalize",
+] as const;
+
+export const TEXT_STYLES = ["italic", "underline", "strikethrough"] as const;
+
+// The typography fields a text run may override.
+export const MARK_KEYS = [
+  "font",
+  "size",
+  "weight",
+  "letterSpacing",
+  "textTransform",
+  "opacity",
+  "colour",
+  "style",
+] as const;
+
+export const BACKGROUND_FITS = ["cover", "contain", "tile", "fill"] as const;
+
+export const CODE_LANGUAGES = [
+  "bash",
+  "c",
+  "cpp",
+  "csharp",
+  "css",
+  "diff",
+  "go",
+  "graphql",
+  "html",
+  "java",
+  "javascript",
+  "json",
+  "kotlin",
+  "lua",
+  "markdown",
+  "php",
+  "python",
+  "ruby",
+  "rust",
+  "scss",
+  "sql",
+  "swift",
+  "toml",
+  "tsx",
+  "typescript",
+  "vue",
+  "yaml",
+] as const;
+
+export const CODE_THEMES = [
+  "github-dark",
+  "github-light",
+  "vitesse-dark",
+  "vitesse-light",
+  "nord",
+  "dracula",
+  "monokai",
+  "catppuccin-mocha",
+  "one-dark-pro",
+] as const;

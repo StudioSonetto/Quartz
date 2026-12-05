@@ -70,6 +70,19 @@
       />
     </NodeComponentRow>
     <NodeComponentRow
+      v-if="kind === 'rect'"
+      name="corners"
+      path="corners"
+      v-slot="{ value, update }"
+    >
+      <NodeComponentRowFieldRadio
+        :options="cornerOptions"
+        toggleMode
+        :value="value"
+        @update:value="update"
+      />
+    </NodeComponentRow>
+    <NodeComponentRow
       v-if="kind === 'polygon'"
       name="sides"
       path="sides"
@@ -102,6 +115,13 @@ const kindOptions = computed(() =>
     ? [...SHAPE_KINDS, { value: "path", label: "custom" }]
     : SHAPE_KINDS,
 );
+
+const cornerOptions = [
+  { value: "tl", icon: "i-carbon-arrow-up-left", label: "top left" },
+  { value: "tr", icon: "i-carbon-arrow-up-right", label: "top right" },
+  { value: "br", icon: "i-carbon-arrow-down-right", label: "bottom right" },
+  { value: "bl", icon: "i-carbon-arrow-down-left", label: "bottom left" },
+];
 
 const paintOptions = [
   { value: "none", icon: "i-carbon-error-outline" },

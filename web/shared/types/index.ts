@@ -103,6 +103,8 @@ export interface ComponentTypeData {
   // The fields Claude may write.
   ai?: {
     schema: AnyZodObject;
+    // Narrows the schema's fields for a node type; default: all of them.
+    fields?: (node: NodeType) => string[];
     // Rules the schema can't express.
     check?: (
       node: NodeType,

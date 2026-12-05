@@ -73,6 +73,12 @@ function carryThrough(
   return changed ? { ...base, data: { ...base.data, states } } : undefined;
 }
 
+const movesRoot = (component: ComponentType, patch: Record<string, unknown>) =>
+  component === "core.transform" ||
+  (component === "core.animation" &&
+    Array.isArray(patch.tracks) &&
+    patch.tracks.some((track) => track?.type === "core.transform"));
+
 export function planFields(
   nodes: NodeModel[],
   rows: ComponentRow[],
@@ -98,6 +104,9 @@ export function planFields(
     const locked = lockReason(node, paid);
 
     if (locked) return locked;
+
+    if (node.path === ROOT_PATH && movesRoot(component, patch))
+      return "a slide root fills the slide; place its children instead";
 
     if (!aiHolds(node.type, component) && !rowFor(id, component))
       return noComponent(node.type, component);

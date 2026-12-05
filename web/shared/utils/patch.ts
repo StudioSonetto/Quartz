@@ -68,15 +68,16 @@ export function checkAiPatch(
   component: ComponentType,
   patch: Record<string, unknown>,
 ): string | null {
-  const listed = aiFields(component);
+  const shape = componentData(component)?.ai?.schema.shape ?? {};
+  const listed = aiFields(component, node);
   const unlisted = Object.keys(patch).find((key) => !listed.includes(key));
 
-  if (unlisted) return `${component}.${unlisted} isn't writable`;
+  if (unlisted)
+    return `${component}.${unlisted} isn't writable${Object.hasOwn(shape, unlisted) ? ` on ${node}` : ""}`;
 
-  // A key without a default (a nullable field) has no kind to check.
   const defaults = effectiveDefaults(node, component);
   const shaped = Object.fromEntries(
-    Object.entries(patch).filter(([key]) => Object.hasOwn(defaults, key)),
+    Object.entries(patch).filter(([key]) => isPlainObject(defaults[key])),
   );
   const error =
     checkPatch(defaults, shaped) ??

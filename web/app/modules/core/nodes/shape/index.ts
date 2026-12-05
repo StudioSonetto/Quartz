@@ -33,6 +33,7 @@ export default {
               height,
               shape.radius,
               shape.sides,
+              shape.corners,
             );
 
       return {

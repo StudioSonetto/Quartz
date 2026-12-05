@@ -243,7 +243,8 @@ export function buildServer(event: H3Event, userId: string) {
   const optional = optionalSentence();
 
   const building = [
-    "Compose 2D with layout, never positions: put children in a core.group whose core.layout has mode grid, and set direction, columns, gap, padding, align and justify.",
+    "Compose text with layout, never positions: put children in a core.group whose core.layout has mode grid, and set direction, columns, gap, padding, align and justify.",
+    "Shapes and media can also be placed exactly: in a free-mode group, set each child's core.transform position and size in slide px. Use this for overlapping or geometric artwork; text can't be positioned, so keep it in grids.",
     "Each slide's root (its single top node) can itself be the layout container, so a lone centred title needs no wrapper group.",
     creatableSentence(),
     optional,

@@ -3,9 +3,9 @@ export interface TypographyMarks {
   font: string;
   size: number;
   weight: number;
-  style: string[];
+  style: (typeof TEXT_STYLES)[number][];
   letterSpacing: number;
-  textTransform: string;
+  textTransform: (typeof TEXT_TRANSFORMS)[number];
   opacity: number;
 }
 
@@ -14,13 +14,5 @@ export interface Run {
   marks?: Partial<TypographyMarks>;
 }
 
-export const MARK_KEYS = [
-  "font",
-  "size",
-  "weight",
-  "letterSpacing",
-  "textTransform",
-  "opacity",
-  "colour",
-  "style",
-] as const satisfies readonly (keyof TypographyMarks)[];
+// Every run mark must be a real typography field.
+MARK_KEYS satisfies readonly (keyof TypographyMarks)[];

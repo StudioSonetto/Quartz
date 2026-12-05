@@ -1,17 +1,16 @@
-const easings: readonly string[] = EASING_NAMES;
-
-const knownEasing = (easing: string) =>
-  easings.includes(easing) || /^cubic-bezier\(/.test(easing);
-
 const nested = (path: string[], value: unknown) =>
   path.reduceRight<unknown>(
     (inner, key) => ({ [key]: inner }),
     value,
   ) as Record<string, unknown>;
 
+const trackKey = (track: Track) => `${track.type}:${track.path.join(".")}`;
+
 // Each key is checked as the edit it stands for.
 function trackProblem(node: NodeType, track: Track) {
   if (!aiHolds(node, track.type)) return noComponent(node, track.type);
+  if (componentData(track.type)?.unkeyed?.includes(track.path[0]!))
+    return `${track.type}.${track.path[0]} isn't animatable`;
 
   if (track.keys.some((key, i) => i && key.t <= track.keys[i - 1]!.t))
     return "key times must be increasing";
@@ -27,8 +26,6 @@ function trackProblem(node: NodeType, track: Track) {
       return "string tracks animate hex colours only";
     if (key.t % TIME_STEP)
       return `key times must be on the ${TIME_STEP} ms grid`;
-    if (key.easing && !knownEasing(key.easing))
-      return `unknown easing ${key.easing}`;
   }
 }
 
@@ -59,19 +56,14 @@ export default {
                   value: z
                     .union([z.number(), z.string()])
                     .describe("a number, or a hex colour for colour fields"),
-                  easing: z
-                    .string()
-                    .optional()
-                    .describe(
-                      `shapes the move into this key: ${EASING_NAMES.join(", ")}, or cubic-bezier(a,b,c,d)`,
-                    ),
+                  easing: easingSchema.optional(),
                 }),
               )
               .min(1),
           }),
         )
         .describe(
-          "keyframed tracks on the slide's one clock; the slide lasts until its last key. Writing tracks replaces the ones on fields you can write; tracks on other fields stay as they are, so leave them out.",
+          "keyframed tracks on the slide's one clock; the slide lasts until its last key. A track you send replaces the stored track on the same component and path; every other track stays.",
         ),
       loop: z
         .enum(["on", "mirror"])
@@ -92,8 +84,9 @@ export default {
     keep: (stored, patch) => {
       if (!patch.tracks) return patch;
 
+      const sent = new Set((patch.tracks as Track[]).map(trackKey));
       const fixed = ((stored.tracks ?? []) as Track[]).filter(
-        (track) => !aiFields(track.type).includes(track.path[0]!),
+        (track) => !sent.has(trackKey(track)),
       );
 
       return { ...patch, tracks: [...fixed, ...(patch.tracks as Track[])] };

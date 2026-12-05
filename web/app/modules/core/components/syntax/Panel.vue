@@ -11,14 +11,14 @@
       v-slot="{ value, update }"
     >
       <NodeComponentRowFieldDropdown
-        :options="CODE_LANGUAGES"
+        :options="languageOptions"
         :value="value"
         @update:value="update"
       />
     </NodeComponentRow>
     <NodeComponentRow name="theme" path="theme" v-slot="{ value, update }">
       <NodeComponentRowFieldSelect
-        :options="CODE_THEMES"
+        :options="themeOptions"
         :value="value"
         @update:value="update"
       />
@@ -69,8 +69,6 @@
 </template>
 
 <script setup lang="ts">
-import { CODE_LANGUAGES, CODE_THEMES } from "./options";
-
 const props = defineProps<{
   components: ComponentModel[];
   nodes: Tree[];
@@ -78,6 +76,9 @@ const props = defineProps<{
 }>();
 
 const { field, set } = useMergedFields(() => props.components);
+
+const languageOptions = [...CODE_LANGUAGES];
+const themeOptions = [...CODE_THEMES];
 
 // "none" means the theme paints its own background.
 const backgroundOptions = [

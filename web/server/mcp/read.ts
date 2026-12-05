@@ -24,7 +24,10 @@ export function readTree(
     const fields: ReadNode["fields"] = {};
 
     for (const row of byNode.get(node.id) ?? []) {
-      const listed = aiFields(row.type);
+      const listed =
+        node.path === ROOT_PATH && row.type === "core.transform"
+          ? []
+          : aiFields(row.type, node.type);
       const visible = listed.filter((key) => Object.hasOwn(row.data, key));
 
       if (listed.length)

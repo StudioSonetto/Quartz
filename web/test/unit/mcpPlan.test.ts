@@ -66,7 +66,7 @@ describe("planFields", () => {
 
     expect(skipped).toHaveLength(2);
     expect(skipped.every((s) => s.node === "a" && s.reason)).toBe(true);
-    expect(skipped[0]!.reason).toContain("size must be a number");
+    expect(skipped[0]!.reason).toContain("size: Expected number");
     expect(skipped[1]!.reason).toContain("core.transform");
     expect(write).toHaveLength(1);
     expect(write[0]!.data).toMatchObject({
@@ -81,12 +81,12 @@ describe("planFields", () => {
       {
         node: "a",
         component: "core.typography",
-        patch: { size: 40, font: "Arial" },
+        patch: { size: 40, $bind: { content: "title" } },
       },
     ]);
 
     expect(write).toEqual([]);
-    expect(skipped[0]!.reason).toBe("core.typography.font isn't writable");
+    expect(skipped[0]!.reason).toBe("core.typography.$bind isn't writable");
   });
 
   it("names animation, a state override or a binding as the reason", () => {
@@ -325,7 +325,7 @@ describe("animation tracks", () => {
   it("refuses a value of the wrong kind", () => {
     expect(
       reasonFor(track("core.typography", ["colour"], [{ t: 0, value: 5 }])),
-    ).toContain("must be a string");
+    ).toContain("Expected string");
   });
 
   it("refuses a value outside the field's range", () => {

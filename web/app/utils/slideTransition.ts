@@ -1,10 +1,3 @@
-export const SLIDE_TRANSITION_KINDS = [
-  "fade",
-  "push",
-  "magic",
-  "none",
-] as const;
-
 export type TransitionData = {
   kind: (typeof SLIDE_TRANSITION_KINDS)[number];
   duration: number;

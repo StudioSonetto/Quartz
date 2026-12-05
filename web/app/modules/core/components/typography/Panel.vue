@@ -165,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { MARK_KEYS, type TypographyMarks } from "./types";
+import type { TypographyMarks } from "./types";
 
 type Override = { value: any; update: (next: unknown) => void };
 

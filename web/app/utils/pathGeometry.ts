@@ -1,26 +1,51 @@
-export const SHAPE_KINDS = ["rect", "ellipse", "line", "polygon"] as const;
-
 export type ShapeKind = (typeof SHAPE_KINDS)[number] | "path";
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-function rect(w: number, h: number, radius: number) {
-  const r = Math.min(radius, w / 2, h / 2);
+type Corner = (typeof CORNERS)[number];
 
-  if (r <= 0) return `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z`;
+const arc = (r: number, x: number, y: number) =>
+  r > 0 ? [`A ${round(r)} ${round(r)} 0 0 1 ${round(x)} ${round(y)}`] : [];
 
-  const a = `A ${round(r)} ${round(r)} 0 0 1`;
+// Radii too large for a side shrink together, as CSS border-radius does, so a
+// lone corner can reach the full side: a square with one corner is a quarter circle.
+function rect(
+  w: number,
+  h: number,
+  radius: number,
+  corners: readonly Corner[],
+) {
+  const raw = CORNERS.map((c) =>
+    corners.includes(c) ? Math.max(0, radius) : 0,
+  );
+  const fit = (side: number, a: number, b: number) =>
+    a + b > 0 ? side / (a + b) : Infinity;
+  const f = Math.min(
+    1,
+    fit(w, raw[0]!, raw[1]!),
+    fit(w, raw[3]!, raw[2]!),
+    fit(h, raw[0]!, raw[3]!),
+    fit(h, raw[1]!, raw[2]!),
+  );
+  const [tl, tr, br, bl] = raw.map((r) => r * f) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+
+  if (tl + tr + br + bl <= 0) return `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z`;
 
   return [
-    `M ${round(r)} 0`,
-    `L ${round(w - r)} 0`,
-    `${a} ${w} ${round(r)}`,
-    `L ${w} ${round(h - r)}`,
-    `${a} ${round(w - r)} ${h}`,
-    `L ${round(r)} ${h}`,
-    `${a} 0 ${round(h - r)}`,
-    `L 0 ${round(r)}`,
-    `${a} ${round(r)} 0`,
+    `M ${round(tl)} 0`,
+    `L ${round(w - tr)} 0`,
+    ...arc(tr, w, tr),
+    `L ${w} ${round(h - br)}`,
+    ...arc(br, w - br, h),
+    `L ${round(bl)} ${h}`,
+    ...arc(bl, 0, h - bl),
+    `L 0 ${round(tl)}`,
+    ...arc(tl, tl, 0),
     "Z",
   ].join(" ");
 }
@@ -66,6 +91,7 @@ export function parametricPath(
   height: number,
   radius: number,
   sides: number,
+  corners: readonly Corner[] = CORNERS,
 ): string {
   if (kind === "path") return "";
 
@@ -75,7 +101,7 @@ export function parametricPath(
 
   if (width <= 0 || height <= 0) return "";
 
-  if (kind === "rect") return rect(width, height, radius);
+  if (kind === "rect") return rect(width, height, radius, corners);
   if (kind === "ellipse") return ellipse(width, height);
 
   return polygon(width, height, sides);

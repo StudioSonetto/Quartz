@@ -7,4 +7,31 @@ export default {
     rotation: 0,
     scale: 1,
   }),
+  ai: {
+    schema: z.object({
+      position: z
+        .object({
+          x: z.number(),
+          y: z.number(),
+          z: z.number().int().describe("stacking order; higher paints on top"),
+        })
+        .partial()
+        .describe(
+          "px on the 1920×1080 slide, plus the position of any free group above (0 for groups you create). Only children of a free-mode group use it; grid children ignore it",
+        ),
+      size: z
+        .object({
+          width: z.number().min(1),
+          height: z.number().min(1),
+        })
+        .partial()
+        .describe("px; a grid child keeps it unless the grid has fill"),
+    }),
+    // Text wraps to a height Claude can't predict, and a free group's position
+    // shifts all its children, so both stay out of Claude's reach.
+    fields: (node) =>
+      node === "core.text" || nodeData(node)?.sizing === "derived"
+        ? []
+        : ["position", "size"],
+  },
 } satisfies ComponentTypeData;

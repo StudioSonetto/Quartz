@@ -48,10 +48,13 @@ describe("connector schemas", () => {
       "core.layout",
       "core.media",
       "core.shape",
+      "core.syntax",
+      "core.transform",
+      "core.transition",
       "core.typography",
     ]);
-    expect(patches.parse({ "core.typography": { font: "x" } })).toEqual({
-      "core.typography": { font: "x" },
+    expect(patches.parse({ "core.typography": { $bind: "x" } })).toEqual({
+      "core.typography": { $bind: "x" },
     });
   });
 

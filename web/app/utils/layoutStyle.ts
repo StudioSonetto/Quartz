@@ -1,4 +1,4 @@
-export type BackgroundFit = "cover" | "contain" | "tile" | "fill";
+export type BackgroundFit = (typeof BACKGROUND_FITS)[number];
 
 export type Background =
   | { type: "none" }

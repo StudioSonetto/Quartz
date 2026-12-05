@@ -36,7 +36,7 @@ export default {
         .describe(
           "columns share the width and children fill them, so text wraps",
         ),
-      background: paintSchema,
+      background: backgroundSchema,
     }),
   },
 } satisfies ComponentTypeData;
