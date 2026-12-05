@@ -267,6 +267,18 @@ export const useAssetsStore = defineStore("assets", () => {
 
         if (free !== name) renamed.set(name, free);
 
+        if (assetFormat(name)?.via === "route") {
+          await $fetch(`/api/decks/${to}/svg-copy`, {
+            method: "POST",
+            body: { from, name, as: free },
+          }).catch((error: FetchError) => {
+            console.error(error);
+            if (error.statusCode === 403) full = true;
+          });
+
+          return;
+        }
+
         const { error } = await client.storage
           .from("assets")
           .copy(`${from}/${name}`, `${to}/${free}`);

@@ -49,11 +49,5 @@ export function assetKind(name: string): AssetKind | undefined {
 }
 
 export function bucketMimeTypes(): string[] {
-  return [
-    ...new Set(
-      Object.values(FORMATS)
-        .filter((f) => !f.via)
-        .map((f) => f.mime),
-    ),
-  ];
+  return [...new Set(Object.values(FORMATS).map((f) => f.mime))];
 }

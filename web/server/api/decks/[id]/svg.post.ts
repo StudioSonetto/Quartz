@@ -43,8 +43,11 @@ export default defineEventHandler(async (event) => {
       cacheControl: "31536000",
     });
 
-  if (error)
+  if (error) {
+    console.error("svg upload failed", error);
+
     throw createError({ statusCode: error.statusCode === "409" ? 409 : 500 });
+  }
 
   return { name };
 });

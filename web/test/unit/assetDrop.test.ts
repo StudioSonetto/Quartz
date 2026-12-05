@@ -64,8 +64,8 @@ describe("bucketMimeTypes", () => {
     expect(new Set(types).size).toBe(types.length);
     expect(types).toContain("image/jpeg");
     expect(types).toContain("font/woff2");
-    expect(types).not.toContain("image/svg+xml");
-    expect(types).toHaveLength(16);
+    expect(types).toContain("image/svg+xml");
+    expect(types).toHaveLength(17);
   });
 });
 
