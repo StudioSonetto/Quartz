@@ -155,7 +155,7 @@ export const useAssetsStore = defineStore("assets", () => {
         return [];
       }
 
-      if (assetKind(file.name) === "video" && file.size > MAX_VIDEO_BYTES) {
+      if (assetKind(file.name) === "video" && file.size > ASSET_MAX_BYTES) {
         problems.push(`Can't use ${file.name}. Videos must be under 50 MB.`);
 
         return [];

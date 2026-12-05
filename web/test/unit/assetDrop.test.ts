@@ -24,6 +24,32 @@ describe("assetKind", () => {
   });
 });
 
+describe("assetFormat", () => {
+  it("reads the last extension, case-insensitively", () => {
+    expect(assetFormat("LOGO.PNG")?.mime).toBe("image/png");
+    expect(assetFormat("my.logo.v2.png")?.mime).toBe("image/png");
+    expect(assetFormat("clip.MOV")?.mime).toBe("video/quicktime");
+    expect(assetFormat("chair.fbx")?.mime).toBe("application/octet-stream");
+  });
+
+  it("refuses names whose last extension isn't listed", () => {
+    expect(assetFormat("logo.png.exe")).toBeUndefined();
+    expect(assetFormat("png")).toBeUndefined();
+    expect(assetFormat("drawing.svg")).toBeUndefined();
+  });
+});
+
+describe("bucketMimeTypes", () => {
+  it("lists each type once", () => {
+    const types = bucketMimeTypes();
+
+    expect(new Set(types).size).toBe(types.length);
+    expect(types).toContain("image/jpeg");
+    expect(types).toContain("font/woff2");
+    expect(types).toHaveLength(16);
+  });
+});
+
 describe("uniqueAssetName", () => {
   it("keeps the name when nothing clashes", () => {
     expect(uniqueAssetName("logo.png", new Set())).toBe("logo.png");
