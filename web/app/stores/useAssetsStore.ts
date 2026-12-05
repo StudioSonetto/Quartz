@@ -174,9 +174,8 @@ export const useAssetsStore = defineStore("assets", () => {
       planned.map(async ({ file, name }) => {
         const { error } = await client.storage
           .from("assets")
-          .upload(`${deck}/${name}`, file, {
+          .upload(`${deck}/${name}`, typedFile(file, name), {
             cacheControl: "31536000",
-            contentType: assetFormat(name)!.mime,
           });
 
         if (error) console.error(error);

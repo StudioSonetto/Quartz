@@ -39,6 +39,15 @@ describe("assetFormat", () => {
   });
 });
 
+describe("typedFile", () => {
+  it("carries the table's type, not the browser's", () => {
+    const file = new File(["x"], "chair.glb", { type: "" });
+
+    expect(typedFile(file, "chair.glb").type).toBe("model/gltf-binary");
+    expect(typedFile(file, "chair.glb").size).toBe(1);
+  });
+});
+
 describe("bucketMimeTypes", () => {
   it("lists each type once", () => {
     const types = bucketMimeTypes();

@@ -4,6 +4,11 @@ export const unsupportedFile = (name: string) =>
 export const tooLarge = (name: string) =>
   `Can't use ${name}. Files must be under 50 MB.`;
 
+// storage-js ignores `contentType` for a Blob body; the part's own type is sent.
+export function typedFile(file: Blob, name: string): Blob {
+  return file.slice(0, file.size, assetFormat(name)!.mime);
+}
+
 export const ASSET_ACCEPT = Object.keys(FORMATS).join(",");
 
 export function hasFiles(event: DragEvent) {
