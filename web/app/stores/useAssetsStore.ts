@@ -155,8 +155,10 @@ export const useAssetsStore = defineStore("assets", () => {
         return [];
       }
 
-      if (file.size > ASSET_MAX_BYTES) {
-        problems.push(tooLarge(file.name));
+      const limit = maxBytes(assetFormat(file.name)!);
+
+      if (file.size > limit) {
+        problems.push(tooLarge(file.name, limit));
 
         return [];
       }
@@ -182,7 +184,8 @@ export const useAssetsStore = defineStore("assets", () => {
         if (error?.message.includes("row-level security")) full = true;
         else if (error?.statusCode === "415")
           problems.push(unsupportedFile(name));
-        else if (error?.statusCode === "413") problems.push(tooLarge(name));
+        else if (error?.statusCode === "413")
+          problems.push(tooLarge(name, maxBytes(assetFormat(name)!)));
         else if (error)
           problems.push(`Couldn't upload ${name}: ${error.message}`);
 

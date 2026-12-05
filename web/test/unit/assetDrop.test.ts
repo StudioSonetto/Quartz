@@ -35,7 +35,16 @@ describe("assetFormat", () => {
   it("refuses names whose last extension isn't listed", () => {
     expect(assetFormat("logo.png.exe")).toBeUndefined();
     expect(assetFormat("png")).toBeUndefined();
-    expect(assetFormat("drawing.svg")).toBeUndefined();
+    expect(assetFormat("notes.txt")).toBeUndefined();
+  });
+
+  it("marks svg as route-only", () => {
+    expect(assetFormat("drawing.svg")).toEqual({
+      kind: "image",
+      mime: "image/svg+xml",
+      via: "route",
+      maxBytes: 1024 * 1024,
+    });
   });
 });
 
@@ -55,6 +64,7 @@ describe("bucketMimeTypes", () => {
     expect(new Set(types).size).toBe(types.length);
     expect(types).toContain("image/jpeg");
     expect(types).toContain("font/woff2");
+    expect(types).not.toContain("image/svg+xml");
     expect(types).toHaveLength(16);
   });
 });

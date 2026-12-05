@@ -1,6 +1,11 @@
 import type { AssetKind } from "../types";
 
-export type AssetFormat = { kind: AssetKind; mime: string };
+export type AssetFormat = {
+  kind: AssetKind;
+  mime: string;
+  via?: "route";
+  maxBytes?: number;
+};
 
 export const FORMATS: Record<string, AssetFormat> = {
   ".png": { kind: "image", mime: "image/png" },
@@ -8,6 +13,12 @@ export const FORMATS: Record<string, AssetFormat> = {
   ".jpeg": { kind: "image", mime: "image/jpeg" },
   ".gif": { kind: "image", mime: "image/gif" },
   ".webp": { kind: "image", mime: "image/webp" },
+  ".svg": {
+    kind: "image",
+    mime: "image/svg+xml",
+    via: "route",
+    maxBytes: 1024 * 1024,
+  },
   ".mp4": { kind: "video", mime: "video/mp4" },
   ".webm": { kind: "video", mime: "video/webm" },
   ".mov": { kind: "video", mime: "video/quicktime" },
@@ -24,6 +35,9 @@ export const FORMATS: Record<string, AssetFormat> = {
 
 export const ASSET_MAX_BYTES = 50 * 1024 * 1024;
 
+export const maxBytes = (format: AssetFormat) =>
+  format.maxBytes ?? ASSET_MAX_BYTES;
+
 export function assetFormat(name: string): AssetFormat | undefined {
   const dot = name.lastIndexOf(".");
 
@@ -35,5 +49,11 @@ export function assetKind(name: string): AssetKind | undefined {
 }
 
 export function bucketMimeTypes(): string[] {
-  return [...new Set(Object.values(FORMATS).map((f) => f.mime))];
+  return [
+    ...new Set(
+      Object.values(FORMATS)
+        .filter((f) => !f.via)
+        .map((f) => f.mime),
+    ),
+  ];
 }
