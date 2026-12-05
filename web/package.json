@@ -10,6 +10,7 @@
     "postinstall": "nuxt prepare",
     "db:pull": "bunx drizzle-kit pull --config=drizzle.config.ts",
     "db:push": "bunx drizzle-kit push --config=drizzle.config.ts",
+    "storage:push": "bun scripts/storagePush.ts",
     "format": "prettier --write app shared server test mcp-app",
     "lint": "eslint app shared",
     "test": "vitest run",
