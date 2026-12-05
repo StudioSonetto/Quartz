@@ -2,7 +2,8 @@ export type QuartzErrorCode =
   | "no-deck"
   | "deck-limit"
   | "module-locked"
-  | "last-slide";
+  | "last-slide"
+  | "storage-full";
 
 export const quartzError = (
   statusCode: number,

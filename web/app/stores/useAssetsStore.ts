@@ -1,3 +1,5 @@
+import type { FetchError } from "ofetch";
+
 export type Asset = { name: string; url: string };
 
 export type FontAsset = Asset & FontMeta;
@@ -139,6 +141,53 @@ export const useAssetsStore = defineStore("assets", () => {
     }
   }
 
+  async function uploadOne(
+    deck: string,
+    file: File,
+    name: string,
+  ): Promise<string | "full" | null> {
+    const format = assetFormat(name)!;
+
+    if (format.via === "route") {
+      const body = new FormData();
+
+      body.append("file", file);
+      body.append("name", name);
+
+      try {
+        await $fetch(`/api/decks/${deck}/svg`, { method: "POST", body });
+
+        return null;
+      } catch (error) {
+        console.error(error);
+
+        const status = (error as FetchError).statusCode;
+
+        if (status === 403) return "full";
+        if (status === 413) return tooLarge(name, maxBytes(format));
+        if (status === 415) return invalidSvg(name);
+
+        return `Couldn't upload ${name}: ${(error as Error).message}`;
+      }
+    }
+
+    const { error } = await client.storage
+      .from("assets")
+      .upload(`${deck}/${name}`, typedFile(file, name), {
+        cacheControl: "31536000",
+      });
+
+    if (!error) return null;
+
+    console.error(error);
+
+    if (error.message.includes("row-level security")) return "full";
+    if (error.statusCode === "415") return unsupportedFile(name);
+    if (error.statusCode === "413") return tooLarge(name, maxBytes(format));
+
+    return `Couldn't upload ${name}: ${error.message}`;
+  }
+
   async function uploadAssets(deck: string, files: File[]) {
     const stored = await list(deck);
 
@@ -174,22 +223,12 @@ export const useAssetsStore = defineStore("assets", () => {
 
     const entries = await Promise.all(
       planned.map(async ({ file, name }) => {
-        const { error } = await client.storage
-          .from("assets")
-          .upload(`${deck}/${name}`, typedFile(file, name), {
-            cacheControl: "31536000",
-          });
+        const problem = await uploadOne(deck, file, name);
 
-        if (error) console.error(error);
-        if (error?.message.includes("row-level security")) full = true;
-        else if (error?.statusCode === "415")
-          problems.push(unsupportedFile(name));
-        else if (error?.statusCode === "413")
-          problems.push(tooLarge(name, maxBytes(assetFormat(name)!)));
-        else if (error)
-          problems.push(`Couldn't upload ${name}: ${error.message}`);
+        if (problem === "full") full = true;
+        else if (problem) problems.push(problem);
 
-        return [file, error ? null : name] as const;
+        return [file, problem ? null : name] as const;
       }),
     );
 
