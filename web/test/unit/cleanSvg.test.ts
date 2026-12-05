@@ -79,4 +79,35 @@ describe("cleanSvg", () => {
       ),
     ).toBeNull();
   });
+  it("refuses deep nesting before parsing it", async () => {
+    const depth = 50_000;
+    const started = performance.now();
+
+    expect(
+      await cleanSvg(svg("<g>".repeat(depth) + "</g>".repeat(depth))),
+    ).toBeNull();
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("empties css that hides urls behind escapes or image-set", async () => {
+    const out = (await cleanSvg(
+      svg(
+        String.raw`<style>.a{fill:u\72l(https://evil.test/a)} @\69mport "https://evil.test/b.css"; .b{background:image-set("https://evil.test/c" 1x)}</style><rect style="fill:u\72l(https://evil.test/d)"/>`,
+      ),
+    ))!;
+
+    expect(out).not.toMatch(/evil\.test/);
+  });
+
+  it("keeps embedded raster images from Figma image fills", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const out = (await cleanSvg(
+      svg(
+        `<image id="i" href="${png}"/><image href="data:text/html;base64,PHA+"/>`,
+      ),
+    ))!;
+
+    expect(out).toContain(png);
+    expect(out).not.toContain("data:text/html");
+  });
 });

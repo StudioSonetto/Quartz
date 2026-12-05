@@ -14,13 +14,41 @@ const loadDom = () =>
     },
   ));
 
+const MAX_DEPTH = 256;
+const MAX_ELEMENTS = 10_000;
+
+function withinLimits(text: string) {
+  let depth = 0;
+  let elements = 0;
+
+  for (const [, close, , selfClose] of text.matchAll(
+    /<(\/?)([a-zA-Z][^\s/>]*)[^>]*?(\/?)>/g,
+  )) {
+    if (close) depth--;
+    else if (!selfClose) depth++;
+    if (!close && ++elements > MAX_ELEMENTS) return false;
+    if (depth > MAX_DEPTH) return false;
+  }
+
+  return true;
+}
+
 const cleanCss = (css: string) =>
-  css
-    .replace(/@import[^;]*;?/gi, "")
-    .replace(/url\(\s*(?!['"]?\s*#)[^)]*\)/gi, "none");
+  /\\|image-set/i.test(css)
+    ? ""
+    : css
+        .replace(/@import[^;]*;?/gi, "")
+        .replace(/url\(\s*(?!['"]?\s*#)[^)]*\)/gi, "none");
+
+const INERT_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,/i;
+
+const keepHref = (el: Element, value: string) =>
+  value.startsWith("#") ||
+  ((el.localName === "image" || el.localName === "feImage") &&
+    INERT_IMAGE.test(value));
 
 export async function cleanSvg(text: string): Promise<string | null> {
-  if (/<!(DOCTYPE|ENTITY)/i.test(text)) return null;
+  if (/<!(DOCTYPE|ENTITY)/i.test(text) || !withinLimits(text)) return null;
 
   const { window, purify } = await loadDom();
   const doc = new window.DOMParser().parseFromString(text, "image/svg+xml");
@@ -42,7 +70,7 @@ export async function cleanSvg(text: string): Promise<string | null> {
 
   for (const el of [root, ...root.querySelectorAll("*")]) {
     for (const attr of [...el.attributes]) {
-      if (attr.localName === "href" && !attr.value.trim().startsWith("#"))
+      if (attr.localName === "href" && !keepHref(el, attr.value.trim()))
         el.removeAttributeNode(attr);
       else attr.value = cleanCss(attr.value);
     }

@@ -14,12 +14,17 @@ export default defineEventHandler(async (event) => {
 
   if (!deck) throw createError({ statusCode: 404 });
 
+  const declared = Number(getRequestHeader(event, "content-length"));
+
+  if (!(declared <= maxBytes(FORMATS[".svg"]!) + 64 * 1024))
+    throw createError({ statusCode: 413 });
+
   const parts = await readMultipartFormData(event);
   const file = parts?.find((part) => part.name === "file");
   const name = parts?.find((part) => part.name === "name")?.data.toString();
   const format = name ? assetFormat(name) : undefined;
 
-  if (!file || !name || /[\/]/.test(name) || format?.via !== "route")
+  if (!file || !name || /[\\/]/.test(name) || format?.via !== "route")
     throw createError({ statusCode: 400 });
 
   if (file.data.length > maxBytes(format))
