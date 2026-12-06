@@ -9,6 +9,7 @@
       :fill="props.paint.fill"
       :stroke="props.paint.stroke"
       :stroke-width="props.paint.strokeWidth"
+      :fill-rule="props.paint.fillRule"
     />
   </svg>
 </template>

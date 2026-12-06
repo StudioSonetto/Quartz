@@ -60,6 +60,7 @@ export interface RenderPaint {
   stroke: string;
   strokeWidth: number;
   viewBox: string;
+  fillRule?: "nonzero" | "evenodd";
 }
 
 export interface RenderResult {

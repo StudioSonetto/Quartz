@@ -26,7 +26,7 @@ export default {
 
       const d =
         shape.kind === "path"
-          ? pointsToPath(path?.points ?? [], path?.closed ?? false)
+          ? contoursToPath(path?.contours ?? [])
           : parametricPath(
               shape.kind as ShapeKind,
               width,
@@ -48,6 +48,7 @@ export default {
           stroke: stroke.type === "colour" ? stroke.value : "none",
           strokeWidth: stroke.type === "colour" ? shape.strokeWidth : 0,
           viewBox: `0 0 ${width} ${height}`,
+          fillRule: path?.fillRule,
         },
       };
     },
@@ -62,7 +63,7 @@ export default {
 
       if (!component || shape?.data.kind !== "path") return undefined;
 
-      const start = component.data.points as Point[];
+      const start = component.data.contours as Contour[];
 
       return {
         move: (sx, sy) => {
@@ -70,7 +71,7 @@ export default {
 
           if (current)
             updateComponent(
-              withData(current, { points: scalePoints(start, sx, sy) }),
+              withData(current, { contours: scaleContours(start, sx, sy) }),
             );
         },
       };
