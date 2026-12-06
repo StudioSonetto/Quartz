@@ -98,7 +98,10 @@ export function useSvgImport() {
             x: Math.round((atelier.canvasSize.width - plan.size.width) / 2),
             y: Math.round((atelier.canvasSize.height - plan.size.height) / 2),
           }
-        : at;
+        : {
+            x: Math.round(at.x - plan.size.width / 2),
+            y: Math.round(at.y - plan.size.height / 2),
+          };
     const asImage = async () =>
       (await useAsImage(text, name, spot, plan.size)) ? "image" : "cancelled";
 

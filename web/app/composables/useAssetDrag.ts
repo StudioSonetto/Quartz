@@ -27,6 +27,7 @@ export function useAssetDrag() {
   const { findRenderEl } = useCanvasScale();
   const assets = useAssetsStore();
   const history = useHistoryStore();
+  const { importSvg } = useSvgImport();
 
   function start(name: string) {
     const kind = assetKind(name);
@@ -145,10 +146,25 @@ export function useAssetDrag() {
 
     if (!rect || !deckId) return;
 
+    const at = dropPosition(point, rect, canvasSize.value, null);
+    const images: File[] = [];
+
+    for (const file of files) {
+      if (assetFormat(file.name)?.mime !== "image/svg+xml") {
+        images.push(file);
+        continue;
+      }
+
+      const name = assetStem(file.name);
+      const result = await importSvg(await file.text(), name, at);
+
+      if (result === "empty" || result === "failed") images.push(file);
+    }
+
     const planned: { file: File; kind: AssetKind }[] = [];
     const unsupported: string[] = [];
 
-    for (const file of files) {
+    for (const file of images) {
       const kind = assetKind(file.name);
 
       if (kind) planned.push({ file, kind });
