@@ -203,3 +203,117 @@ export function refitPoints(points: Point[]) {
     dy: top,
   };
 }
+
+export type Contour = { points: Point[]; closed: boolean };
+export type FillRule = "nonzero" | "evenodd";
+export type PathData = { contours: Contour[]; fillRule: FillRule };
+export type PointKey = string;
+
+export const pointKey = (contour: number, index: number): PointKey =>
+  `${contour}:${index}`;
+
+export function parseKey(key: PointKey) {
+  const [contour, index] = key.split(":").map(Number);
+
+  return { contour: contour!, index: index! };
+}
+
+export const contoursToPath = (contours: Contour[]) =>
+  contours
+    .map((c) => pointsToPath(c.points, c.closed))
+    .filter(Boolean)
+    .join(" ");
+
+export const contoursBounds = (contours: Contour[]) =>
+  pathBounds(contours.flatMap((c) => c.points));
+
+export const scaleContours = (contours: Contour[], sx: number, sy: number) =>
+  contours.map((c) => ({ ...c, points: scalePoints(c.points, sx, sy) }));
+
+export function refitContours(contours: Contour[]) {
+  const { left, top } = contoursBounds(contours);
+
+  if (!left && !top) return { contours, dx: 0, dy: 0 };
+
+  return {
+    contours: contours.map((c) => ({
+      ...c,
+      points: c.points.map((p) => ({
+        ...p,
+        x: round(p.x - left),
+        y: round(p.y - top),
+      })),
+    })),
+    dx: left,
+    dy: top,
+  };
+}
+
+// An outline too small to draw is dropped, never merged into its neighbour.
+export function removePoints(contours: Contour[], keys: Set<PointKey>) {
+  return contours
+    .map((c, ci) => ({
+      ...c,
+      points: c.points.filter((_, i) => !keys.has(pointKey(ci, i))),
+    }))
+    .filter((c) => c.points.length >= (c.closed ? 3 : 2));
+}
+
+type XY = { x: number; y: number };
+
+function distToSegment(p: XY, a: XY, b: XY) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSq = dx * dx + dy * dy;
+
+  if (!lengthSq) return Math.hypot(p.x - a.x, p.y - a.y);
+
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq),
+  );
+
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+// `p` is in projected space, so the caller's pixel threshold applies to `dist`.
+export function nearestSegment(
+  contours: Contour[],
+  p: XY,
+  project: (point: Point) => XY = (point) => point,
+) {
+  let best: {
+    contour: number;
+    insertAt: number;
+    a: Point;
+    b: Point;
+    dist: number;
+  } | null = null;
+
+  contours.forEach(({ points, closed }, contour) => {
+    const last = closed ? points.length : points.length - 1;
+
+    for (let i = 0; i < last; i++) {
+      const a = points[i]!;
+      const b = points[(i + 1) % points.length]!;
+      const dist = distToSegment(p, project(a), project(b));
+
+      if (!best || dist < best.dist)
+        best = { contour, insertAt: i + 1, a, b, dist };
+    }
+  });
+
+  return best;
+}
+
+export function closeLast(data: PathData): PathData {
+  const contours = data.contours.map((c, i, all) =>
+    i === all.length - 1 ? { ...c, closed: true } : c,
+  );
+  const holes = contours.filter((c) => c.closed).length > 1;
+
+  return {
+    contours,
+    fillRule: holes && data.fillRule === "nonzero" ? "evenodd" : data.fillRule,
+  };
+}
