@@ -1,15 +1,16 @@
 export type PasteKind = "quartz" | "svg" | "none";
 
-const PROLOG = /<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/gi;
+const PROLOG = /^(?:\s|<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*/i;
 
 export function classifyPaste(
   data: ClipboardText | null,
   token: string | null,
   held: boolean,
 ): PasteKind {
-  const head = data?.text.slice(0, 4096).replace(PROLOG, "").trimStart();
+  const head = data?.text.slice(0, 4096) ?? "";
+  const start = head.match(PROLOG)![0].length;
 
-  if (head && /^<svg[\s>/]/i.test(head)) return "svg";
+  if (/^<svg[\s>/]/i.test(head.slice(start))) return "svg";
   if (!held) return "none";
   if (!data || !token) return "quartz";
 
