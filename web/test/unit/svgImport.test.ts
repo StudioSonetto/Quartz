@@ -204,6 +204,60 @@ describe("real-world files", () => {
   });
 });
 
+describe("review fixes", () => {
+  const only = (plan: ImportPlan) => plan.root.children[0] as PlanShape;
+
+  it("drops invisible shapes and reads hsl", () => {
+    const plan = planOf(
+      svg(
+        "",
+        `<rect width="5" height="5" fill="rgba(0,0,0,0)"/>` +
+          `<g opacity="0"><path d="M0 0H5V5Z"/></g>` +
+          `<path fill-opacity="0" stroke="red" d="M0 0H5V5Z"/>` +
+          `<path fill="hsl(0, 100%, 50%)" d="M0 0H5V5Z"/>`,
+      ),
+    );
+
+    const fills = plan.root.children.map((c) => (c as PlanShape).shape.fill);
+
+    expect(fills).toEqual([
+      { type: "none" },
+      { type: "none" },
+      { type: "colour", value: "#ff0000" },
+    ]);
+  });
+
+  it("scales the missing side by the viewBox's aspect", () => {
+    const doc = parseSvg(
+      `<svg ${NS} width="24" viewBox="0 0 48 48">` +
+        `<rect width="48" height="48"/></svg>`,
+      parser,
+    );
+    const plan = svgToPlan(doc!, "x");
+
+    expect(plan.size).toEqual({ width: 24, height: 24 });
+    expect(only(plan).box).toEqual({ x: 0, y: 0, width: 24, height: 24 });
+  });
+
+  it("fits a nested svg's viewBox into its box", () => {
+    const plan = planOf(
+      svg(
+        `width="100" height="100"`,
+        `<svg x="10" y="10" width="20" height="20" viewBox="0 0 200 200">` +
+          `<rect width="200" height="200"/></svg>`,
+      ),
+    );
+    const inner = plan.root.children[0] as PlanGroup;
+
+    expect((inner.children[0] as PlanShape).box).toEqual({
+      x: 10,
+      y: 10,
+      width: 20,
+      height: 20,
+    });
+  });
+});
+
 describe("parseSvg", () => {
   it("returns null for broken markup or a non-svg root", () => {
     expect(parseSvg("<svg><path", parser)).toBeNull();

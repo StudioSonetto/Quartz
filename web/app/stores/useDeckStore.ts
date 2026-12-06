@@ -1515,10 +1515,11 @@ export const useDeckStore = defineStore("deck", () => {
 
     // A refused write (unfocused page, iframe policy) leaves no marker, and
     // paste then falls back to these held nodes.
-    const token = `quartz:clipboard:${crypto.randomUUID()}`;
+    const token = `quartz-clipboard-${crypto.randomUUID()}`;
+    const names = roots.map((r) => r.name).join("\n");
 
     clipboardToken.value = token;
-    navigator.clipboard?.writeText(token).catch(() => {
+    writeClipboardMarker(token, names).catch(() => {
       if (clipboardToken.value === token) clipboardToken.value = null;
     });
 

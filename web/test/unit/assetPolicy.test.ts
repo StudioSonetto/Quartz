@@ -13,8 +13,9 @@ describe("assetPolicyStatements", () => {
     expect(sql).toContain("metadata->>'mimetype' = 'application/octet-stream'");
   });
 
-  it("leaves route-only formats out, so users can't store them", () => {
-    expect(sql).not.toContain("svg");
+  it("refuses route-only formats, even as octet-stream", () => {
+    expect(sql).not.toContain("when 'svg'");
+    expect(sql).toContain("not in ('svg')");
   });
 
   it("guards inserts and updates as a restrictive policy on assets only", () => {

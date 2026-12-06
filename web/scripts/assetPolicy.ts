@@ -8,7 +8,18 @@ export function assetPolicyStatements(): string[] {
     .map(([ext, format]) => `when '${ext.slice(1)}' then '${format.mime}'`)
     .join(" ");
 
-  const check = `bucket_id <> 'assets' or metadata->>'mimetype' = 'application/octet-stream' or metadata->>'mimetype' = case lower(storage.extension(name)) ${cases} end`;
+  const routed = Object.entries(FORMATS)
+    .filter(([, format]) => format.via)
+    .map(([ext]) => `'${ext.slice(1)}'`)
+    .join(", ");
+
+  const check = [
+    `bucket_id <> 'assets' or`,
+    `(metadata->>'mimetype' = 'application/octet-stream'`,
+    `and lower(storage.extension(name)) not in (${routed}))`,
+    `or metadata->>'mimetype' = case lower(storage.extension(name))`,
+    `${cases} end`,
+  ].join(" ");
 
   return [
     `drop policy if exists ${NAME}_insert on storage.objects`,

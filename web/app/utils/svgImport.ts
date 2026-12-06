@@ -111,7 +111,7 @@ export function parseSvg(
 
 // Snippets copied from HTML often omit xmlns, and without it no element
 // counts as SVG; an undeclared xlink: prefix fails to parse at all.
-function withNamespaces(text: string) {
+export function withNamespaces(text: string) {
   return text.replace(/<svg\b[^>]*?(?=\/?>)/, (tag) => {
     let out = tag;
 
@@ -146,10 +146,10 @@ function viewport(
   const hasBox =
     vb.length === 4 && vb.every(Number.isFinite) && vb[2]! > 0 && vb[3]! > 0;
   const [vx = 0, vy = 0, vw = 0, vh = 0] = hasBox ? vb : [];
-  const width = w ?? (hasBox ? vw : null);
-  const height = h ?? (hasBox ? vh : null);
+  if (!hasBox) return { matrix: IDENTITY, width: w, height: h };
 
-  if (!hasBox) return { matrix: IDENTITY, width, height };
+  const width = w ?? (h ? (h * vw) / vh : vw);
+  const height = h ?? (w ? (w * vh) / vw : vh);
 
   const s = Math.min(width! / vw, height! / vh);
   const dx = (width! - vw * s) / 2 - vx * s;
@@ -329,7 +329,10 @@ export function svgToPlan(doc: Document, name: string): ImportPlan {
       };
       const inner =
         tag === "svg"
-          ? multiply(local, [1, 0, 0, 1, num(el, "x"), num(el, "y")])
+          ? multiply(
+              multiply(local, [1, 0, 0, 1, num(el, "x"), num(el, "y")]),
+              viewport(el).matrix,
+            )
           : local;
 
       walk(el, inner, group, expanding, ctx);

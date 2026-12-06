@@ -3,46 +3,44 @@ export type PasteKind = "quartz" | "svg" | "none";
 const PROLOG = /<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/gi;
 
 export function classifyPaste(
-  text: string | null,
+  data: ClipboardText | null,
   token: string | null,
   held: boolean,
 ): PasteKind {
-  if (
-    text !== null &&
-    /^<svg[\s>/]/i.test(text.replace(PROLOG, "").trimStart())
-  )
-    return "svg";
-  if (!held) return "none";
-  if (text === null || !token) return "quartz";
+  const head = data?.text.slice(0, 4096).replace(PROLOG, "").trimStart();
 
-  return text === token ? "quartz" : "none";
+  if (head && /^<svg[\s>/]/i.test(head)) return "svg";
+  if (!held) return "none";
+  if (!data || !token) return "quartz";
+
+  return hasMarker(data.html, token) ? "quartz" : "none";
 }
 
-export function usePasteText() {
+export function usePaste() {
   const deck = useDeckStore();
   const atelier = useAtelierStore();
   const history = useHistoryStore();
   const { importSvg } = useSvgImport();
 
-  async function pasteFromText(text: string | null) {
+  async function pasteFrom(data: ClipboardText | null) {
     const held = !!deck.clipboard?.length;
-    const kind = classifyPaste(text, deck.clipboardToken, held);
+    const kind = classifyPaste(data, deck.clipboardToken, held);
 
     if (kind === "quartz") return history.transact("Paste", deck.paste);
-    if (kind !== "svg") return;
+    if (kind !== "svg" || !data) return;
 
-    const result = await importSvg(text!, "Pasted SVG", "centre", {
+    const result = await importSvg(data.text, "Pasted SVG", "centre", {
       emptyAsImage: true,
     });
 
     if (result === "failed") atelier.showNotice("Couldn't read that SVG");
   }
 
-  return { pasteFromText };
+  return { pasteFrom };
 }
 
 export function useClipboardPaste() {
-  const { pasteFromText } = usePasteText();
+  const { pasteFrom } = usePaste();
   let fallback: ReturnType<typeof setTimeout> | null = null;
 
   const ignored = (event: Event) =>
@@ -56,7 +54,7 @@ export function useClipboardPaste() {
 
     fallback = setTimeout(() => {
       fallback = null;
-      void pasteFromText(null);
+      void pasteFrom(null);
     }, 100);
   });
 
@@ -69,6 +67,11 @@ export function useClipboardPaste() {
 
     event.preventDefault();
 
-    void pasteFromText(event.clipboardData?.getData("text/plain") ?? "");
+    const data = event.clipboardData;
+
+    void pasteFrom({
+      text: data?.getData("text/plain") ?? "",
+      html: data?.getData("text/html") ?? "",
+    });
   });
 }

@@ -69,7 +69,12 @@ const hex2 = (n: number) =>
     .toString(16)
     .padStart(2, "0");
 
-function parseColour(value: string): { hex: string; alpha: number } | null {
+const alphaOf = (a?: string) =>
+  a ? (a.endsWith("%") ? parseFloat(a) / 100 : parseFloat(a)) : 1;
+
+type Colour = { hex: string; alpha: number };
+
+function parseColour(value: string): Colour | null {
   const v = value.trim().toLowerCase();
 
   if (NAMED[v]) return { hex: NAMED[v], alpha: 1 };
@@ -90,6 +95,10 @@ function parseColour(value: string): { hex: string; alpha: number } | null {
       alpha: long[2] ? parseInt(long[2], 16) / 255 : 1,
     };
 
+  const hsl = v.match(/^hsla?\(([^)]*)\)$/);
+
+  if (hsl) return parseHsl(hsl[1]!);
+
   const rgb = v.match(/^rgba?\(([^)]*)\)$/);
 
   if (!rgb) return null;
@@ -101,10 +110,26 @@ function parseColour(value: string): { hex: string; alpha: number } | null {
 
   if ([r, g, b].some((n) => n === undefined || Number.isNaN(n))) return null;
 
-  const a = parts[3];
-  const alpha = a ? (a.endsWith("%") ? parseFloat(a) / 100 : parseFloat(a)) : 1;
+  return {
+    hex: `#${hex2(r!)}${hex2(g!)}${hex2(b!)}`,
+    alpha: alphaOf(parts[3]),
+  };
+}
 
-  return { hex: `#${hex2(r!)}${hex2(g!)}${hex2(b!)}`, alpha };
+function parseHsl(body: string): Colour | null {
+  const [h, s, l, a] = body.split(/[\s,/]+/).filter(Boolean);
+  const hue = parseFloat(h ?? "");
+  const sat = parseFloat(s ?? "") / 100;
+  const lig = parseFloat(l ?? "") / 100;
+
+  if ([hue, sat, lig].some(Number.isNaN)) return null;
+
+  const k = (n: number) => (n + hue / 30) % 12;
+  const chroma = sat * Math.min(lig, 1 - lig);
+  const f = (n: number) =>
+    255 * (lig - chroma * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
+
+  return { hex: `#${hex2(f(0))}${hex2(f(8))}${hex2(f(4))}`, alpha: alphaOf(a) };
 }
 
 export const toHex = (value: string) => parseColour(value)?.hex ?? null;
@@ -194,7 +219,9 @@ export function styleContext(
   const declared = declarations(el, sheet);
   const out = { skipped: new Set(parent?.skipped) } as StyleContext;
 
-  out.hidden = declared("display") === "none";
+  const opacity = parseFloat(declared("opacity") ?? "1");
+
+  out.hidden = declared("display") === "none" || opacity === 0;
 
   for (const prop of INHERITED) {
     const own = declared(prop);
@@ -202,9 +229,7 @@ export function styleContext(
     out[prop] = own && own !== "inherit" ? own : parent?.[prop];
   }
 
-  const opacity = declared("opacity");
-
-  if (opacity && parseFloat(opacity) < 1) out.skipped.add("opacity");
+  if (opacity < 1) out.skipped.add("opacity");
   if (isSet(declared("filter"))) out.skipped.add("filter");
   if (isSet(declared("mask"))) out.skipped.add("mask");
   if (isSet(declared("clip-path"))) out.skipped.add("clip");
@@ -277,10 +302,31 @@ function paint(
     v.toLowerCase() === "currentcolor" ? (c.color ?? "#000000") : v,
   );
 
-  if (!colour) return fallback;
+  if (!colour) {
+    skipped.add("other");
+
+    return fallback;
+  }
+
+  if (colour.alpha === 0) return { type: "none" };
   if (colour.alpha < 1) skipped.add("opacity");
 
   return { type: "colour", value: colour.hex };
+}
+
+function layer(
+  c: StyleContext,
+  key: "fill" | "stroke",
+  fallback: Paint,
+  ids: IdMap,
+  skipped: Set<SkipReason>,
+): Paint {
+  const opacity = parseFloat(c[`${key}-opacity`] ?? "1");
+
+  if (opacity === 0) return NONE;
+  if (opacity < 1) skipped.add("opacity");
+
+  return paint(c[key], fallback, c, ids, skipped);
 }
 
 const BLACK: Paint = { type: "colour", value: "#000000" };
@@ -293,12 +339,8 @@ export function resolveStyle(
   c: StyleContext,
 ): ResolvedStyle {
   const skipped = new Set(c.skipped);
-
-  const fill = paint(c.fill, BLACK, c, ids, skipped);
-  const stroke = paint(c.stroke, NONE, c, ids, skipped);
-
-  for (const key of ["fill-opacity", "stroke-opacity"] as const)
-    if (c[key] && parseFloat(c[key]) < 1) skipped.add("opacity");
+  const fill = layer(c, "fill", BLACK, ids, skipped);
+  const stroke = layer(c, "stroke", NONE, ids, skipped);
 
   if (isSet(c["stroke-dasharray"])) skipped.add("dash");
   if (c["stroke-linecap"] && c["stroke-linecap"] !== "butt")

@@ -1,33 +1,42 @@
 import { describe, expect, it } from "vitest";
 import { classifyPaste } from "~/composables/useClipboardPaste";
+import { markerHtml } from "~/utils/clipboardMarker";
 
-const TOKEN = "quartz:clipboard:abc";
+const TOKEN = "quartz-clipboard-abc";
+const ours = { text: "Rectangle", html: markerHtml(TOKEN, "Rectangle") };
 
 describe("classifyPaste", () => {
   it("pastes Quartz nodes only while our marker is the latest copy", () => {
-    expect(classifyPaste(TOKEN, TOKEN, true)).toBe("quartz");
-    expect(classifyPaste("quartz:clipboard:old", TOKEN, true)).toBe("none");
-    expect(classifyPaste("hello", TOKEN, true)).toBe("none");
+    expect(classifyPaste(ours, TOKEN, true)).toBe("quartz");
+    expect(classifyPaste(ours, "quartz-clipboard-new", true)).toBe("none");
+    expect(classifyPaste({ text: "hello", html: "" }, TOKEN, true)).toBe(
+      "none",
+    );
+  });
+
+  it("escapes names in the marker html", () => {
+    const html = markerHtml(TOKEN, "<Logo> & co");
+
+    expect(html).toContain(TOKEN);
+    expect(html).toContain("&lt;Logo&gt; &amp; co");
   });
 
   it("finds svg markup after a prolog and comments", () => {
-    const text = '<?xml version="1.0"?>\n<!-- x -->\n  <svg></svg>';
+    const svg = (text: string) =>
+      classifyPaste({ text, html: "" }, null, false);
 
-    expect(classifyPaste(text, null, false)).toBe("svg");
-    expect(classifyPaste("<SVG/>", TOKEN, true)).toBe("svg");
+    expect(svg('<?xml version="1.0"?>\n<!-- x -->\n  <svg></svg>')).toBe("svg");
+    expect(svg("<SVG/>")).toBe("svg");
     expect(
-      classifyPaste(
-        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd">\n<svg/>',
-        null,
-        false,
-      ),
+      svg('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd">\n<svg/>'),
     ).toBe("svg");
-    expect(classifyPaste("<div><svg/></div>", null, false)).toBe("none");
+    expect(svg("<div><svg/></div>")).toBe("none");
   });
 
   it("lets held nodes win when the marker couldn't be written", () => {
-    expect(classifyPaste("hello", null, true)).toBe("quartz");
-    expect(classifyPaste("<svg/>", null, true)).toBe("svg");
+    expect(classifyPaste({ text: "hello", html: "" }, null, true)).toBe(
+      "quartz",
+    );
   });
 
   it("falls back to held nodes when the clipboard can't be read", () => {

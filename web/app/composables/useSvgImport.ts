@@ -41,15 +41,17 @@ export function useSvgImport() {
     if (!deckId || !root) return false;
 
     const fileName = name.endsWith(".svg") ? name : `${name}.svg`;
-    const file = new File([text], fileName, { type: "image/svg+xml" });
+    const file = new File([text], fileName, {
+      type: "image/svg+xml",
+    });
+    const stored =
+      opts.stored ?? (await assets.uploadAssets(deckId, [file])).get(file);
+
+    if (!stored) return false;
+
     const end = history.begin("Use as image");
 
     try {
-      const stored =
-        opts.stored ?? (await assets.uploadAssets(deckId, [file])).get(file);
-
-      if (!stored) return false;
-
       const media = getNodeType("core.media");
       const id = deck.createNode(media?.label ?? "Media", "core.media", {
         parentId: root,
@@ -93,6 +95,8 @@ export function useSvgImport() {
       stored?: string;
     } = {},
   ): Promise<ImportResult> {
+    text = withNamespaces(text);
+
     const doc = parseSvg(text);
 
     if (!doc) return "failed";
