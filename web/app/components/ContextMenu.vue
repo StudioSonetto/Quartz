@@ -44,6 +44,10 @@
 <style scoped lang="postcss">
 .context-menu-layer {
   @apply fixed inset-0 z-99 pointer-events-none;
+
+  &.fade-fast-leave-active .context-menu {
+    @apply pointer-events-none;
+  }
 }
 
 .context-menu {
