@@ -28,3 +28,39 @@ export function pickRemote(
 
   return out;
 }
+
+export function ownWrites(ttl = 10_000, now = () => Date.now()) {
+  const pending = new Map<string, number[]>();
+
+  function live(key: string) {
+    const list = pending.get(key)?.filter((until) => until >= now());
+
+    if (list?.length) pending.set(key, list);
+    else pending.delete(key);
+
+    return list ?? [];
+  }
+
+  function sent(keys: Iterable<string>) {
+    const until = now() + ttl;
+
+    for (const key of pending.keys()) live(key);
+
+    for (const key of keys) pending.set(key, [...live(key), until]);
+  }
+
+  function take(key: string) {
+    const list = live(key);
+
+    if (!list.length) return false;
+
+    list.shift();
+
+    if (list.length) pending.set(key, list);
+    else pending.delete(key);
+
+    return true;
+  }
+
+  return { sent, take };
+}

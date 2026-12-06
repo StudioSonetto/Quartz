@@ -14,6 +14,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
   const deletedComponents = ref<Set<string>>(new Set());
 
   const inFlight = new Set<string>();
+  const echoes = ownWrites();
 
   const status = ref<SaveStatus>("idle");
   const flushing = ref(false);
@@ -97,6 +98,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
     if (readOnly.value) return;
 
     dropNode(nodeId);
+    echoes.sent([nodeId]);
 
     useStaleSnapshots().slides.add(del.slides);
     deletedNodes.value.push(del);
@@ -160,8 +162,11 @@ export const useDeckSync = defineStore("deck-sync", () => {
       snapshot.dirtyNodes,
       snapshot.dirtyComponents,
       snapshot.deletedComponents,
-    ])
+    ]) {
       for (const key of keys) inFlight.add(key);
+
+      echoes.sent(keys);
+    }
 
     flushing.value = true;
     status.value = "saving";
@@ -266,6 +271,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
     status,
     hasPending,
     isBusy,
+    isOwnEcho: echoes.take,
     enqueueNode,
     enqueueComponent,
     enqueueComponentDelete,
