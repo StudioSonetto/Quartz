@@ -1,8 +1,10 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import {
+  importSummary,
   parseSvg,
   svgToPlan,
+  type ImportPlan,
   type PlanGroup,
   type PlanShape,
 } from "~/utils/svgImport";
@@ -144,5 +146,23 @@ describe("parseSvg", () => {
   it("returns null for broken markup or a non-svg root", () => {
     expect(parseSvg("<svg><path", parser)).toBeNull();
     expect(parseSvg("<html/>", parser)).toBeNull();
+  });
+});
+
+describe("importSummary", () => {
+  const plan = (converted: number, skipped: ImportPlan["skipped"]) =>
+    ({ converted, skipped }) as ImportPlan;
+
+  it("summarises what converted and what didn't", () => {
+    expect(importSummary(plan(14, { gradient: 2, text: 1 }))).toBe(
+      "Imported 14 shapes · 2 gradients became flat colour · 1 text skipped",
+    );
+  });
+
+  it("uses singulars and plurals", () => {
+    expect(importSummary(plan(1, {}))).toBe("Imported 1 shape");
+    expect(importSummary(plan(3, { image: 2, clip: 1 }))).toBe(
+      "Imported 3 shapes · 2 images skipped · 1 clip path skipped",
+    );
   });
 });

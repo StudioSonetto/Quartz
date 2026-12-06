@@ -350,3 +350,35 @@ function extent(
     ),
   );
 }
+
+const LABELS: Record<SkipReason, [string, string]> = {
+  gradient: ["gradient", "gradients"],
+  text: ["text", "texts"],
+  image: ["image", "images"],
+  opacity: ["opacity", "opacity"],
+  filter: ["filter", "filters"],
+  mask: ["mask", "masks"],
+  clip: ["clip path", "clip paths"],
+  dash: ["dash", "dashes"],
+  linecap: ["line cap", "line caps"],
+  other: ["other", "other"],
+};
+
+const counted = (n: number, [one, many]: [string, string]) =>
+  `${n} ${n === 1 ? one : many}`;
+
+export function importSummary(plan: ImportPlan): string {
+  const parts = [`Imported ${counted(plan.converted, ["shape", "shapes"])}`];
+
+  for (const [reason, n] of Object.entries(plan.skipped)) {
+    const label = counted(n!, LABELS[reason as SkipReason]);
+
+    parts.push(
+      reason === "gradient"
+        ? `${label} became flat colour`
+        : `${label} skipped`,
+    );
+  }
+
+  return parts.join(" · ");
+}

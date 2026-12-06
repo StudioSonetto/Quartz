@@ -19,6 +19,7 @@
     </div>
     <AtelierPalette />
     <AtelierNotice />
+    <AtelierSvgImportPrompt />
   </div>
 </template>
 

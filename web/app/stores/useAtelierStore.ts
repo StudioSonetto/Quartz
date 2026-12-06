@@ -2,6 +2,8 @@
 
 type Tool = "select" | "pen" | "point" | "text";
 
+export type NoticeAction = { label: string; run: () => void };
+
 export const useAtelierStore = defineStore("atelier", () => {
   const tabs = ref<{ id: AtelierTab; icon: string }[]>([
     { id: "editor", icon: "i-carbon-legend" },
@@ -42,10 +44,21 @@ export const useAtelierStore = defineStore("atelier", () => {
   const notice = ref<string | null>(null);
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function showNotice(text: string) {
+  const noticeAction = shallowRef<NoticeAction | null>(null);
+
+  function showNotice(text: string, action?: NoticeAction) {
     notice.value = text;
+    noticeAction.value = action ?? null;
+
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice.value = null), 4000);
+
+    noticeTimer = setTimeout(
+      () => {
+        notice.value = null;
+        noticeAction.value = null;
+      },
+      action ? 8000 : 4000,
+    );
   }
 
   const activeTool = ref<Tool>("select");
@@ -137,6 +150,7 @@ export const useAtelierStore = defineStore("atelier", () => {
     textSelection,
     recentCommands,
     notice,
+    noticeAction,
     showNotice,
     activeTool,
     editingShapeId,
