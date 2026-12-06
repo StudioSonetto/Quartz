@@ -1,18 +1,3 @@
-export const EXTENSIONS: Record<AssetKind, string[]> = {
-  image: [".png", ".jpg", ".jpeg", ".gif", ".webp"],
-  video: [".mp4", ".webm", ".mov"],
-  font: [".ttf", ".otf", ".woff", ".woff2"],
-  model: [".fbx", ".glb", ".gltf", ".obj", ".stl"],
-};
-
-export function assetKind(name: string): AssetKind | undefined {
-  const lower = name.toLowerCase();
-
-  return (Object.keys(EXTENSIONS) as AssetKind[]).find((kind) =>
-    EXTENSIONS[kind]!.some((ext) => lower.endsWith(ext)),
-  );
-}
-
 export const TIME_STEP = 10;
 
 export const EASING_NAMES = [

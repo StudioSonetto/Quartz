@@ -21,7 +21,11 @@ export function useRemoteChanges(deckId: string) {
 
     const known = (node: string) =>
       store.slideOfNode.get(node) ?? inserted.get(node);
-    const picked = pickRemote(rows, known, sync.isBusy);
+    const picked = pickRemote(
+      rows,
+      known,
+      (key) => sync.isOwnEcho(key) || sync.isBusy(key),
+    );
 
     for (const [slideId, list] of picked)
       if (store.applyRemote(slideId, list))

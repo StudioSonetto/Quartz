@@ -33,6 +33,8 @@ const REASONS: Record<QuartzErrorCode, string> = {
     "The free plan's deck limit is reached. Delete a deck in Quartz, or upgrade to Pro.",
   "module-locked": "This needs Pro. Upgrade in Quartz to use it.",
   "last-slide": "A deck keeps at least one slide",
+  "storage-full":
+    "Asset storage is full. Delete assets in Quartz, or upgrade to Pro.",
 };
 
 function reasonOf(error: unknown) {

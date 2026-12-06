@@ -37,3 +37,28 @@ describe("pickRemote", () => {
     expect(pickRemote([row], known, free).get("s1")).toEqual([row]);
   });
 });
+
+describe("ownWrites", () => {
+  it("drops one echo per write, however late it arrives", () => {
+    let now = 0;
+    const own = ownWrites(10_000, () => now);
+
+    own.sent(["a", "a"]);
+    now = 9_000;
+
+    expect(own.take("a")).toBe(true);
+    expect(own.take("a")).toBe(true);
+    expect(own.take("a")).toBe(false);
+    expect(own.take("b")).toBe(false);
+  });
+
+  it("forgets writes whose echo never came", () => {
+    let now = 0;
+    const own = ownWrites(10_000, () => now);
+
+    own.sent(["a"]);
+    now = 10_001;
+
+    expect(own.take("a")).toBe(false);
+  });
+});

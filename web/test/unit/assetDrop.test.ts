@@ -24,6 +24,52 @@ describe("assetKind", () => {
   });
 });
 
+describe("assetFormat", () => {
+  it("reads the last extension, case-insensitively", () => {
+    expect(assetFormat("LOGO.PNG")?.mime).toBe("image/png");
+    expect(assetFormat("my.logo.v2.png")?.mime).toBe("image/png");
+    expect(assetFormat("clip.MOV")?.mime).toBe("video/quicktime");
+    expect(assetFormat("chair.fbx")?.mime).toBe("application/octet-stream");
+  });
+
+  it("refuses names whose last extension isn't listed", () => {
+    expect(assetFormat("logo.png.exe")).toBeUndefined();
+    expect(assetFormat("png")).toBeUndefined();
+    expect(assetFormat("notes.txt")).toBeUndefined();
+  });
+
+  it("marks svg as route-only and convertible to shapes", () => {
+    expect(assetFormat("drawing.svg")).toEqual({
+      kind: "image",
+      mime: "image/svg+xml",
+      via: "route",
+      maxBytes: 1024 * 1024,
+      shapes: true,
+    });
+  });
+});
+
+describe("typedFile", () => {
+  it("carries the table's type, not the browser's", () => {
+    const file = new File(["x"], "chair.glb", { type: "" });
+
+    expect(typedFile(file, "chair.glb").type).toBe("model/gltf-binary");
+    expect(typedFile(file, "chair.glb").size).toBe(1);
+  });
+});
+
+describe("bucketMimeTypes", () => {
+  it("lists each type once", () => {
+    const types = bucketMimeTypes();
+
+    expect(new Set(types).size).toBe(types.length);
+    expect(types).toContain("image/jpeg");
+    expect(types).toContain("font/woff2");
+    expect(types).toContain("image/svg+xml");
+    expect(types).toHaveLength(17);
+  });
+});
+
 describe("uniqueAssetName", () => {
   it("keeps the name when nothing clashes", () => {
     expect(uniqueAssetName("logo.png", new Set())).toBe("logo.png");

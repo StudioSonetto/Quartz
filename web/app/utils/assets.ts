@@ -1,10 +1,18 @@
-// Supabase's default per-file upload limit.
-export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
-
 export const unsupportedFile = (name: string) =>
-  `Can't use ${name}. Use an image, an .mp4, .webm or .mov video, a font, or a 3D model.`;
+  `Can't use ${name}. Use an image or SVG, an .mp4, .webm or .mov video, a font, or a 3D model.`;
 
-export const ASSET_ACCEPT = Object.values(EXTENSIONS).flat().join(",");
+export const invalidSvg = (name: string) =>
+  `Can't use ${name}. It isn't a valid SVG.`;
+
+export const tooLarge = (name: string, bytes: number) =>
+  `Can't use ${name}. It must be under ${bytes / 1024 / 1024} MB.`;
+
+// storage-js ignores `contentType` for a Blob body; the part's own type is sent.
+export function typedFile(file: Blob, name: string): Blob {
+  return file.slice(0, file.size, assetFormat(name)!.mime);
+}
+
+export const ASSET_ACCEPT = Object.keys(FORMATS).join(",");
 
 export function hasFiles(event: DragEvent) {
   return event.dataTransfer?.types.includes("Files") ?? false;

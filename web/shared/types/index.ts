@@ -54,12 +54,15 @@ export interface RenderSpan {
   style?: Record<string, string | number>;
 }
 
+export type FillRule = "nonzero" | "evenodd";
+
 export interface RenderPaint {
   d: string;
   fill: string;
   stroke: string;
   strokeWidth: number;
   viewBox: string;
+  fillRule?: FillRule;
 }
 
 export interface RenderResult {
@@ -218,6 +221,7 @@ export interface Command {
   menu?: Partial<Record<CommandMenu, number>>;
   submenu?: string;
   when?: (ctx: CommandContext) => boolean;
+  native?: boolean;
   run: (ctx: CommandContext) => void | Promise<void>;
   undoable?: boolean;
 }

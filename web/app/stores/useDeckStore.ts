@@ -208,6 +208,7 @@ export const useDeckStore = defineStore("deck", () => {
     rootId: string;
   }
   const clipboard = ref<ClipboardEntry[] | null>(null);
+  const clipboardToken = ref<string | null>(null);
 
   const pasteSlots = new Map<string, number>();
   let cutPending = false;
@@ -1153,6 +1154,68 @@ export const useDeckStore = defineStore("deck", () => {
     return id;
   }
 
+  function importPlan(
+    plan: ImportPlan,
+    at: { x: number; y: number },
+    parentId = currentTree.value?.id,
+  ): string | undefined {
+    if (!parentId) return;
+
+    const end = history.begin("Import SVG");
+
+    const shapeAt = (item: PlanShape, parent: string) => {
+      const id = createNode(item.name, "core.shape", {
+        parentId: parent,
+        position: { x: at.x + item.box.x, y: at.y + item.box.y },
+        seed: true,
+      });
+
+      if (!id) return;
+
+      const size = {
+        width: Math.max(1, item.box.width),
+        height: Math.max(1, item.box.height),
+      };
+      const placed = getComponent(id, "core.transform");
+      const look = getComponent(id, "core.shape");
+
+      if (placed) updateComponent(withData(placed, { size }));
+      if (look) updateComponent(withData(look, item.shape));
+      if (item.path)
+        updateComponent({
+          node: id,
+          type: "core.path",
+          data: item.path,
+        } as ComponentModel);
+    };
+
+    const groupAt = (group: PlanGroup, parent: string) => {
+      const id = createNode(group.name, "core.group", {
+        parentId: parent,
+        position: { x: 0, y: 0 },
+        seed: true,
+      });
+
+      if (!id) return;
+
+      for (const child of group.children)
+        if (child.kind === "group") groupAt(child, id);
+        else shapeAt(child, id);
+
+      return id;
+    };
+
+    try {
+      const id = groupAt(plan.root, parentId);
+
+      if (id) selectedNodeIds.value = [id];
+
+      return id;
+    } finally {
+      end();
+    }
+  }
+
   function getNodeAsTree(id: string): Tree | null {
     return locateNode(id)?.node ?? null;
   }
@@ -1449,6 +1512,16 @@ export const useDeckStore = defineStore("deck", () => {
 
     pasteSlots.clear();
     cutPending = false;
+
+    // A refused write (unfocused page, iframe policy) leaves no marker, and
+    // paste then falls back to these held nodes.
+    const token = `quartz-clipboard-${crypto.randomUUID()}`;
+    const names = roots.map((r) => r.name).join("\n");
+
+    clipboardToken.value = token;
+    writeClipboardMarker(token, names).catch(() => {
+      if (clipboardToken.value === token) clipboardToken.value = null;
+    });
 
     clipboard.value = roots.map((r) => {
       const sub = flat.filter((n) => isSelfOrDescendantPath(n.path, r.path));
@@ -1906,6 +1979,7 @@ export const useDeckStore = defineStore("deck", () => {
     selectedNodeIds,
     anchorId,
     clipboard,
+    clipboardToken,
     selectedNodes,
     unlockedSelection,
     soleSelected,
@@ -1937,6 +2011,7 @@ export const useDeckStore = defineStore("deck", () => {
     fetchAllNodes,
     fetchNodeComponents,
     createNode,
+    importPlan,
     updateNode,
     deleteNodes,
     deleteSelectedNodes,

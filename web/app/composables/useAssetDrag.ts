@@ -27,6 +27,7 @@ export function useAssetDrag() {
   const { findRenderEl } = useCanvasScale();
   const assets = useAssetsStore();
   const history = useHistoryStore();
+  const { importSvg } = useSvgImport();
 
   function start(name: string) {
     const kind = assetKind(name);
@@ -145,10 +146,25 @@ export function useAssetDrag() {
 
     if (!rect || !deckId) return;
 
+    const at = dropPosition(point, rect, canvasSize.value, null);
+    const images: File[] = [];
+
+    for (const file of files) {
+      if (!assetFormat(file.name)?.shapes) {
+        images.push(file);
+        continue;
+      }
+
+      const name = assetStem(file.name);
+      const result = await importSvg(await file.text(), name, at);
+
+      if (result === "empty" || result === "failed") images.push(file);
+    }
+
     const planned: { file: File; kind: AssetKind }[] = [];
     const unsupported: string[] = [];
 
-    for (const file of files) {
+    for (const file of images) {
       const kind = assetKind(file.name);
 
       if (kind) planned.push({ file, kind });
@@ -243,6 +259,12 @@ export function useAssetDrag() {
 
     if (!p) return;
 
+    if (assetFormat(p.asset.name)?.shapes && !event.altKey) {
+      const result = await importStored(p.asset.name, point, p.rect);
+
+      if (result !== "empty" && result !== "failed") return;
+    }
+
     const endDrop = history.begin(`Add ${p.hit.def.label}`);
 
     try {
@@ -263,6 +285,25 @@ export function useAssetDrag() {
     } finally {
       endDrop();
     }
+  }
+
+  async function importStored(
+    name: string,
+    point: { x: number; y: number },
+    rect: DOMRect,
+  ): Promise<ImportResult> {
+    const url = assets.mediaUrl(name);
+    const text = url
+      ? await fetch(url)
+          .then((res) => (res.ok ? res.text() : null))
+          .catch(() => null)
+      : null;
+
+    if (!text) return "failed";
+
+    const at = dropPosition(point, rect, canvasSize.value, null);
+
+    return importSvg(text, assetStem(name), at, { stored: name });
   }
 
   function recentre(

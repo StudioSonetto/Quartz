@@ -4,7 +4,7 @@
       <svg v-if="view.preview" class="path-preview">
         <path :d="view.preview" />
       </svg>
-      <template v-for="placed in view.points" :key="placed.index">
+      <template v-for="placed in view.points" :key="placed.key">
         <div
           v-for="arm in placed.arms"
           :key="`line-${arm.key}`"
@@ -16,9 +16,7 @@
           :key="arm.key"
           class="path-arm-handle"
           :style="arm.handle"
-          @pointerdown.stop.prevent="
-            startArmDrag(placed.index, arm.key, $event)
-          "
+          @pointerdown.stop.prevent="startArmDrag(placed.key, arm.key, $event)"
         ></div>
         <div
           class="path-point"
@@ -27,9 +25,9 @@
             'path-point-close': placed.closing,
           }"
           :style="placed.style"
-          @pointerdown.stop.prevent="onPointPress(placed.index, $event)"
+          @pointerdown.stop.prevent="onPointPress(placed.key, $event)"
           @dblclick.stop.prevent="
-            activeTool === 'point' && cycleMode(placed.index)
+            activeTool === 'point' && cycleMode(placed.key)
           "
         ></div>
       </template>
@@ -92,24 +90,44 @@ const { renderRoot, scale } = useCanvasScale();
 
 const active = computed(() => isNodeEditing(soleSelected.value));
 
-const workingPoints = ref<Point[] | null>(null);
+const workingContours = ref<Contour[] | null>(null);
 
-const clonePoints = (list: Point[] = points.value) =>
-  list.map((p) => ({ ...p }));
+const cloneContours = (list: Contour[] = contours.value) =>
+  mapPoints(list, (p) => ({ ...p }));
 
-const storedPoints = computed<Point[]>(() => {
+const storedContours = computed<Contour[]>(() => {
   const node = soleSelected.value;
 
   if (!node) return [];
 
   return (
-    (getNodeComponent(node.id, "core.path")?.data.points as
-      | Point[]
+    (getNodeComponent(node.id, "core.path")?.data.contours as
+      | Contour[]
       | undefined) ?? []
   );
 });
 
-const points = computed(() => workingPoints.value ?? storedPoints.value);
+const contours = computed(() => workingContours.value ?? storedContours.value);
+
+const pointAt = (list: Contour[], key: PointKey) => {
+  const { contour, index } = parseKey(key);
+
+  return list[contour]?.points[index];
+};
+
+// The outline the pen extends: the last one, while it is still open.
+const openContour = () => {
+  const last = contours.value[contours.value.length - 1];
+
+  return last && !last.closed ? last : null;
+};
+
+// Only an open outline with 2+ points can be closed by its first point.
+const closableContour = () => {
+  const open = openContour();
+
+  return open && open.points.length >= 2 ? open : null;
+};
 
 function drawnTransform(node: Tree) {
   return renderData(node, "core.transform") as {
@@ -222,17 +240,34 @@ const near = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 
 const ARMS = ["in", "out"] as const;
 
-// The cursor sits on the point being dragged, so a preview would double the arm.
-function previewPath(f: Frame, to: { x: number; y: number }) {
-  const last = points.value[points.value.length - 1];
+const armEnd = (p: Point, key: "in" | "out") =>
+  p[key] ? { x: p.x + p[key]!.x, y: p.y + p[key]!.y } : p;
 
-  if (workingPoints.value || !last) return null;
+// While a placed point is held its segment exists only in working data, which
+// the shape doesn't draw; otherwise preview from the last point to the cursor.
+function previewPath(f: Frame, to: { x: number; y: number }) {
+  const points = openContour()?.points ?? [];
+  const last = points[points.length - 1];
+
+  if (!last) return null;
 
   const from = toScreen(last, f);
 
+  if (workingContours.value) {
+    const prev = points[points.length - 2];
+
+    if (!prev) return null;
+
+    const a = toScreen(prev, f);
+    const c1 = toScreen(armEnd(prev, "out"), f);
+    const c2 = toScreen(armEnd(last, "in"), f);
+
+    return `M ${a.x} ${a.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${from.x} ${from.y}`;
+  }
+
   if (!last.out) return `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
 
-  const c1 = toScreen({ x: last.x + last.out.x, y: last.y + last.out.y }, f);
+  const c1 = toScreen(armEnd(last, "out"), f);
 
   return `M ${from.x} ${from.y} C ${c1.x} ${c1.y} ${to.x} ${to.y} ${to.x} ${to.y}`;
 }
@@ -244,9 +279,10 @@ function previewPath(f: Frame, to: { x: number; y: number }) {
 // the pen creates a node its element does not exist yet, and returning early
 // would leave that pass depending on nothing — no later edit would re-run it.
 function overlay() {
-  const list = points.value;
+  const list = contours.value;
   const selection = selectedPoints.value;
   const client = drawing.value ? cursor.value : null;
+  const closable = closableContour();
 
   const f = frame();
 
@@ -256,31 +292,38 @@ function overlay() {
 
   return {
     preview: at ? previewPath(f, at) : null,
-    points: list.map((point, index) => {
-      const selected = selection.has(index);
-      const screen = toScreen(point, f);
+    points: list.flatMap((contour, ci) =>
+      contour.points.map((point, index) => {
+        const key = pointKey(ci, index);
+        const selected = selection.has(key);
+        const screen = toScreen(point, f);
+        return {
+          key,
+          selected,
+          closing:
+            index === 0 && contour === closable && !!at && near(at, screen),
+          style: screenStyle(screen),
+          arms: ARMS.flatMap((key) => {
+            const offset = selected ? point[key] : undefined;
 
-      return {
-        index,
-        selected,
-        closing: index === 0 && !!at && list.length >= 2 && near(at, screen),
-        style: screenStyle(screen),
-        arms: ARMS.flatMap((key) => {
-          const offset = selected ? point[key] : undefined;
+            if (!offset) return [];
 
-          if (!offset) return [];
+            const arm = toScreen(
+              { x: point.x + offset.x, y: point.y + offset.y },
+              f,
+            );
 
-          const arm = toScreen(
-            { x: point.x + offset.x, y: point.y + offset.y },
-            f,
-          );
-
-          return [
-            { key, handle: screenStyle(arm), line: armLineStyle(screen, arm) },
-          ];
-        }),
-      };
-    }),
+            return [
+              {
+                key,
+                handle: screenStyle(arm),
+                line: armLineStyle(screen, arm),
+              },
+            ];
+          }),
+        };
+      }),
+    ),
   };
 }
 
@@ -306,11 +349,13 @@ function constrain(dx: number, dy: number) {
 }
 
 const history = useHistoryStore();
-const { start } = usePointerDrag();
+const { start, finish } = usePointerDrag();
 
-function commitPoints(next: Point[], label: string) {
-  const node = soleSelected.value;
-
+function commitContours(
+  next: Contour[],
+  label: string,
+  node = soleSelected.value,
+) {
   if (!node) return;
 
   const path = getNodeComponent(node.id, "core.path");
@@ -320,12 +365,12 @@ function commitPoints(next: Point[], label: string) {
 
   const end = history.begin(label);
 
-  const { points: refit, dx, dy } = refitPoints(next);
-  const bounds = pathBounds(refit);
+  const { contours: refit, dx, dy } = refitContours(next);
+  const bounds = contoursBounds(refit);
 
   const { position } = renderData(node, "core.transform");
 
-  updateComponent(withData(path, { points: refit }));
+  updateComponent(withData(path, { contours: refit }));
 
   updateComponent(
     withData(transform, {
@@ -345,9 +390,9 @@ function commitPoints(next: Point[], label: string) {
 }
 
 function commitWorking(label: string) {
-  if (workingPoints.value) commitPoints(workingPoints.value, label);
+  if (workingContours.value) commitContours(workingContours.value, label);
 
-  workingPoints.value = null;
+  workingContours.value = null;
 }
 
 function toCanvas(event: PointerEvent) {
@@ -368,12 +413,17 @@ function placePoint(
   label: string,
   onDone?: () => void,
 ) {
-  const base = clonePoints();
-  const index = base.length;
+  const base = cloneContours();
 
-  base.push({ x: origin.x, y: origin.y, mode: "corner" });
-  workingPoints.value = base;
-  selectedPoints.value = new Set([index]);
+  if (!openContour()) base.push({ points: [], closed: false });
+
+  const ci = base.length - 1;
+  const index = base[ci]!.points.length;
+  const key = pointKey(ci, index);
+
+  base[ci]!.points.push({ x: origin.x, y: origin.y, mode: "corner" });
+  workingContours.value = base;
+  selectedPoints.value = new Set([key]);
 
   start(
     label,
@@ -385,8 +435,8 @@ function placePoint(
       const { dx, dy } = delta;
       const dragged = Math.hypot(dx, dy) > 3;
 
-      workingPoints.value = base.map((p, i): Point => {
-        if (i !== index) return p;
+      workingContours.value = mapPoints(base, (p, k): Point => {
+        if (k !== key) return p;
         if (!dragged) return { x: p.x, y: p.y, mode: "corner" };
 
         return {
@@ -399,20 +449,20 @@ function placePoint(
       });
     },
     () => {
-      const final = workingPoints.value ?? base;
+      const final = workingContours.value ?? base;
 
-      workingPoints.value = null;
-      commitPoints(final, label);
+      workingContours.value = null;
+      commitContours(final, label);
       onDone?.();
     },
   );
 }
 
 function nearFirstPoint(event: PointerEvent) {
-  const first = points.value[0];
+  const first = closableContour()?.points[0];
   const f = frame();
 
-  if (points.value.length < 2 || !first || !f) return false;
+  if (!first || !f) return false;
 
   return near(
     toContainer({ x: event.clientX, y: event.clientY }, f),
@@ -428,26 +478,42 @@ function closePath() {
 
   const end = history.begin("Close path");
 
-  updateComponent({ ...path, data: { ...path.data, closed: true } });
+  updateComponent(withData(path, setLastClosed(path.data as PathData, true)));
 
   end();
+}
 
-  atelier.setActiveTool("point");
+watch(activeTool, (tool) => {
+  const node = soleSelected.value;
+
+  if (tool !== "pen" || !node) return;
+  if (getNodeComponent(node.id, "core.shape")?.data.kind === "path")
+    atelier.editingShapeId = node.id;
+});
+
+function tidy(id: string) {
+  const node = deck.getNodeAsTree(id);
+
+  if (!node) return;
+
+  const list = (getNodeComponent(id, "core.path")?.data.contours ??
+    []) as Contour[];
+  const kept = dropStrays(list);
+
+  if (pointCount(kept) < 2)
+    history.transact("Discard path", () => deck.deleteNodes([node]));
+  else if (kept.length !== list.length)
+    commitContours(kept, "Discard point", node);
 }
 
 watch(
   () => atelier.editingShapeId,
   (_, was) => {
-    const node = was && deck.getNodeAsTree(was);
+    if (!was) return;
 
-    if (!node) return;
-
-    const points = getNodeComponent(was, "core.path")?.data.points as
-      | Point[]
-      | undefined;
-
-    if ((points?.length ?? 0) < 2)
-      history.transact("Discard path", () => deck.deleteNodes([node]));
+    // Editing can end mid-drag (Esc): commit the drag first so tidy sees it.
+    finish();
+    tidy(was);
   },
 );
 
@@ -486,75 +552,31 @@ function startPath(event: PointerEvent) {
   placePoint({ x: 0, y: 0 }, "Draw path", endCreate);
 }
 
-function distToSegment(
-  p: { x: number; y: number },
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lengthSq = dx * dx + dy * dy;
-
-  if (!lengthSq) return Math.hypot(p.x - a.x, p.y - a.y);
-
-  const t = Math.max(
-    0,
-    Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq),
-  );
-
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
-
 function insertOnSegment(event: PointerEvent) {
-  const node = soleSelected.value;
-  const list = points.value;
-
-  if (!node || list.length < 2) return;
-
-  const closed = !!getNodeComponent(node.id, "core.path")?.data.closed;
   const f = frame();
 
-  if (!f) return;
+  if (!soleSelected.value || !f) return;
 
-  const screenPoint = {
-    x: event.clientX - f.container.left,
-    y: event.clientY - f.container.top,
-  };
+  const list = contours.value;
+  const hit = nearestSegment(
+    list,
+    toContainer({ x: event.clientX, y: event.clientY }, f),
+    (p) => toScreen(p, f),
+  );
 
-  const segments: { a: number; b: number; insertAt: number }[] = [];
-
-  for (let i = 1; i < list.length; i++)
-    segments.push({ a: i - 1, b: i, insertAt: i });
-  if (closed)
-    segments.push({ a: list.length - 1, b: 0, insertAt: list.length });
-
-  let best: { insertAt: number; a: Point; b: Point } | null = null;
-  let bestDist = Infinity;
-
-  for (const seg of segments) {
-    const a = list[seg.a]!;
-    const b = list[seg.b]!;
-    const dist = distToSegment(screenPoint, toScreen(a, f), toScreen(b, f));
-
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = { insertAt: seg.insertAt, a, b };
-    }
-  }
-
-  if (!best || bestDist > CLOSE_PX) return;
+  if (!hit || hit.dist > CLOSE_PX) return;
 
   const mid: Point = {
-    x: (best.a.x + best.b.x) / 2,
-    y: (best.a.y + best.b.y) / 2,
+    x: (hit.a.x + hit.b.x) / 2,
+    y: (hit.a.y + hit.b.y) / 2,
     mode: "corner",
   };
 
-  const next = clonePoints(list);
+  const next = cloneContours(list);
 
-  next.splice(best.insertAt, 0, mid);
+  next[hit.contour]!.points.splice(hit.insertAt, 0, mid);
 
-  commitPoints(next, "Insert point");
+  commitContours(next, "Insert point");
 }
 
 function handleCanvasPress(event: PointerEvent) {
@@ -588,30 +610,36 @@ const pathTool = inject(pathToolKey);
 
 if (pathTool) pathTool.press = handleCanvasPress;
 
-function onPointPress(i: number, e: PointerEvent) {
+function onPointPress(key: PointKey, e: PointerEvent) {
   if (activeTool.value === "pen") {
-    if (i === 0 && atelier.editingShapeId) closePath();
+    const { contour, index } = parseKey(key);
+    const closable = closableContour();
+
+    if (atelier.editingShapeId && closable && index === 0)
+      if (contours.value[contour] === closable) closePath();
 
     return;
   }
 
-  startPointDrag(i, e);
+  startPointDrag(key, e);
 }
 
-function startPointDrag(i: number, e: PointerEvent) {
+function startPointDrag(key: PointKey, e: PointerEvent) {
   const node = soleSelected.value;
 
   if (!node) return;
 
-  if (e.shiftKey) selectedPoints.value = new Set([...selectedPoints.value, i]);
-  else if (!selectedPoints.value.has(i)) selectedPoints.value = new Set([i]);
+  if (e.shiftKey)
+    selectedPoints.value = new Set([...selectedPoints.value, key]);
+  else if (!selectedPoints.value.has(key))
+    selectedPoints.value = new Set([key]);
 
   const origin = toLocal(e);
 
   if (!origin) return;
 
-  const startPoints = clonePoints();
-  const selected = [...selectedPoints.value];
+  const startContours = cloneContours();
+  const selected = new Set(selectedPoints.value);
 
   start(
     "Move point",
@@ -620,23 +648,21 @@ function startPointDrag(i: number, e: PointerEvent) {
 
       if (!delta) return;
 
-      workingPoints.value = startPoints.map((p, idx) =>
-        selected.includes(idx)
-          ? { ...p, x: p.x + delta.dx, y: p.y + delta.dy }
-          : p,
+      workingContours.value = mapPoints(startContours, (p, k) =>
+        selected.has(k) ? { ...p, x: p.x + delta.dx, y: p.y + delta.dy } : p,
       );
     },
     () => commitWorking("Move point"),
   );
 }
 
-function startArmDrag(i: number, key: "in" | "out", e: PointerEvent) {
+function startArmDrag(target: PointKey, key: "in" | "out", e: PointerEvent) {
   const node = soleSelected.value;
 
   if (!node) return;
 
-  const startPoints = clonePoints();
-  const point = startPoints[i];
+  const startContours = cloneContours();
+  const point = pointAt(startContours, target);
 
   if (!point) return;
 
@@ -653,8 +679,8 @@ function startArmDrag(i: number, key: "in" | "out", e: PointerEvent) {
 
       if (!delta) return;
 
-      workingPoints.value = startPoints.map((p, idx) => {
-        if (idx !== i) return p;
+      workingContours.value = mapPoints(startContours, (p, k) => {
+        if (k !== target) return p;
 
         const arm = { x: startArm.x + delta.dx, y: startArm.y + delta.dy };
         const mode = breaking ? "free" : p.mode;
@@ -673,15 +699,17 @@ function startArmDrag(i: number, key: "in" | "out", e: PointerEvent) {
   );
 }
 
-function cycleMode(i: number) {
+function cycleMode(key: PointKey) {
   const node = soleSelected.value;
 
   if (!node) return;
 
-  const list = clonePoints();
-  const p = list[i];
+  const all = cloneContours();
+  const { contour, index: i } = parseKey(key);
+  const list = all[contour]?.points;
+  const p = list?.[i];
 
-  if (!p) return;
+  if (!list || !p) return;
 
   if (p.mode !== "corner") {
     list[i] = { x: p.x, y: p.y, mode: "corner" };
@@ -698,15 +726,16 @@ function cycleMode(i: number) {
     list[i] = { ...p, mode: "mirror", out, in: { x: -out.x, y: -out.y } };
   }
 
-  commitPoints(list, "Change point type");
+  commitContours(all, "Change point type");
 }
 
 function deleteSelected() {
   if (!selectedPoints.value.size) return;
 
-  const next = points.value.filter((_, i) => !selectedPoints.value.has(i));
-
-  commitPoints(next, "Delete points");
+  commitContours(
+    removePoints(contours.value, selectedPoints.value),
+    "Delete points",
+  );
   selectedPoints.value = new Set();
 }
 

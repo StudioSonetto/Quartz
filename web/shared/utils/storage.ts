@@ -6,6 +6,7 @@ type Bucket = {
   createSignedUrls(
     paths: string[],
     expiresIn: number,
+    options?: { download: boolean },
   ): Promise<{
     data: { path: string | null; signedUrl: string | null }[] | null;
     error: unknown;
@@ -31,23 +32,40 @@ export async function listFolder(bucket: Bucket, folder: string) {
 export async function signPaths(bucket: Bucket, paths: string[]) {
   const signed = new Map<string, string>();
 
-  if (!paths.length) return signed;
+  const download = (path: string) => assetFormat(path)?.via === "route";
+  const downloads = paths.filter(download);
+  const inline = paths.filter((path) => !download(path));
 
-  const { data, error } = await bucket.createSignedUrls(paths, SIGNED_URL_TTL);
+  const batches = await Promise.all(
+    [
+      [inline, undefined] as const,
+      [downloads, { download: true }] as const,
+    ].map(async ([batch, options]) => {
+      if (!batch.length) return true;
 
-  if (error || !data) {
-    console.error(error);
+      const { data, error } = await bucket.createSignedUrls(
+        batch,
+        SIGNED_URL_TTL,
+        options,
+      );
 
-    return null;
-  }
+      if (error || !data) {
+        console.error(error);
 
-  data.forEach((entry, index) => {
-    const path = entry.path ?? paths[index];
+        return false;
+      }
 
-    if (entry.signedUrl && path) signed.set(path, entry.signedUrl);
-  });
+      data.forEach((entry, index) => {
+        const path = entry.path ?? batch[index];
 
-  return signed;
+        if (entry.signedUrl && path) signed.set(path, entry.signedUrl);
+      });
+
+      return true;
+    }),
+  );
+
+  return batches.every(Boolean) ? signed : null;
 }
 
 export async function signFolder(

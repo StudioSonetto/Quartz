@@ -15,7 +15,8 @@ export function useKeybindings() {
     if (isEditableTarget(e.target) && !ALWAYS_ALLOWED.has(combo)) return;
 
     const command = commandForKey(combo);
-    if (!command) return;
+
+    if (!command || command.native) return;
 
     if (ALWAYS_CLAIMED.has(command.id)) e.preventDefault();
 
