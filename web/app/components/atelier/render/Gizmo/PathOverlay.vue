@@ -341,9 +341,11 @@ function constrain(dx: number, dy: number) {
 const history = useHistoryStore();
 const { start } = usePointerDrag();
 
-function commitContours(next: Contour[], label: string) {
-  const node = soleSelected.value;
-
+function commitContours(
+  next: Contour[],
+  label: string,
+  node = soleSelected.value,
+) {
   if (!node) return;
 
   const path = getNodeComponent(node.id, "core.path");
@@ -470,9 +472,15 @@ function closePath() {
   updateComponent(withData(path, closeLast(path.data as PathData)));
 
   end();
-
-  atelier.setActiveTool("point");
 }
+
+watch(activeTool, (tool) => {
+  const node = soleSelected.value;
+
+  if (tool !== "pen" || !node) return;
+  if (getNodeComponent(node.id, "core.shape")?.data.kind === "path")
+    atelier.editingShapeId = node.id;
+});
 
 watch(
   () => atelier.editingShapeId,
@@ -483,10 +491,13 @@ watch(
 
     const list = (getNodeComponent(was, "core.path")?.data.contours ??
       []) as Contour[];
-    const total = list.reduce((n, c) => n + c.points.length, 0);
+    const kept = removePoints(list, new Set());
+    const total = kept.reduce((n, c) => n + c.points.length, 0);
 
     if (total < 2)
       history.transact("Discard path", () => deck.deleteNodes([node]));
+    else if (kept.length !== list.length)
+      commitContours(kept, "Discard point", node);
   },
 );
 

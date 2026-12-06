@@ -42,7 +42,12 @@ describe("core.path migrate", () => {
   });
 
   it("leaves contour data alone, dropping stray points", () => {
-    const data = { contours: [], fillRule: "evenodd", points: [], closed: false };
+    const data = {
+      contours: [],
+      fillRule: "evenodd",
+      points: [],
+      closed: false,
+    };
 
     expect(path.migrate(data)).toEqual({ contours: [], fillRule: "evenodd" });
   });
@@ -95,6 +100,17 @@ describe("contour geometry", () => {
     );
 
     expect(out).toHaveLength(1);
+  });
+
+  it("drops a one-point outline the pen left behind", () => {
+    const stray = {
+      points: [{ x: 1, y: 1, mode: "corner" as const }],
+      closed: false,
+    };
+    const out = removePoints([sq(0, 0, 10, true), stray], new Set());
+
+    expect(out).toHaveLength(1);
+    expect(out[0]!.closed).toBe(true);
   });
 
   it("finds the closing segment of a closed outline", () => {
