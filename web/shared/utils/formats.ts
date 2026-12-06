@@ -5,6 +5,7 @@ export type AssetFormat = {
   mime: string;
   via?: "route";
   maxBytes?: number;
+  shapes?: true;
 };
 
 export const FORMATS: Record<string, AssetFormat> = {
@@ -18,6 +19,7 @@ export const FORMATS: Record<string, AssetFormat> = {
     mime: "image/svg+xml",
     via: "route",
     maxBytes: 1024 * 1024,
+    shapes: true,
   },
   ".mp4": { kind: "video", mime: "video/mp4" },
   ".webm": { kind: "video", mime: "video/webm" },

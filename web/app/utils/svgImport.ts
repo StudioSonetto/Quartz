@@ -12,11 +12,12 @@ import {
   type Matrix,
 } from "./svgGeometry";
 import {
+  idMap,
   resolveStyle,
-  styleCache,
+  styleContext,
   styleSheet,
+  type StyleContext,
   type Paint,
-  type Rule,
   type SkipReason,
 } from "./svgStyle";
 
@@ -51,6 +52,15 @@ export type ImportPlan = {
 
 export const IMPORT_PROMPT_AT = 500;
 
+const SHAPES = new Set([
+  "path",
+  "polygon",
+  "polyline",
+  "line",
+  "rect",
+  "circle",
+  "ellipse",
+]);
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
@@ -92,11 +102,25 @@ export function parseSvg(
   text: string,
   parser: DOMParser = new DOMParser(),
 ): Document | null {
-  const doc = parser.parseFromString(text, "image/svg+xml");
+  const doc = parser.parseFromString(withNamespaces(text), "image/svg+xml");
 
   if (doc.getElementsByTagName("parsererror").length) return null;
 
   return doc.documentElement?.localName === "svg" ? doc : null;
+}
+
+// Snippets copied from HTML often omit xmlns, and without it no element
+// counts as SVG; an undeclared xlink: prefix fails to parse at all.
+function withNamespaces(text: string) {
+  return text.replace(/<svg\b[^>]*?(?=\/?>)/, (tag) => {
+    let out = tag;
+
+    if (!/\sxmlns\s*=/.test(tag)) out += ` xmlns="${SVG_NS}"`;
+    if (text.includes("xlink:") && !/\sxmlns:xlink\s*=/.test(tag))
+      out += ` xmlns:xlink="${XLINK_NS}"`;
+
+    return out;
+  });
 }
 
 function length(value: string | null) {
@@ -110,15 +134,20 @@ function length(value: string | null) {
 const num = (el: Element, name: string) =>
   parseFloat(el.getAttribute(name) ?? "") || 0;
 
-function viewport(svg: Element) {
+function viewport(
+  svg: Element,
+  w = length(svg.getAttribute("width")),
+  h = length(svg.getAttribute("height")),
+) {
   const vb = (svg.getAttribute("viewBox") ?? "")
     .trim()
     .split(/[\s,]+/)
     .map(Number);
-  const hasBox = vb.length === 4 && vb.every(Number.isFinite) && vb[2]! > 0;
+  const hasBox =
+    vb.length === 4 && vb.every(Number.isFinite) && vb[2]! > 0 && vb[3]! > 0;
   const [vx = 0, vy = 0, vw = 0, vh = 0] = hasBox ? vb : [];
-  const width = length(svg.getAttribute("width")) ?? (hasBox ? vw : null);
-  const height = length(svg.getAttribute("height")) ?? (hasBox ? vh : null);
+  const width = w ?? (hasBox ? vw : null);
+  const height = h ?? (hasBox ? vh : null);
 
   if (!hasBox) return { matrix: IDENTITY, width, height };
 
@@ -145,20 +174,20 @@ function boxOf(m: Matrix, x: number, y: number, w: number, h: number): Box {
 
 export function svgToPlan(doc: Document, name: string): ImportPlan {
   const svg = doc.documentElement;
-  const sheet: Rule[] = styleSheet(doc);
-  const cache = styleCache();
+  const sheet = styleSheet(doc);
   const skipped: Partial<Record<SkipReason, number>> = {};
   const count = (reason: SkipReason) =>
     (skipped[reason] = (skipped[reason] ?? 0) + 1);
 
   let converted = 0;
 
-  const byId = (id: string) =>
-    [...doc.querySelectorAll("[id]")].find(
-      (el) => el.getAttribute("id") === id,
-    );
+  const ids = idMap(doc);
 
-  function shapeOf(el: Element, m: Matrix): PlanShape | null {
+  function shapeOf(
+    el: Element,
+    m: Matrix,
+    ctx: StyleContext,
+  ): PlanShape | null {
     const tag = el.localName;
     const aligned = isAxisAligned(m);
     let kind: PlanShape["shape"]["kind"] = "path";
@@ -207,7 +236,7 @@ export function svgToPlan(doc: Document, name: string): ImportPlan {
       } else contours = ellipseToContours(cx, cy, rx, ry, m);
     }
 
-    const style = resolveStyle(el, sheet, doc, cache);
+    const style = resolveStyle(el, sheet, ids, ctx);
     let path: PlanShape["path"];
 
     if (kind === "path") {
@@ -243,18 +272,24 @@ export function svgToPlan(doc: Document, name: string): ImportPlan {
     };
   }
 
-  // `expanding` holds the use targets being expanded, so a cycle stops.
+  // `expanding` holds the use targets being expanded, so a cycle stops;
+  // `parent` is the style the element inherits.
   function visit(
     el: Element,
     m: Matrix,
     into: PlanGroup,
     expanding: Set<Element>,
+    parent: StyleContext | null,
   ) {
     if (el.namespaceURI !== SVG_NS) return;
 
     const tag = el.localName;
 
     if (SILENT.has(tag) && tag !== "symbol") return;
+
+    const ctx = styleContext(el, sheet, parent);
+
+    if (ctx.hidden) return;
     if (SKIPPED[tag]) return void count(SKIPPED[tag]);
 
     const local = multiply(m, parseTransform(el.getAttribute("transform")));
@@ -262,17 +297,26 @@ export function svgToPlan(doc: Document, name: string): ImportPlan {
     if (tag === "use") {
       const href =
         el.getAttribute("href") ?? el.getAttributeNS(XLINK_NS, "href");
-      const target = href?.startsWith("#") ? byId(href.slice(1)) : undefined;
+      const target = href?.startsWith("#") ? ids.get(href.slice(1)) : null;
 
       if (!target || expanding.has(target)) return void count("other");
 
-      const at = multiply(local, [1, 0, 0, 1, num(el, "x"), num(el, "y")]);
       const next = new Set(expanding).add(target);
+      let at = multiply(local, [1, 0, 0, 1, num(el, "x"), num(el, "y")]);
 
-      if (target.localName === "symbol") walk(target, at, into, next);
-      else visit(target, at, into, next);
+      if (target.localName !== "symbol")
+        return visit(target, at, into, next, ctx);
 
-      return;
+      // A symbol's viewBox maps onto the use's box, as a nested viewport.
+      const box = viewport(
+        target,
+        length(el.getAttribute("width")),
+        length(el.getAttribute("height")),
+      );
+
+      at = multiply(at, box.matrix);
+
+      return walk(target, at, into, next, styleContext(target, sheet, ctx));
     }
 
     if (tag === "symbol") return;
@@ -288,27 +332,18 @@ export function svgToPlan(doc: Document, name: string): ImportPlan {
           ? multiply(local, [1, 0, 0, 1, num(el, "x"), num(el, "y")])
           : local;
 
-      walk(el, inner, group, expanding);
+      walk(el, inner, group, expanding, ctx);
 
       if (group.children.length) into.children.push(group);
 
       return;
     }
 
-    if (
-      ![
-        "path",
-        "polygon",
-        "polyline",
-        "line",
-        "rect",
-        "circle",
-        "ellipse",
-      ].includes(tag)
-    )
-      return void count("other");
+    if (!SHAPES.has(tag)) return void count("other");
 
-    const shape = shapeOf(el, local);
+    if (ctx.visibility === "hidden" || ctx.visibility === "collapse") return;
+
+    const shape = shapeOf(el, local, ctx);
 
     if (shape) into.children.push(shape);
   }
@@ -318,14 +353,15 @@ export function svgToPlan(doc: Document, name: string): ImportPlan {
     m: Matrix,
     into: PlanGroup,
     expanding: Set<Element>,
+    ctx: StyleContext | null,
   ) {
-    for (const child of el.children) visit(child, m, into, expanding);
+    for (const child of el.children) visit(child, m, into, expanding, ctx);
   }
 
   const view = viewport(svg);
   const root: PlanGroup = { kind: "group", name, children: [] };
 
-  walk(svg, view.matrix, root, new Set());
+  walk(svg, view.matrix, root, new Set(), styleContext(svg, sheet, null));
 
   return {
     root,

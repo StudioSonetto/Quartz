@@ -221,6 +221,7 @@ export interface Command {
   menu?: Partial<Record<CommandMenu, number>>;
   submenu?: string;
   when?: (ctx: CommandContext) => boolean;
+  native?: boolean;
   run: (ctx: CommandContext) => void | Promise<void>;
   undoable?: boolean;
 }

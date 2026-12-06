@@ -142,6 +142,68 @@ describe("svgToPlan", () => {
   });
 });
 
+describe("real-world files", () => {
+  const fills = (plan: ImportPlan) =>
+    plan.root.children.map((c) => (c as PlanShape).shape.fill);
+
+  it("imports markup without xmlns", () => {
+    const doc = parseSvg(
+      `<svg viewBox="0 0 10 10"><path d="M0 0H5V5Z"/></svg>`,
+      parser,
+    );
+
+    expect(svgToPlan(doc!, "x").converted).toBe(1);
+  });
+
+  it("lets used content inherit from the use", () => {
+    const plan = planOf(
+      svg(
+        "",
+        `<defs><path id="a" d="M0 0H5V5Z"/></defs>` +
+          `<use href="#a" fill="#ff0000"/><use href="#a" fill="#0000ff"/>`,
+      ),
+    );
+
+    expect(fills(plan)).toEqual([
+      { type: "colour", value: "#ff0000" },
+      { type: "colour", value: "#0000ff" },
+    ]);
+  });
+
+  it("maps a symbol's viewBox onto the use's box", () => {
+    const plan = planOf(
+      svg(
+        "",
+        `<symbol id="s" viewBox="-5 -5 10 10">` +
+          `<path d="M-5 -5H5V5H-5Z"/></symbol>` +
+          `<use href="#s" width="20" height="20"/>`,
+      ),
+    );
+
+    expect((plan.root.children[0] as PlanShape).box).toEqual({
+      x: 0,
+      y: 0,
+      width: 20,
+      height: 20,
+    });
+  });
+
+  it("skips hidden elements silently", () => {
+    const plan = planOf(
+      svg(
+        "",
+        `<g display="none"><path d="M0 0H5V5Z"/></g>` +
+          `<path style="display:none" d="M0 0H5V5Z"/>` +
+          `<path visibility="hidden" d="M0 0H5V5Z"/>` +
+          `<path d="M0 0H5V5Z"/>`,
+      ),
+    );
+
+    expect(plan.converted).toBe(1);
+    expect(plan.skipped).toEqual({});
+  });
+});
+
 describe("parseSvg", () => {
   it("returns null for broken markup or a non-svg root", () => {
     expect(parseSvg("<svg><path", parser)).toBeNull();

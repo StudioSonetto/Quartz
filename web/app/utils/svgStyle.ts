@@ -61,6 +61,7 @@ const INHERITED = [
   "stroke-dasharray",
   "stroke-linecap",
   "stroke-linejoin",
+  "visibility",
 ] as const;
 
 const hex2 = (n: number) =>
@@ -164,76 +165,71 @@ function matches(el: Element, selector: string) {
   return el.localName === name;
 }
 
-// Precedence: style attribute > stylesheet (by rank, later wins) > attribute.
-function declared(el: Element, prop: string, sheet: Rule[]) {
-  const inline = parseDecls(el.getAttribute("style") ?? "")[prop];
+function declarations(el: Element, sheet: Rule[]) {
+  const merged: Record<string, string> = {};
+  const rules = sheet
+    .filter((rule) => matches(el, rule.selector))
+    .sort((a, b) => a.rank - b.rank);
 
-  if (inline) return inline;
+  for (const rule of rules) Object.assign(merged, rule.decls);
 
-  let best: { rank: number; value: string } | null = null;
+  Object.assign(merged, parseDecls(el.getAttribute("style") ?? ""));
 
-  for (const rule of sheet) {
-    const value = rule.decls[prop];
-
-    if (
-      value &&
-      (!best || rule.rank >= best.rank) &&
-      matches(el, rule.selector)
-    )
-      best = { rank: rule.rank, value };
-  }
-
-  return best?.value ?? el.getAttribute(prop) ?? undefined;
+  return (prop: string) => merged[prop] ?? el.getAttribute(prop) ?? undefined;
 }
 
-type Computed = Record<(typeof INHERITED)[number], string | undefined> & {
+export type StyleContext = Record<
+  (typeof INHERITED)[number],
+  string | undefined
+> & {
   skipped: Set<SkipReason>;
+  hidden: boolean;
 };
 
-export type StyleCache = WeakMap<Element, Computed>;
-
-export const styleCache = (): StyleCache => new WeakMap();
-
-function compute(
+export function styleContext(
   el: Element,
   sheet: Rule[],
-  cache: StyleCache,
-): Computed {
-  const hit = cache.get(el);
+  parent: StyleContext | null,
+): StyleContext {
+  const declared = declarations(el, sheet);
+  const out = { skipped: new Set(parent?.skipped) } as StyleContext;
 
-  if (hit) return hit;
-
-  const parent =
-    el.parentElement && el.localName !== "svg"
-      ? compute(el.parentElement, sheet, cache)
-      : null;
-  const out = { skipped: new Set(parent?.skipped) } as Computed;
+  out.hidden = declared("display") === "none";
 
   for (const prop of INHERITED) {
-    const own = declared(el, prop, sheet);
+    const own = declared(prop);
 
     out[prop] = own && own !== "inherit" ? own : parent?.[prop];
   }
 
-  // Not inherited, but they change how every descendant draws.
-  const opacity = declared(el, "opacity", sheet);
+  const opacity = declared("opacity");
 
   if (opacity && parseFloat(opacity) < 1) out.skipped.add("opacity");
-  if (isSet(declared(el, "filter", sheet))) out.skipped.add("filter");
-  if (isSet(declared(el, "mask", sheet))) out.skipped.add("mask");
-  if (isSet(declared(el, "clip-path", sheet))) out.skipped.add("clip");
-
-  cache.set(el, out);
+  if (isSet(declared("filter"))) out.skipped.add("filter");
+  if (isSet(declared("mask"))) out.skipped.add("mask");
+  if (isSet(declared("clip-path"))) out.skipped.add("clip");
 
   return out;
 }
 
 const isSet = (v?: string) => !!v && v !== "none";
 
-function firstStop(doc: Document, id: string, depth = 0): string | null {
-  const gradient = [...doc.querySelectorAll("[id]")].find(
-    (el) => el.getAttribute("id") === id,
-  );
+export type IdMap = Map<string, Element>;
+
+export function idMap(doc: Document): IdMap {
+  const ids: IdMap = new Map();
+
+  for (const el of doc.querySelectorAll("[id]")) {
+    const id = el.getAttribute("id")!;
+
+    if (!ids.has(id)) ids.set(id, el);
+  }
+
+  return ids;
+}
+
+function firstStop(ids: IdMap, id: string, depth = 0): string | null {
+  const gradient = ids.get(id);
 
   if (!gradient) return null;
 
@@ -246,20 +242,19 @@ function firstStop(doc: Document, id: string, depth = 0): string | null {
       "#000000"
     );
 
-  // Gradients often borrow their stops from another through href.
   const href =
     gradient.getAttribute("href") ?? gradient.getAttribute("xlink:href");
 
   return href?.startsWith("#") && depth < 4
-    ? firstStop(doc, href.slice(1), depth + 1)
+    ? firstStop(ids, href.slice(1), depth + 1)
     : null;
 }
 
 function paint(
   value: string | undefined,
   fallback: Paint,
-  c: Computed,
-  doc: Document,
+  c: StyleContext,
+  ids: IdMap,
   skipped: Set<SkipReason>,
 ): Paint {
   if (!value) return fallback;
@@ -273,9 +268,9 @@ function paint(
   if (url) {
     skipped.add("gradient");
 
-    const stop = firstStop(doc, url[1]!);
+    const stop = firstStop(ids, url[1]!);
 
-    return stop ? paint(stop, { type: "none" }, c, doc, skipped) : fallback;
+    return stop ? paint(stop, { type: "none" }, c, ids, skipped) : fallback;
   }
 
   const colour = parseColour(
@@ -294,14 +289,13 @@ const NONE: Paint = { type: "none" };
 export function resolveStyle(
   el: Element,
   sheet: Rule[],
-  doc: Document,
-  cache = styleCache(),
+  ids: IdMap,
+  c: StyleContext,
 ): ResolvedStyle {
-  const c = compute(el, sheet, cache);
   const skipped = new Set(c.skipped);
 
-  const fill = paint(c.fill, BLACK, c, doc, skipped);
-  const stroke = paint(c.stroke, NONE, c, doc, skipped);
+  const fill = paint(c.fill, BLACK, c, ids, skipped);
+  const stroke = paint(c.stroke, NONE, c, ids, skipped);
 
   for (const key of ["fill-opacity", "stroke-opacity"] as const)
     if (c[key] && parseFloat(c[key]) < 1) skipped.add("opacity");

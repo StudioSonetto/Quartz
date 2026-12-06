@@ -208,6 +208,7 @@ export const useDeckStore = defineStore("deck", () => {
     rootId: string;
   }
   const clipboard = ref<ClipboardEntry[] | null>(null);
+  const clipboardToken = ref<string | null>(null);
 
   const pasteSlots = new Map<string, number>();
   let cutPending = false;
@@ -1512,6 +1513,15 @@ export const useDeckStore = defineStore("deck", () => {
     pasteSlots.clear();
     cutPending = false;
 
+    // A refused write (unfocused page, iframe policy) leaves no marker, and
+    // paste then falls back to these held nodes.
+    const token = `quartz:clipboard:${crypto.randomUUID()}`;
+
+    clipboardToken.value = token;
+    navigator.clipboard?.writeText(token).catch(() => {
+      if (clipboardToken.value === token) clipboardToken.value = null;
+    });
+
     clipboard.value = roots.map((r) => {
       const sub = flat.filter((n) => isSelfOrDescendantPath(n.path, r.path));
       const subIds = new Set(sub.map((n) => n.id));
@@ -1968,6 +1978,7 @@ export const useDeckStore = defineStore("deck", () => {
     selectedNodeIds,
     anchorId,
     clipboard,
+    clipboardToken,
     selectedNodes,
     unlockedSelection,
     soleSelected,

@@ -43,6 +43,7 @@ const { fetchSnapshots } = useSnapshotsStore();
 const sync = useDeckSync();
 const atelier = useAtelierStore();
 useKeybindings();
+useClipboardPaste();
 
 let deckRC: RealtimeChannel, slidesRC: RealtimeChannel;
 let remote: ReturnType<typeof useRemoteChanges> | undefined;

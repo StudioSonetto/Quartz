@@ -38,12 +38,13 @@ describe("assetFormat", () => {
     expect(assetFormat("notes.txt")).toBeUndefined();
   });
 
-  it("marks svg as route-only", () => {
+  it("marks svg as route-only and convertible to shapes", () => {
     expect(assetFormat("drawing.svg")).toEqual({
       kind: "image",
       mime: "image/svg+xml",
       via: "route",
       maxBytes: 1024 * 1024,
+      shapes: true,
     });
   });
 });

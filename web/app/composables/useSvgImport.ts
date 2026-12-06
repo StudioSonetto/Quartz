@@ -27,12 +27,13 @@ export function useSvgImport() {
   const atelier = useAtelierStore();
   const history = useHistoryStore();
 
+  // `stored` names an asset already uploaded, so nothing is uploaded twice.
   async function useAsImage(
     text: string,
     name: string,
     at: Point2,
     size: Size,
-    replace?: string,
+    opts: { replace?: string; stored?: string } = {},
   ): Promise<boolean> {
     const deckId = deck.currentSlides?.deck;
     const root = deck.currentTree?.id;
@@ -44,7 +45,8 @@ export function useSvgImport() {
     const end = history.begin("Use as image");
 
     try {
-      const stored = (await assets.uploadAssets(deckId, [file])).get(file);
+      const stored =
+        opts.stored ?? (await assets.uploadAssets(deckId, [file])).get(file);
 
       if (!stored) return false;
 
@@ -69,7 +71,7 @@ export function useSvgImport() {
           }),
         );
 
-      const old = replace && deck.getNodeAsTree(replace);
+      const old = opts.replace && deck.getNodeAsTree(opts.replace);
 
       if (old) deck.deleteNodes([old]);
 
@@ -85,13 +87,18 @@ export function useSvgImport() {
     text: string,
     name: string,
     at: Point2 | "centre",
-    opts: { parentId?: string; emptyAsImage?: boolean } = {},
+    opts: {
+      parentId?: string;
+      emptyAsImage?: boolean;
+      stored?: string;
+    } = {},
   ): Promise<ImportResult> {
     const doc = parseSvg(text);
 
     if (!doc) return "failed";
 
     const plan = svgToPlan(doc, name);
+    const size = { ...plan.size };
     const spot =
       at === "centre"
         ? {
@@ -103,7 +110,9 @@ export function useSvgImport() {
             y: Math.round(at.y - plan.size.height / 2),
           };
     const asImage = async () =>
-      (await useAsImage(text, name, spot, plan.size)) ? "image" : "cancelled";
+      (await useAsImage(text, name, spot, size, { stored: opts.stored }))
+        ? "image"
+        : "cancelled";
 
     if (!plan.converted) return opts.emptyAsImage ? asImage() : "empty";
 
@@ -118,17 +127,21 @@ export function useSvgImport() {
 
     if (!id) return "failed";
 
-    const summary = importSummary(plan);
+    const action = Object.keys(plan.skipped).length
+      ? {
+          label: "Use as image",
+          run: () =>
+            void useAsImage(text, name, spot, size, {
+              replace: id,
+              stored: opts.stored,
+            }),
+        }
+      : undefined;
 
-    if (Object.keys(plan.skipped).length)
-      atelier.showNotice(summary, {
-        label: "Use as image",
-        run: () => void useAsImage(text, name, spot, plan.size, id),
-      });
-    else atelier.showNotice(summary);
+    atelier.showNotice(importSummary(plan), action);
 
     return "shapes";
   }
 
-  return { importSvg, useAsImage };
+  return { importSvg };
 }

@@ -1,11 +1,10 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { serverSupabaseServiceRole } from "#supabase/server";
 import { db } from "~~/server/db";
-import { decks } from "~~/server/db/schema";
 
 const routeOnly = (name: unknown): name is string =>
   typeof name === "string" &&
-  !/[\/]/.test(name) &&
+  !/[\\/]/.test(name) &&
   assetFormat(name)?.via === "route";
 
 export default defineEventHandler(async (event) => {
@@ -16,13 +15,10 @@ export default defineEventHandler(async (event) => {
   if (typeof from !== "string" || !routeOnly(name) || !routeOnly(as))
     throw createError({ statusCode: 400 });
 
-  const owned = await db
-    .select({ id: decks.id })
-    .from(decks)
-    .where(and(inArray(decks.id, [from, to]), eq(decks.lapidarist, user.id)));
-
-  if (owned.length !== new Set([from, to]).size)
-    throw createError({ statusCode: 404 });
+  await Promise.all([
+    requireDeckOwner(from, user.id),
+    requireDeckOwner(to, user.id),
+  ]);
 
   const [source] = await db.execute<{ size: string }>(sql`
     select metadata->>'size' as size from storage.objects

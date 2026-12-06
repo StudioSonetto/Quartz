@@ -125,8 +125,12 @@ const pasteCommand: Command = {
   category: "Edit",
   menu: { node: 30, canvas: 10 },
   icon: "i-carbon-paste",
-  when: (ctx) => !!ctx.deck.clipboard,
-  run: (ctx) => ctx.deck.paste(),
+  native: true,
+  run: async () => {
+    const text = await navigator.clipboard?.readText().catch(() => null);
+
+    return usePasteText().pasteFromText(text ?? null);
+  },
 };
 
 export default [

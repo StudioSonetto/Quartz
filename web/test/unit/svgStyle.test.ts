@@ -1,6 +1,13 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { resolveStyle, styleSheet, toHex } from "~/utils/svgStyle";
+import {
+  idMap,
+  resolveStyle,
+  styleContext,
+  styleSheet,
+  toHex,
+  type StyleContext,
+} from "~/utils/svgStyle";
 
 const { DOMParser } = new JSDOM("").window;
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
@@ -11,7 +18,19 @@ function styleOf(body: string, selector = "path") {
     "image/svg+xml",
   );
 
-  return resolveStyle(doc.querySelector(selector)!, styleSheet(doc), doc);
+  const el = doc.querySelector(selector)!;
+  const sheet = styleSheet(doc);
+  const chain: Element[] = [];
+
+  for (let at: Element | null = el; at; at = at.parentElement)
+    chain.unshift(at);
+
+  const ctx = chain.reduce<StyleContext | null>(
+    (parent, at) => styleContext(at, sheet, parent),
+    null,
+  );
+
+  return resolveStyle(el, sheet, idMap(doc), ctx!);
 }
 
 describe("resolveStyle", () => {

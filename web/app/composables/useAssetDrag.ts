@@ -150,7 +150,7 @@ export function useAssetDrag() {
     const images: File[] = [];
 
     for (const file of files) {
-      if (assetFormat(file.name)?.mime !== "image/svg+xml") {
+      if (!assetFormat(file.name)?.shapes) {
         images.push(file);
         continue;
       }
@@ -259,6 +259,12 @@ export function useAssetDrag() {
 
     if (!p) return;
 
+    if (assetFormat(p.asset.name)?.shapes && !event.altKey) {
+      const result = await importStored(p.asset.name, point, p.rect);
+
+      if (result !== "empty" && result !== "failed") return;
+    }
+
     const endDrop = history.begin(`Add ${p.hit.def.label}`);
 
     try {
@@ -279,6 +285,25 @@ export function useAssetDrag() {
     } finally {
       endDrop();
     }
+  }
+
+  async function importStored(
+    name: string,
+    point: { x: number; y: number },
+    rect: DOMRect,
+  ): Promise<ImportResult> {
+    const url = assets.mediaUrl(name);
+    const text = url
+      ? await fetch(url)
+          .then((res) => (res.ok ? res.text() : null))
+          .catch(() => null)
+      : null;
+
+    if (!text) return "failed";
+
+    const at = dropPosition(point, rect, canvasSize.value, null);
+
+    return importSvg(text, assetStem(name), at, { stored: name });
   }
 
   function recentre(
