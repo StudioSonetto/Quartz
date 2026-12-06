@@ -276,21 +276,23 @@ function distToSegment(p: XY, a: XY, b: XY) {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
+export type SegmentHit = {
+  contour: number;
+  insertAt: number;
+  a: Point;
+  b: Point;
+  dist: number;
+};
+
 // `p` is in projected space, so the caller's pixel threshold applies to `dist`.
 export function nearestSegment(
   contours: Contour[],
   p: XY,
   project: (point: Point) => XY = (point) => point,
-) {
-  let best: {
-    contour: number;
-    insertAt: number;
-    a: Point;
-    b: Point;
-    dist: number;
-  } | null = null;
+): SegmentHit | null {
+  let best: SegmentHit | null = null;
 
-  contours.forEach(({ points, closed }, contour) => {
+  for (const [contour, { points, closed }] of contours.entries()) {
     const last = closed ? points.length : points.length - 1;
 
     for (let i = 0; i < last; i++) {
@@ -301,7 +303,7 @@ export function nearestSegment(
       if (!best || dist < best.dist)
         best = { contour, insertAt: i + 1, a, b, dist };
     }
-  });
+  }
 
   return best;
 }

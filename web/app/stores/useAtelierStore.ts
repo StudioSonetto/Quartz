@@ -50,7 +50,7 @@ export const useAtelierStore = defineStore("atelier", () => {
 
   const activeTool = ref<Tool>("select");
   const editingShapeId = ref<string | null>(null);
-  const selectedPoints = ref<Set<number>>(new Set());
+  const selectedPoints = ref<Set<PointKey>>(new Set());
 
   function setActiveTool(tool: Tool) {
     activeTool.value = tool;
