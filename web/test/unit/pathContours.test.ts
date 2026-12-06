@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import path from "~/modules/core/components/path/data";
 import {
-  closeLast,
   contoursBounds,
   contoursToPath,
+  dropStrays,
   nearestSegment,
   refitContours,
   removePoints,
   scaleContours,
+  setLastClosed,
   type Contour,
 } from "~/utils/pathGeometry";
 
@@ -102,15 +103,27 @@ describe("contour geometry", () => {
     expect(out).toHaveLength(1);
   });
 
-  it("drops a one-point outline the pen left behind", () => {
+  it("keeps an untouched two-point closed outline", () => {
+    const lens = {
+      ...sq(0, 0, 10, true),
+      points: sq(0, 0, 10, true).points.slice(0, 2),
+    };
+    const out = removePoints([lens, sq(20, 0, 10, true)], new Set(["1:0"]));
+
+    expect(out).toHaveLength(2);
+  });
+
+  it("drops only the pen's lone point when editing ends", () => {
+    const lens = {
+      ...sq(0, 0, 10, true),
+      points: sq(0, 0, 10, true).points.slice(0, 2),
+    };
     const stray = {
       points: [{ x: 1, y: 1, mode: "corner" as const }],
       closed: false,
     };
-    const out = removePoints([sq(0, 0, 10, true), stray], new Set());
 
-    expect(out).toHaveLength(1);
-    expect(out[0]!.closed).toBe(true);
+    expect(dropStrays([lens, stray])).toEqual([lens]);
   });
 
   it("finds the closing segment of a closed outline", () => {
@@ -128,17 +141,17 @@ describe("contour geometry", () => {
       fillRule: "nonzero" as const,
     };
 
-    const out = closeLast(data);
+    const out = setLastClosed(data, true);
 
     expect(out.fillRule).toBe("evenodd");
     expect(out.contours[1]!.closed).toBe(true);
   });
 
   it("keeps the rule when the first outline closes", () => {
-    const out = closeLast({
-      contours: [sq(0, 0, 10, false)],
-      fillRule: "nonzero",
-    });
+    const out = setLastClosed(
+      { contours: [sq(0, 0, 10, false)], fillRule: "nonzero" },
+      true,
+    );
 
     expect(out.fillRule).toBe("nonzero");
   });

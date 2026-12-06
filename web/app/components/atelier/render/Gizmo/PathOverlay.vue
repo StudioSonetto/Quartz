@@ -93,7 +93,7 @@ const active = computed(() => isNodeEditing(soleSelected.value));
 const workingContours = ref<Contour[] | null>(null);
 
 const cloneContours = (list: Contour[] = contours.value) =>
-  list.map((c) => ({ ...c, points: c.points.map((p) => ({ ...p })) }));
+  mapPoints(list, (p) => ({ ...p }));
 
 const storedContours = computed<Contour[]>(() => {
   const node = soleSelected.value;
@@ -115,21 +115,18 @@ const pointAt = (list: Contour[], key: PointKey) => {
   return list[contour]?.points[index];
 };
 
-function mapPoints(
-  list: Contour[],
-  fn: (point: Point, key: PointKey) => Point,
-): Contour[] {
-  return list.map((c, ci) => ({
-    ...c,
-    points: c.points.map((p, i) => fn(p, pointKey(ci, i))),
-  }));
-}
-
 // The outline the pen extends: the last one, while it is still open.
 const openContour = () => {
   const last = contours.value[contours.value.length - 1];
 
   return last && !last.closed ? last : null;
+};
+
+// Only an open outline with 2+ points can be closed by its first point.
+const closableContour = () => {
+  const open = openContour();
+
+  return open && open.points.length >= 2 ? open : null;
 };
 
 function drawnTransform(node: Tree) {
@@ -243,18 +240,34 @@ const near = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 
 const ARMS = ["in", "out"] as const;
 
-// The cursor sits on the point being dragged, so a preview would double the arm.
-function previewPath(f: Frame, to: { x: number; y: number }) {
-  const open = openContour();
-  const last = open?.points[open.points.length - 1];
+const armEnd = (p: Point, key: "in" | "out") =>
+  p[key] ? { x: p.x + p[key]!.x, y: p.y + p[key]!.y } : p;
 
-  if (workingContours.value || !last) return null;
+// While a placed point is held its segment exists only in working data, which
+// the shape doesn't draw; otherwise preview from the last point to the cursor.
+function previewPath(f: Frame, to: { x: number; y: number }) {
+  const points = openContour()?.points ?? [];
+  const last = points[points.length - 1];
+
+  if (!last) return null;
 
   const from = toScreen(last, f);
 
+  if (workingContours.value) {
+    const prev = points[points.length - 2];
+
+    if (!prev) return null;
+
+    const a = toScreen(prev, f);
+    const c1 = toScreen(armEnd(prev, "out"), f);
+    const c2 = toScreen(armEnd(last, "in"), f);
+
+    return `M ${a.x} ${a.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${from.x} ${from.y}`;
+  }
+
   if (!last.out) return `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
 
-  const c1 = toScreen({ x: last.x + last.out.x, y: last.y + last.out.y }, f);
+  const c1 = toScreen(armEnd(last, "out"), f);
 
   return `M ${from.x} ${from.y} C ${c1.x} ${c1.y} ${to.x} ${to.y} ${to.x} ${to.y}`;
 }
@@ -269,6 +282,7 @@ function overlay() {
   const list = contours.value;
   const selection = selectedPoints.value;
   const client = drawing.value ? cursor.value : null;
+  const closable = closableContour();
 
   const f = frame();
 
@@ -283,15 +297,11 @@ function overlay() {
         const key = pointKey(ci, index);
         const selected = selection.has(key);
         const screen = toScreen(point, f);
-        const closable =
-          ci === list.length - 1 &&
-          !contour.closed &&
-          contour.points.length >= 2;
-
         return {
           key,
           selected,
-          closing: index === 0 && closable && !!at && near(at, screen),
+          closing:
+            index === 0 && contour === closable && !!at && near(at, screen),
           style: screenStyle(screen),
           arms: ARMS.flatMap((key) => {
             const offset = selected ? point[key] : undefined;
@@ -339,7 +349,7 @@ function constrain(dx: number, dy: number) {
 }
 
 const history = useHistoryStore();
-const { start } = usePointerDrag();
+const { start, finish } = usePointerDrag();
 
 function commitContours(
   next: Contour[],
@@ -449,11 +459,10 @@ function placePoint(
 }
 
 function nearFirstPoint(event: PointerEvent) {
-  const open = openContour();
-  const first = open?.points[0];
+  const first = closableContour()?.points[0];
   const f = frame();
 
-  if (!open || open.points.length < 2 || !first || !f) return false;
+  if (!first || !f) return false;
 
   return near(
     toContainer({ x: event.clientX, y: event.clientY }, f),
@@ -469,7 +478,7 @@ function closePath() {
 
   const end = history.begin("Close path");
 
-  updateComponent(withData(path, closeLast(path.data as PathData)));
+  updateComponent(withData(path, setLastClosed(path.data as PathData, true)));
 
   end();
 }
@@ -482,22 +491,29 @@ watch(activeTool, (tool) => {
     atelier.editingShapeId = node.id;
 });
 
+function tidy(id: string) {
+  const node = deck.getNodeAsTree(id);
+
+  if (!node) return;
+
+  const list = (getNodeComponent(id, "core.path")?.data.contours ??
+    []) as Contour[];
+  const kept = dropStrays(list);
+
+  if (pointCount(kept) < 2)
+    history.transact("Discard path", () => deck.deleteNodes([node]));
+  else if (kept.length !== list.length)
+    commitContours(kept, "Discard point", node);
+}
+
 watch(
   () => atelier.editingShapeId,
   (_, was) => {
-    const node = was && deck.getNodeAsTree(was);
+    if (!was) return;
 
-    if (!node) return;
-
-    const list = (getNodeComponent(was, "core.path")?.data.contours ??
-      []) as Contour[];
-    const kept = removePoints(list, new Set());
-    const total = kept.reduce((n, c) => n + c.points.length, 0);
-
-    if (total < 2)
-      history.transact("Discard path", () => deck.deleteNodes([node]));
-    else if (kept.length !== list.length)
-      commitContours(kept, "Discard point", node);
+    // Editing can end mid-drag (Esc): commit the drag first so tidy sees it.
+    finish();
+    tidy(was);
   },
 );
 
@@ -597,16 +613,10 @@ if (pathTool) pathTool.press = handleCanvasPress;
 function onPointPress(key: PointKey, e: PointerEvent) {
   if (activeTool.value === "pen") {
     const { contour, index } = parseKey(key);
-    const open = openContour();
+    const closable = closableContour();
 
-    if (
-      atelier.editingShapeId &&
-      open &&
-      open.points.length >= 2 &&
-      contour === contours.value.length - 1 &&
-      index === 0
-    )
-      closePath();
+    if (atelier.editingShapeId && closable && index === 0)
+      if (contours.value[contour] === closable) closePath();
 
     return;
   }

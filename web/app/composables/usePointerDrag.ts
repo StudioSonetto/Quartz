@@ -83,5 +83,5 @@ export function usePointerDrag() {
 
   onScopeDispose(() => active?.());
 
-  return { start };
+  return { start, finish: () => active?.() };
 }

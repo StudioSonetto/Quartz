@@ -7,8 +7,6 @@ type Corner = (typeof CORNERS)[number];
 const arc = (r: number, x: number, y: number) =>
   r > 0 ? [`A ${round(r)} ${round(r)} 0 0 1 ${round(x)} ${round(y)}`] : [];
 
-// Radii too large for a side shrink together, as CSS border-radius does, so a
-// lone corner can reach the full side: a square with one corner is a quarter circle.
 function rect(
   w: number,
   h: number,
@@ -188,24 +186,7 @@ export function scalePoints(points: Point[], sx: number, sy: number): Point[] {
   });
 }
 
-export function refitPoints(points: Point[]) {
-  const { left, top } = pathBounds(points);
-
-  if (!left && !top) return { points, dx: 0, dy: 0 };
-
-  return {
-    points: points.map((p) => ({
-      ...p,
-      x: round(p.x - left),
-      y: round(p.y - top),
-    })),
-    dx: left,
-    dy: top,
-  };
-}
-
 export type Contour = { points: Point[]; closed: boolean };
-export type FillRule = "nonzero" | "evenodd";
 export type PathData = { contours: Contour[]; fillRule: FillRule };
 export type PointKey = string;
 
@@ -217,6 +198,19 @@ export function parseKey(key: PointKey) {
 
   return { contour: contour!, index: index! };
 }
+
+export function mapPoints(
+  contours: Contour[],
+  fn: (point: Point, key: PointKey) => Point,
+): Contour[] {
+  return contours.map((c, ci) => ({
+    ...c,
+    points: c.points.map((p, i) => fn(p, pointKey(ci, i))),
+  }));
+}
+
+export const pointCount = (contours: Contour[]) =>
+  contours.reduce((n, c) => n + c.points.length, 0);
 
 export const contoursToPath = (contours: Contour[]) =>
   contours
@@ -236,28 +230,29 @@ export function refitContours(contours: Contour[]) {
   if (!left && !top) return { contours, dx: 0, dy: 0 };
 
   return {
-    contours: contours.map((c) => ({
-      ...c,
-      points: c.points.map((p) => ({
-        ...p,
-        x: round(p.x - left),
-        y: round(p.y - top),
-      })),
+    contours: mapPoints(contours, (p) => ({
+      ...p,
+      x: round(p.x - left),
+      y: round(p.y - top),
     })),
     dx: left,
     dy: top,
   };
 }
 
-// An outline too small to draw is dropped, never merged into its neighbour.
 export function removePoints(contours: Contour[], keys: Set<PointKey>) {
-  return contours
-    .map((c, ci) => ({
-      ...c,
-      points: c.points.filter((_, i) => !keys.has(pointKey(ci, i))),
-    }))
-    .filter((c) => c.points.length >= (c.closed ? 3 : 2));
+  return contours.flatMap((c, ci) => {
+    const points = c.points.filter((_, i) => !keys.has(pointKey(ci, i)));
+
+    if (points.length === c.points.length) return [c];
+
+    return points.length >= (c.closed ? 3 : 2) ? [{ ...c, points }] : [];
+  });
 }
+
+// The pen stays on after closing, so its last click can leave a lone point.
+export const dropStrays = (contours: Contour[]) =>
+  contours.filter((c) => c.points.length >= 2);
 
 type XY = { x: number; y: number };
 
@@ -308,11 +303,11 @@ export function nearestSegment(
   return best;
 }
 
-export function closeLast(data: PathData): PathData {
+export function setLastClosed(data: PathData, closed: boolean): PathData {
   const contours = data.contours.map((c, i, all) =>
-    i === all.length - 1 ? { ...c, closed: true } : c,
+    i === all.length - 1 ? { ...c, closed } : c,
   );
-  const holes = contours.filter((c) => c.closed).length > 1;
+  const holes = closed && contours.filter((c) => c.closed).length > 1;
 
   return {
     contours,

@@ -54,13 +54,15 @@ export interface RenderSpan {
   style?: Record<string, string | number>;
 }
 
+export type FillRule = "nonzero" | "evenodd";
+
 export interface RenderPaint {
   d: string;
   fill: string;
   stroke: string;
   strokeWidth: number;
   viewBox: string;
-  fillRule?: "nonzero" | "evenodd";
+  fillRule?: FillRule;
 }
 
 export interface RenderResult {
