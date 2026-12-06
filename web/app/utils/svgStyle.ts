@@ -190,10 +190,14 @@ type Computed = Record<(typeof INHERITED)[number], string | undefined> & {
   skipped: Set<SkipReason>;
 };
 
+export type StyleCache = WeakMap<Element, Computed>;
+
+export const styleCache = (): StyleCache => new WeakMap();
+
 function compute(
   el: Element,
   sheet: Rule[],
-  cache: WeakMap<Element, Computed>,
+  cache: StyleCache,
 ): Computed {
   const hit = cache.get(el);
 
@@ -291,7 +295,7 @@ export function resolveStyle(
   el: Element,
   sheet: Rule[],
   doc: Document,
-  cache = new WeakMap<Element, Computed>(),
+  cache = styleCache(),
 ): ResolvedStyle {
   const c = compute(el, sheet, cache);
   const skipped = new Set(c.skipped);
