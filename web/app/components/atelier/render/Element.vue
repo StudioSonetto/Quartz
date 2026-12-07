@@ -334,11 +334,12 @@ const elementStyle = computed(() => {
       position: "relative",
       left: "",
       top: "",
-      transform: "",
-      rotate: `${transform.rotation}deg`,
-      ...(parentIsRoot.value && {
-        zoom: `calc(var(--render-scale) * ${transform.scale})`,
+      transform: visualTransform({
+        offset: transform.offset,
+        rotation: transform.rotation,
+        scale: transform.scale,
       }),
+      ...(parentIsRoot.value && { zoom: "var(--render-scale)" }),
       ...(fills && { maxWidth: "100%" }),
     };
   }

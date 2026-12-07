@@ -7,21 +7,27 @@ export interface BuildNode {
   children?: BuildNode[];
 }
 
-type Parent = { type: NodeType; path: string };
+type Parent = { type: NodeType; path: string; grid?: boolean };
 
 export function planTree(
-  parent: {
-    path: string;
-    type: NodeType;
-    slides: string;
-    nextOrder: number;
-  },
+  parent: Parent & { slides: string; nextOrder: number },
   tree: BuildNode[],
   paid: (type: NodeType) => boolean,
   deck?: AiDeck,
 ): { nodes: NodeModel[]; rows: ComponentRow[] } | { error: string } {
   const nodes: NodeModel[] = [];
   const rows: ComponentRow[] = [];
+
+  function boxlessRefusal(item: BuildNode, mode: unknown, into: Parent) {
+    const free = isFreeLayout(mode as string | undefined);
+    const fields = Object.keys(item.components?.["core.transform"] ?? {});
+
+    for (const field of fields) {
+      const reason = boxlessReason(field, free, !!into.grid);
+
+      if (reason) return `core.transform.${field}: ${reason}`;
+    }
+  }
 
   function refusalFor(item: BuildNode, into: Parent) {
     const def = nodeData(item.type);
@@ -81,11 +87,18 @@ export function planTree(
       rows.push({ node: id, type, data });
     }
 
+    const mode = rows.find(
+      (row) => row.node === id && row.type === "core.layout",
+    )?.data.mode;
+    const boxless = boxlessRefusal(item, mode, into);
+
+    if (boxless) return `${at}: ${boxless}`;
+
     for (const [index, child] of (item.children ?? []).entries()) {
       const error = add(
         child,
         `${at}.children[${index}]`,
-        { type: item.type, path },
+        { type: item.type, path, grid: mode === "grid" },
         index,
       );
 
@@ -105,4 +118,28 @@ export function planTree(
   }
 
   return { nodes, rows };
+}
+
+export function linkedRootMode(
+  nodes: NodeModel[],
+  rows: ComponentRow[],
+  slideIndex: Map<string, number>,
+): string | undefined {
+  const at = (node: NodeModel) => slideIndex.get(node.slides) ?? Infinity;
+  const roots = nodes
+    .filter(
+      (node) =>
+        node.path === ROOT_PATH &&
+        node.reference === "root" &&
+        syncs(node, "core.layout"),
+    )
+    .sort((a, b) => at(a) - at(b));
+
+  for (const root of roots) {
+    const layout = rows.find(
+      (row) => row.node === root.id && row.type === "core.layout",
+    );
+
+    if (layout) return layout.data.mode;
+  }
 }

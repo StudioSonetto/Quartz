@@ -101,6 +101,21 @@ export function planFields(
   const rowFor = (node: string, type: ComponentType) =>
     write.get(componentKey(node, type)) ?? stored.get(componentKey(node, type));
 
+  const modeOf = (id?: string) =>
+    id ? rowFor(id, "core.layout")?.data.mode : undefined;
+
+  function boxless(node: NodeModel) {
+    const above = parentPath(node.path);
+    const parent = nodes.find(
+      (other) => other.slides === node.slides && other.path === above,
+    );
+
+    return {
+      free: isFreeLayout(modeOf(node.id)),
+      inGrid: modeOf(parent?.id) === "grid",
+    };
+  }
+
   function refusalFor({ node: id, component, patch }: Edit) {
     const node = byId.get(id);
 
@@ -136,9 +151,12 @@ export function planFields(
     const base = rowFor(id, "core.base");
     const anim = rowFor(id, "core.animation");
     const visible: Record<string, unknown> = {};
+    const box = component === "core.transform" ? boxless(node) : undefined;
 
     for (const [field, value] of Object.entries(patch)) {
-      const reason = hiddenReason(source, field, base, anim);
+      const reason =
+        hiddenReason(source, field, base, anim) ??
+        (box && boxlessReason(field, box.free, box.inGrid));
 
       if (reason)
         skipped.push({ node: id, reason: `${component}.${field}: ${reason}` });

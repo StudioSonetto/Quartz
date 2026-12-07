@@ -30,20 +30,6 @@
         @update:value="update"
       />
     </NodeComponentRow>
-    <NodeComponentRow
-      name="opacity"
-      path="opacity"
-      kind="number"
-      v-slot="{ value, update }"
-    >
-      <NodeComponentRowFieldNumber
-        :step="0.01"
-        :min="0"
-        :max="1"
-        :value="value"
-        @update:value="update"
-      />
-    </NodeComponentRow>
     <NodeComponentMediaRows v-if="isVideo" />
   </NodeComponent>
 </template>

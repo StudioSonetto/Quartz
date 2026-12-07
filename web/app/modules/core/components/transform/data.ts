@@ -6,6 +6,8 @@ export default {
     size: { width: "auto", height: "auto" },
     rotation: 0,
     scale: 1,
+    offset: { x: 0, y: 0 },
+    opacity: 1,
   }),
   ai: {
     schema: z.object({
@@ -26,12 +28,27 @@ export default {
         })
         .partial()
         .describe("px; a grid child keeps it unless the grid has fill"),
+      rotation: z.number().describe("degrees, clockwise, about the centre"),
+      scale: z
+        .number()
+        .min(0)
+        .max(10)
+        .describe(
+          "1 = natural size; grows from the centre without moving neighbours",
+        ),
+      offset: z
+        .object({ x: z.number(), y: z.number() })
+        .partial()
+        .describe("px, applied after layout; never moves other nodes"),
+      opacity: z
+        .number()
+        .min(0)
+        .max(1)
+        .describe("0–1; fades the node and everything inside it"),
     }),
-    // Text wraps to a height Claude can't predict, and a free group's position
-    // shifts all its children, so both stay out of Claude's reach.
     fields: (node) =>
       node === "core.text" || nodeData(node)?.sizing === "derived"
-        ? []
-        : ["position", "size"],
+        ? VISUAL_FIELDS
+        : ["position", "size", ...VISUAL_FIELDS],
   },
 } satisfies ComponentTypeData;

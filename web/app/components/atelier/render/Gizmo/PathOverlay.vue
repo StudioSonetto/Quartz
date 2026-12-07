@@ -138,16 +138,6 @@ function drawnTransform(node: Tree) {
   };
 }
 
-function rotate(dx: number, dy: number, degrees: number) {
-  if (!degrees) return { x: dx, y: dy };
-
-  const radians = (degrees * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-
-  return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
-}
-
 function frame() {
   const node = soleSelected.value;
   const el = node && document.getElementById(node.id);
@@ -168,7 +158,7 @@ function toLocal(event: PointerEvent, f = frame()) {
 
   const { rect, drawn, u, s } = f;
 
-  const p = rotate(
+  const p = rotatePoint(
     ((event.clientX - (rect.left + rect.width / 2)) * s.x) / u,
     ((event.clientY - (rect.top + rect.height / 2)) * s.y) / u,
     -(drawn.rotation ?? 0),
@@ -183,7 +173,7 @@ function toLocal(event: PointerEvent, f = frame()) {
 function toScreen(point: { x: number; y: number }, f: Frame) {
   const { rect, container, drawn, u, s } = f;
 
-  const p = rotate(
+  const p = rotatePoint(
     point.x - (drawn.size.width ?? 0) / 2,
     point.y - (drawn.size.height ?? 0) / 2,
     drawn.rotation ?? 0,
@@ -368,21 +358,27 @@ function commitContours(
   const { contours: refit, dx, dy } = refitContours(next);
   const bounds = contoursBounds(refit);
 
-  const { position } = renderData(node, "core.transform");
+  const drawn = renderData(node, "core.transform");
+  const size = {
+    width: Math.max(1, bounds.width),
+    height: Math.max(1, bounds.height),
+  };
+  const at = refitPosition({
+    position: drawn.position,
+    offset: drawn.offset,
+    size: drawn.size,
+    next: size,
+    shift: { x: dx, y: dy },
+    scale: drawn.scale,
+    rotation: drawn.rotation,
+  });
 
   updateComponent(withData(path, { contours: refit }));
 
   updateComponent(
     withData(transform, {
-      position: {
-        ...transform.data.position,
-        x: position.x + dx,
-        y: position.y + dy,
-      },
-      size: {
-        width: Math.max(1, bounds.width),
-        height: Math.max(1, bounds.height),
-      },
+      position: { ...transform.data.position, x: at.x, y: at.y },
+      size,
     }),
   );
 

@@ -1179,7 +1179,8 @@ export const useDeckStore = defineStore("deck", () => {
       const placed = getComponent(id, "core.transform");
       const look = getComponent(id, "core.shape");
 
-      if (placed) updateComponent(withData(placed, { size }));
+      if (placed)
+        updateComponent(withData(placed, { size, opacity: item.opacity }));
       if (look) updateComponent(withData(look, item.shape));
       if (item.path)
         updateComponent({

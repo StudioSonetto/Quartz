@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ComponentRow } from "~~/server/utils/peers";
 import { planFields } from "~~/server/mcp/edit";
-import { planTree } from "~~/server/mcp/build";
+import { linkedRootMode, planTree } from "~~/server/mcp/build";
 import { withPeers } from "~~/server/mcp/derived";
 import { readTree } from "~~/server/mcp/read";
 
@@ -602,5 +602,119 @@ describe("readTree", () => {
 
     expect(slide!.nodes[0]!.canAdd).toContain("core.animation");
     expect(slide!.nodes[0]!.canAdd).not.toContain("core.event");
+  });
+});
+
+describe("visual transform on boxless groups", () => {
+  const nodes = [
+    node("t"),
+    node("free", { type: "core.group" }),
+    node("grid", { type: "core.group" }),
+    node("inner", { type: "core.group", path: "root.grid.inner" }),
+  ];
+  const rows = [
+    row("t", "core.typography", { content: "Hi" }),
+    row("free", "core.layout", { mode: "free" }),
+    row("grid", "core.layout", { mode: "grid" }),
+    row("inner", "core.layout", { mode: "free" }),
+  ];
+  const visual = { offset: { x: 4 }, opacity: 0.5, rotation: 10, scale: 2 };
+
+  it("writes opacity and offset on a text box", () => {
+    const { write, skipped } = planFields(nodes, rows, [
+      {
+        node: "t",
+        component: "core.transform",
+        patch: { opacity: 0.5, offset: { y: 20 } },
+      },
+    ]);
+
+    expect(skipped).toEqual([]);
+    expect(write[0]!.data).toMatchObject({
+      opacity: 0.5,
+      offset: { x: 0, y: 20 },
+    });
+  });
+
+  it("skips rotation on a free group but writes its opacity", () => {
+    const { write, skipped } = planFields(nodes, rows, [
+      { node: "free", component: "core.transform", patch: visual },
+    ]);
+
+    expect(skipped.map((s) => s.reason)).toEqual([
+      "core.transform.rotation: a free group has no box to rotate or scale",
+      "core.transform.scale: a free group has no box to rotate or scale",
+    ]);
+    expect(write[0]!.data).toMatchObject({ opacity: 0.5, rotation: 0 });
+  });
+
+  it("skips every visual field on a free group inside a grid", () => {
+    const { write, skipped } = planFields(nodes, rows, [
+      { node: "inner", component: "core.transform", patch: visual },
+    ]);
+
+    expect(write).toEqual([]);
+    expect(skipped).toHaveLength(4);
+    expect(
+      skipped.every((s) =>
+        s.reason.endsWith("a free group inside a grid has no box"),
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses rotation on a free group built by Claude", () => {
+    const result = planTree(
+      parent,
+      [
+        {
+          type: "core.group",
+          components: { "core.transform": { rotation: 5 } },
+        },
+      ],
+      () => false,
+    );
+
+    expect(result).toEqual({
+      error:
+        "slides[0]: core.transform.rotation: a free group has no box to rotate or scale",
+    });
+  });
+});
+
+describe("linkedRootMode", () => {
+  const root = (id: string, slides: string, over: Partial<NodeModel> = {}) =>
+    node(id, {
+      type: "core.group",
+      path: "root",
+      slides,
+      reference: "root",
+      ...over,
+    });
+  const index = new Map([
+    ["s1", 0],
+    ["s2", 1],
+  ]);
+
+  it("takes the earliest linked root's layout mode", () => {
+    const nodes = [root("b", "s2"), root("a", "s1")];
+    const rows = [
+      row("a", "core.layout", { mode: "grid" }),
+      row("b", "core.layout", { mode: "free" }),
+    ];
+
+    expect(linkedRootMode(nodes, rows, index)).toBe("grid");
+  });
+
+  it("skips roots that unsynced their layout", () => {
+    const nodes = [
+      root("a", "s1", { unsynced: ["core.layout"] }),
+      root("b", "s2"),
+    ];
+    const rows = [
+      row("a", "core.layout", { mode: "grid" }),
+      row("b", "core.layout", { mode: "free" }),
+    ];
+
+    expect(linkedRootMode(nodes, rows, index)).toBe("free");
   });
 });

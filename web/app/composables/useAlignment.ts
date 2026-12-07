@@ -32,33 +32,63 @@ export function useAlignment() {
   const comps = useNodeComponents();
   const { scale } = useCanvasScale();
 
-  function offsetsFor(nodes: Tree[]): Offsets {
-    return new Map(nodes.map((n) => [n.id, comps.groupOffset(n)]));
+  function layerOffset(node: Tree) {
+    let x = 0;
+    let y = 0;
+
+    for (let parent = node.parent; parent; parent = parent.parent) {
+      if (parent.path === ROOT_PATH || comps.isGridChild(parent)) continue;
+
+      const layout = comps.getNodeComponent(parent.id, "core.layout");
+
+      if (!isFreeLayout(layout?.data.mode)) continue;
+
+      const { offset } = comps.renderData(parent, "core.transform");
+
+      x += offset.x;
+      y += offset.y;
+    }
+
+    return { x, y };
   }
 
-  function rectsFor(nodes: Tree[], offsets: Offsets): AlignRect[] {
+  function measure(nodes: Tree[]) {
     const s = scale();
+    const offsets: Offsets = new Map();
 
-    return nodes.map((n) => {
+    const rects = nodes.map((n): AlignRect => {
       const data = comps.renderData(n, "core.transform");
-      const el = document.getElementById(n.id);
-      const measured = el?.getBoundingClientRect();
-      const offset = offsets.get(n.id)!;
+      const measured = document.getElementById(n.id)?.getBoundingClientRect();
+      const size = {
+        width:
+          typeof data.size?.width === "number"
+            ? data.size.width
+            : ((measured?.width ?? 0) * s.x) / data.scale,
+        height:
+          typeof data.size?.height === "number"
+            ? data.size.height
+            : ((measured?.height ?? 0) * s.y) / data.scale,
+      };
+      const group = comps.groupOffset(n);
+      const layer = layerOffset(n);
+      const shift = visualShift(data.offset, size, data.scale);
+      const offset = {
+        x: group.x + layer.x + shift.x,
+        y: group.y + layer.y + shift.y,
+      };
+
+      offsets.set(n.id, offset);
 
       return {
         id: n.id,
         left: data.position.x + offset.x,
         top: data.position.y + offset.y,
-        width:
-          typeof data.size?.width === "number"
-            ? data.size.width
-            : (measured?.width ?? 0) * s.x,
-        height:
-          typeof data.size?.height === "number"
-            ? data.size.height
-            : (measured?.height ?? 0) * s.y,
+        width: size.width * data.scale,
+        height: size.height * data.scale,
       };
     });
+
+    return { rects, offsets };
   }
 
   const alignable = computed(() => alignableNodes(selectedNodes.value));
@@ -97,8 +127,7 @@ export function useAlignment() {
   }
 
   function align(op: AlignOp) {
-    const offsets = offsetsFor(alignable.value);
-    const rects = rectsFor(alignable.value, offsets);
+    const { rects, offsets } = measure(alignable.value);
 
     if (!rects.length) return;
 
@@ -116,8 +145,7 @@ export function useAlignment() {
   }
 
   function distribute(axis: "h" | "v") {
-    const offsets = offsetsFor(alignable.value);
-    const rects = rectsFor(alignable.value, offsets);
+    const { rects, offsets } = measure(alignable.value);
 
     if (rects.length < 3) return;
 

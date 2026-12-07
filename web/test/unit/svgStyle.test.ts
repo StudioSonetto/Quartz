@@ -84,19 +84,26 @@ describe("resolveStyle", () => {
     expect(s.skipped).toContain("gradient");
   });
 
-  it("reports opacity and dashes but keeps the style", () => {
+  it("keeps opacity and reports dashes but keeps the style", () => {
     const s = styleOf(
       `<path opacity="0.5" stroke="#000" stroke-dasharray="2 2"/>`,
     );
 
     expect(s.stroke).toEqual({ type: "colour", value: "#000000" });
-    expect(s.skipped).toEqual(expect.arrayContaining(["opacity", "dash"]));
+    expect(s.opacity).toBe(0.5);
+    expect(s.skipped).toEqual(["dash"]);
   });
 
-  it("reports opacity set on an ancestor group", () => {
-    expect(styleOf(`<g opacity="0.5"><path/></g>`).skipped).toContain(
-      "opacity",
-    );
+  it("reads percentage opacity and clamps to 0–1", () => {
+    expect(styleOf(`<path style="opacity:50%"/>`).opacity).toBe(0.5);
+    expect(styleOf(`<path opacity="1.5"/>`).opacity).toBe(1);
+  });
+
+  it("multiplies opacity set on an ancestor group", () => {
+    const s = styleOf(`<g opacity="0.5"><path opacity="0.5"/></g>`);
+
+    expect(s.opacity).toBe(0.25);
+    expect(s.skipped).not.toContain("opacity");
   });
 
   it("reads fill-rule, stroke width and currentColor", () => {

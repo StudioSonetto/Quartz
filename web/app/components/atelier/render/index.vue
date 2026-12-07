@@ -145,7 +145,7 @@ const rootLayout = computed(() => {
 const rootStyle = computed(() => {
   const layout = rootLayout.value;
 
-  // Root-grid children zoom by this since a grid child can't carry the scale in its transform.
+  // Root-grid children zoom by this; the root grid itself is unscaled.
   const scaled = { "--render-scale": scale.value };
 
   if (!layout) return scaled;

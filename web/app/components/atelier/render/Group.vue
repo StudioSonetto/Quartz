@@ -85,11 +85,21 @@ const border = useTemplateRef<HTMLElement>("border");
 
 const isGridChild = computed(() => isNodeGridChild(props.node));
 
-const layerStyle = computed(() =>
-  isGridChild.value
-    ? undefined
-    : offsetStyle(renderData(props.node, "core.transform").position),
+const renderScale = inject(
+  renderScaleKey,
+  computed(() => 1),
 );
+
+const layerStyle = computed(() => {
+  if (isGridChild.value) return undefined;
+
+  const { position, offset, opacity } = renderData(
+    props.node,
+    "core.transform",
+  );
+
+  return groupLayerStyle(position, offset, opacity, renderScale.value);
+});
 
 const bounds = ref<{
   left: number;

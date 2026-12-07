@@ -1,7 +1,7 @@
 // A bare `fonts` is the DOM's document.fonts global, not the catalogue.
 import { FONT_CATALOGUE, fonts } from "~~/shared/utils/fonts";
 
-const marks = {
+const boxMarks = {
   font: z
     .string()
     .min(1)
@@ -23,9 +23,13 @@ const marks = {
       "px; slightly negative for large display type, positive for small uppercase labels",
     ),
   textTransform: z.enum(TEXT_TRANSFORMS),
-  opacity: z.number().min(0).max(1),
   colour: colourSchema,
   style: z.array(z.enum(TEXT_STYLES)),
+};
+
+const marks = {
+  ...boxMarks,
+  opacity: z.number().min(0).max(1),
 } satisfies Record<(typeof MARK_KEYS)[number], unknown>;
 
 const usedFonts = (data: Record<string, any>) => [
@@ -53,7 +57,6 @@ export default {
     lineHeight: 1.2,
     letterSpacing: 0,
     textTransform: "none",
-    opacity: 1,
   }),
   fonts: usedFonts,
   ai: {
@@ -73,7 +76,7 @@ export default {
         .describe(
           `plain text, or runs to style part of it: [{"text":"work"},{"text":".","marks":{"colour":"#FF5A2A"}}]. A run's marks override the box's fields for that run only`,
         ),
-      ...marks,
+      ...boxMarks,
       alignment: z.enum(["left", "center", "right", "justify"]),
       lineHeight: z
         .number()

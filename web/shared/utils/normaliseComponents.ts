@@ -93,6 +93,131 @@ function relocateStateTiming(
   relocated?.push(events);
 }
 
+const OPACITY_SOURCES: ComponentType[] = ["core.typography", "core.media"];
+
+const isOpacityTrack = (track: any, types: ComponentType[]) =>
+  types.includes(track?.type) &&
+  track.path?.length === 1 &&
+  track.path[0] === "opacity";
+
+function withoutKey(data: Record<string, any>, key: string) {
+  const { [key]: _gone, ...rest } = data;
+
+  return rest;
+}
+
+function withoutOpacity(data: Record<string, any>) {
+  const rest = withoutKey(data, "opacity");
+
+  if (!rest.$bind) return rest;
+
+  const bind = withoutKey(rest.$bind, "opacity");
+
+  return Object.keys(bind).length
+    ? { ...rest, $bind: bind }
+    : withoutKey(rest, "$bind");
+}
+
+function withOpacityOf(
+  target: Record<string, any>,
+  source: Record<string, any>,
+) {
+  const bound = source.$bind?.opacity;
+  const next = { ...target, opacity: source.opacity };
+
+  if (!bound || target.$bind?.opacity) return next;
+
+  return { ...next, $bind: { ...target.$bind, opacity: bound } };
+}
+
+function relocateOpacityValue(
+  nodeId: string,
+  kept: ComponentModel[],
+  relocated?: ComponentModel[],
+) {
+  for (const type of OPACITY_SOURCES) {
+    const source = kept.find((c) => c.type === type);
+
+    if (!source || !Object.hasOwn(source.data ?? {}, "opacity")) continue;
+
+    const found = kept.find((c) => c.type === "core.transform");
+    const transform =
+      found ??
+      ({ node: nodeId, type: "core.transform", data: {} } as ComponentModel);
+
+    if (!found) kept.push(transform);
+
+    if (Object.hasOwn(transform.data, "opacity")) {
+      source.data = withoutOpacity(source.data);
+      relocated?.push(source);
+    } else {
+      transform.data = withOpacityOf(transform.data, source.data);
+      relocated?.push(transform);
+    }
+  }
+}
+
+function relocateOpacityTracks(
+  kept: ComponentModel[],
+  relocated?: ComponentModel[],
+) {
+  const anim = kept.find((c) => c.type === "core.animation");
+  const tracks = anim?.data?.tracks;
+
+  if (!Array.isArray(tracks)) return;
+  if (!tracks.some((t) => isOpacityTrack(t, OPACITY_SOURCES))) return;
+
+  const has = tracks.some((t) => isOpacityTrack(t, ["core.transform"]));
+  const next = tracks.flatMap((track) => {
+    if (!isOpacityTrack(track, OPACITY_SOURCES)) return [track];
+
+    return has ? [] : [{ ...track, type: "core.transform" }];
+  });
+
+  anim!.data = { ...anim!.data, tracks: next };
+  relocated?.push(anim!);
+}
+
+function relocateOpacityStates(
+  kept: ComponentModel[],
+  relocated?: ComponentModel[],
+) {
+  const base = kept.find((c) => c.type === "core.base");
+
+  if (!base || !isPlainObject(base.data?.states)) return;
+
+  const states: Record<string, any> = { ...base.data.states };
+  let changed = false;
+
+  for (const [name, state] of Object.entries(states)) {
+    const overrides = state?.overrides;
+
+    if (!isPlainObject(overrides)) continue;
+
+    for (const type of OPACITY_SOURCES) {
+      const copy = overrides[type];
+
+      if (!isPlainObject(copy) || !Object.hasOwn(copy, "opacity")) continue;
+      if (!isPlainObject(overrides["core.transform"])) continue;
+
+      const next = { ...states[name].overrides };
+      const transform = next["core.transform"];
+
+      if (!Object.hasOwn(transform, "opacity"))
+        next["core.transform"] = withOpacityOf(transform, copy);
+
+      next[type] = withoutOpacity(copy);
+      states[name] = { ...state, overrides: next };
+      changed = true;
+    }
+  }
+
+  if (!changed) return;
+
+  base.data = { ...base.data, states };
+  relocated?.push(base);
+}
+
 export function normaliseComponents(
   nodes: NodeModel[],
   components: ComponentModel[],
@@ -105,6 +230,9 @@ export function normaliseComponents(
 
     relocateStates(node.id, kept, relocated);
     relocateStateTiming(kept, relocated);
+    relocateOpacityValue(node.id, kept, relocated);
+    relocateOpacityTracks(kept, relocated);
+    relocateOpacityStates(kept, relocated);
 
     if (node.path === ROOT_PATH) {
       for (const type of ROOT_COMPONENTS) {

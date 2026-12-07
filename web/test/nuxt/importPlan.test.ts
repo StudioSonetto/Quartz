@@ -68,6 +68,7 @@ const rect: PlanShape = {
     radius: 2,
   },
   box: { x: 1, y: 2, width: 10, height: 5 },
+  opacity: 0.5,
 };
 
 const tri: PlanShape = {
@@ -129,6 +130,7 @@ describe("importPlan", () => {
 
     expect(rt.position).toMatchObject({ x: 101, y: 52 });
     expect(rt.size).toEqual({ width: 10, height: 5 });
+    expect(rt.opacity).toBe(0.5);
     expect(store.getComponent(r!.id, "core.shape")!.data).toMatchObject({
       kind: "rect",
       radius: 2,

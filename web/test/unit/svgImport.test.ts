@@ -282,3 +282,27 @@ describe("importSummary", () => {
     );
   });
 });
+
+describe("svg opacity", () => {
+  it("carries element and group opacity onto the shape", () => {
+    const plan = planOf(
+      svg(
+        "",
+        `<g opacity="0.5"><rect opacity="0.5" width="4" height="4"/></g>`,
+      ),
+    );
+    const group = plan.root.children[0] as PlanGroup;
+
+    expect((group.children[0] as PlanShape).opacity).toBe(0.25);
+    expect(plan.skipped.opacity).toBeUndefined();
+  });
+
+  it("still skips fill-opacity", () => {
+    const plan = planOf(
+      svg("", `<rect fill-opacity="0.5" width="4" height="4"/>`),
+    );
+
+    expect((plan.root.children[0] as PlanShape).opacity).toBe(1);
+    expect(plan.skipped.opacity).toBe(1);
+  });
+});

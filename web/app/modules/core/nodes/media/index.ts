@@ -37,7 +37,6 @@ export default {
           width: `${transform.size.width}px`,
           height: `${transform.size.height}px`,
           borderRadius: `${media.borderRadius}px`,
-          opacity: media.opacity,
           overflow: "hidden",
           ...(url ? {} : loadingStyle),
         },

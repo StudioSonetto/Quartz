@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db } from "~~/server/db";
 import { components, decks, nodes, slides } from "~~/server/db/schema";
 import { APP_URI, registerDeckApp } from "./app";
-import { planTree, type BuildNode } from "./build";
+import { linkedRootMode, planTree, type BuildNode } from "./build";
 import { loadDeck, ownedDeck } from "./deck";
 import { clearChildren, withPeers } from "./derived";
 import { outline, planText } from "./deckText";
@@ -371,6 +371,11 @@ export function buildServer(event: H3Event, userId: string) {
       ]);
       const start = Math.min(at ?? loaded.slides.length, loaded.slides.length);
       const known = aiDeck(loaded.rows);
+      const rootMode = linkedRootMode(
+        loaded.nodes,
+        loaded.rows,
+        slideIndexOf(loaded.slides),
+      );
 
       const planned = wanted.map((slide, i) => {
         const id = crypto.randomUUID();
@@ -381,7 +386,13 @@ export function buildServer(event: H3Event, userId: string) {
         if (layoutError) refuse(`slides[${i}].layout: ${layoutError}`);
 
         const plan = planOrRefuse(
-          { path: ROOT_PATH, type: "core.group", slides: id, nextOrder: 0 },
+          {
+            path: ROOT_PATH,
+            type: "core.group",
+            slides: id,
+            nextOrder: 0,
+            grid: (layout.mode ?? rootMode) === "grid",
+          },
           slide.nodes,
           paid,
           `slides[${i}].nodes`,
@@ -493,6 +504,12 @@ export function buildServer(event: H3Event, userId: string) {
           slides: into.slides,
           nextOrder:
             Math.max(-1, ...siblings.map((node) => node.sort_order)) + 1,
+          grid: loaded.rows.some(
+            (row) =>
+              row.node === into.id &&
+              row.type === "core.layout" &&
+              row.data.mode === "grid",
+          ),
         },
         wanted,
         paid,

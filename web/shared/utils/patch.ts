@@ -73,6 +73,16 @@ export function checkAiPatch(
   const listed = aiFields(component, node);
   const unlisted = Object.keys(patch).find((key) => !listed.includes(key));
 
+  const home =
+    unlisted &&
+    nodeData(node)
+      ?.defaultComponents.map(entryType)
+      .find(
+        (type) => type !== component && aiFields(type, node).includes(unlisted),
+      );
+
+  if (home) return `${component}: ${unlisted} is on ${home}`;
+
   if (unlisted)
     return `${component}.${unlisted} isn't writable${Object.hasOwn(shape, unlisted) ? ` on ${node}` : ""}`;
 
