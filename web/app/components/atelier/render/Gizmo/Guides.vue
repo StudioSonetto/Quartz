@@ -66,32 +66,16 @@ const { canvasSize } = storeToRefs(useAtelierStore());
 // that range; otherwise (canvas edges/centre) it spans the whole canvas.
 function lineStyle(g: SnapLine) {
   const { width, height } = canvasSize.value;
+  const upright = g.axis === "x";
+  const length = upright ? height : width;
+  const { from = 0, to = length } = g;
+  const start = `${(from / length) * 100}%`;
+  const size = `${((to - from) / length) * 100}%`;
 
-  if (g.axis === "x") {
-    const left = `${(g.pos / width) * 100}%`;
-
-    if (g.from != null && g.to != null) {
-      return {
-        left,
-        top: `${(g.from / height) * 100}%`,
-        height: `${((g.to - g.from) / height) * 100}%`,
-      };
-    }
-
-    return { left, top: "0", height: "100%" };
-  }
-
-  const top = `${(g.pos / height) * 100}%`;
-
-  if (g.from != null && g.to != null) {
-    return {
-      top,
-      left: `${(g.from / width) * 100}%`,
-      width: `${((g.to - g.from) / width) * 100}%`,
-    };
-  }
-
-  return { top, left: "0", width: "100%" };
+  return {
+    ...linePosition(g, canvasSize.value),
+    ...(upright ? { top: start, height: size } : { left: start, width: size }),
+  };
 }
 
 function gapStyle(g: GapMark) {

@@ -151,10 +151,12 @@ function openMenu(event: MouseEvent) {
   ]);
 }
 
-const key = computed(() => `${soleSelected.value?.id ?? ""}:${props.name}`);
-const isOpen = computed(() => atelier.isComponentOpen(key.value));
+const nodeId = computed(() => soleSelected.value?.id ?? "");
+const isOpen = computed(() =>
+  atelier.isComponentOpen(nodeId.value, props.name),
+);
 
 function toggleComponent() {
-  atelier.toggleComponentOpen(key.value);
+  atelier.toggleComponentOpen(nodeId.value, props.name);
 }
 </script>

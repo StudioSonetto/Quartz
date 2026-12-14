@@ -5,6 +5,11 @@ export interface SnapLine {
   to?: number;
 }
 
+export const linePosition = ({ axis, pos }: SnapLine, canvas: Size) =>
+  axis === "x"
+    ? { left: `${(pos / canvas.width) * 100}%` }
+    : { top: `${(pos / canvas.height) * 100}%` };
+
 export function relatedIds(
   nodes: { id: string; path: string }[],
   movingIds: string[],
@@ -25,10 +30,7 @@ export function relatedIds(
   return out;
 }
 
-export function snapCandidates(
-  others: Rect[],
-  canvas: { width: number; height: number },
-): SnapLine[] {
+export function snapCandidates(others: Rect[], canvas: Size): SnapLine[] {
   const lines: SnapLine[] = [
     { axis: "x", pos: 0 },
     { axis: "x", pos: canvas.width / 2 },

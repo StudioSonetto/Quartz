@@ -113,11 +113,12 @@ export const useAtelierStore = defineStore("atelier", () => {
     setCollapsed(id, !collapsedNodeIds.value.has(id));
   }
 
-  function isComponentOpen(key: string) {
-    return openComponentKeys.value.has(key);
+  function isComponentOpen(node: string, name: string) {
+    return openComponentKeys.value.has(componentKey(node, name));
   }
 
-  function toggleComponentOpen(key: string) {
+  function toggleComponentOpen(node: string, name: string) {
+    const key = componentKey(node, name);
     const next = new Set(openComponentKeys.value);
 
     if (next.has(key)) next.delete(key);
