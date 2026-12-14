@@ -20,7 +20,7 @@
 <style scoped lang="postcss">
 .selection {
   @apply absolute z-45 outline outline-2 outline-accent;
-  @apply cursor-move;
+  @apply cursor-move pointer-events-auto;
 }
 </style>
 
@@ -108,36 +108,32 @@ function startMove(e: PointerEvent, from: Rect) {
     height: from.height * s.y,
   };
 
-  drag.start(
-    "Move",
-    (ev) => {
-      const snapped = snapping.apply({
-        ...union,
-        left: union.left + (ev.clientX - e.clientX) * s.x,
-        top: union.top + (ev.clientY - e.clientY) * s.y,
-      });
+  drag.start("Move", (ev) => {
+    const snapped = snapping.apply({
+      ...union,
+      left: union.left + (ev.clientX - e.clientX) * s.x,
+      top: union.top + (ev.clientY - e.clientY) * s.y,
+    });
 
-      const dx = snapped.left - union.left;
-      const dy = snapped.top - union.top;
+    const dx = snapped.left - union.left;
+    const dy = snapped.top - union.top;
 
-      for (const [id, start] of starts) {
-        const t = comps.getNodeComponent(id, "core.transform");
+    for (const [id, start] of starts) {
+      const t = comps.getNodeComponent(id, "core.transform");
 
-        if (!t) continue;
+      if (!t) continue;
 
-        deck.updateComponent(
-          withData(t, {
-            position: {
-              ...t.data.position,
-              x: Math.round(start.x + dx),
-              y: Math.round(start.y + dy),
-            },
-          }),
-        );
-      }
-    },
-    () => snapping.end(),
-  );
+      deck.updateComponent(
+        withData(t, {
+          position: {
+            ...t.data.position,
+            x: Math.round(start.x + dx),
+            y: Math.round(start.y + dy),
+          },
+        }),
+      );
+    }
+  });
 
   snapping.begin(nodes.map((n) => n.id));
 }

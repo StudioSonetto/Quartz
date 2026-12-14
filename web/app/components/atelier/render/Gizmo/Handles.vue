@@ -381,10 +381,7 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
 
       contents?.move(sizeW / startW, sizeH / startH);
     },
-    () => {
-      contents?.end?.();
-      snapping.end();
-    },
+    () => contents?.end?.(),
   );
 }
 

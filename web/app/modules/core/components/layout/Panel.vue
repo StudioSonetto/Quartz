@@ -60,6 +60,38 @@
         @update:value="(v) => setFit(v)"
       />
     </NodeComponentRow>
+    <template v-if="hasRoot">
+      <NodeComponentRow name="guides">
+        <NodeComponentRowFieldRadio
+          :options="[
+            { value: 'off', icon: 'i-carbon-view-off' },
+            { value: 'on', icon: 'i-carbon-view' },
+          ]"
+          :value="margins.show ? 'on' : 'off'"
+          @update:value="(v) => setGuides({ show: one(v) === 'on' })"
+        />
+      </NodeComponentRow>
+      <template v-if="margins.show">
+        <NodeComponentRow name="linked">
+          <NodeComponentRowFieldRadio
+            :options="[
+              { value: 'off', icon: 'i-carbon-unlink' },
+              { value: 'on', icon: 'i-carbon-link' },
+            ]"
+            :value="margins.linked ? 'on' : 'off'"
+            @update:value="(v) => setGuides({ linked: one(v) === 'on' })"
+          />
+        </NodeComponentRow>
+        <NodeComponentRow v-for="side in MARGIN_SIDES" :key="side" :name="side">
+          <NodeComponentRowFieldNumber
+            :min="0"
+            :max="maxMargin(side, canvasSize)"
+            :value="margins[side]"
+            @update:value="(v) => setMargin(side, v)"
+          />
+        </NodeComponentRow>
+      </template>
+    </template>
     <template v-if="grid">
       <NodeComponentRow name="padding">
         <NodeComponentRowFieldNumber
@@ -145,6 +177,9 @@ const DEFAULT_COLOUR = "#FAFAFA";
 const { getNodeComponent } = useNodeComponents();
 const { updateComponent } = useDeckStore();
 const { field, set } = useMergedFields(() => props.components);
+
+const { margins, set: setGuides, setMargin } = useMarginGuides();
+const { canvasSize } = storeToRefs(useAtelierStore());
 
 const grid = computed(() => field(["mode"]) === "grid");
 

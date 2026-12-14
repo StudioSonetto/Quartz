@@ -79,7 +79,7 @@ const presenting = inject(presentingKey, ref(false));
 const { fire } = useEventDispatch();
 
 const { canvasRect, scale } = useCanvasScale();
-const { begin, apply, end } = inject(snappingKey)!;
+const { begin, apply } = inject(snappingKey)!;
 
 const history = useHistoryStore();
 const move = useHistoryGesture("Move");
@@ -307,7 +307,6 @@ watch(isDragging, (newState) => {
     dragStart.value = null;
 
     move.stop();
-    end();
   }
 });
 

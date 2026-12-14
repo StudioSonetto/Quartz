@@ -603,6 +603,19 @@ describe("readTree", () => {
     expect(slide!.nodes[0]!.canAdd).toContain("core.animation");
     expect(slide!.nodes[0]!.canAdd).not.toContain("core.event");
   });
+
+  it("shows a slide's guides only once they are set", () => {
+    const layoutOf = (data: object) =>
+      readTree(
+        [node("r", { path: "root", type: "core.group" })],
+        [row("r", "core.layout", data)],
+        new Map([["s1", 0]]),
+      )[0]!.nodes[0]!.fields["core.layout"]!;
+    const guides = { show: true, top: 50 };
+
+    expect(layoutOf({ guides }).guides).toEqual(guides);
+    expect(layoutOf({})).not.toHaveProperty("guides");
+  });
 });
 
 describe("visual transform on boxless groups", () => {

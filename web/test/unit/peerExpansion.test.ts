@@ -141,3 +141,38 @@ describe("linkedData", () => {
     ).toBeUndefined();
   });
 });
+
+describe("adoptedData", () => {
+  const shared = { background: { type: "colour", value: "#000" } };
+  const peer = (unsynced: string[], data: Record<string, any>) => ({
+    path: "root",
+    unsynced,
+    data,
+  });
+  const fresh = { path: "root", unsynced: null };
+
+  it("takes each field from the first peer that shares it", () => {
+    const alone = peer(["core.layout", "core.layout.background"], {
+      mode: "grid",
+      background: { type: "none" },
+      guides: { top: 10 },
+    });
+    const laidOut = peer(["core.layout"], { mode: "grid", ...shared });
+
+    expect(adoptedData("core.layout", fresh, [alone, laidOut])).toEqual({
+      ...shared,
+      guides: { top: 10 },
+    });
+  });
+
+  it("takes the rest from the first peer that shares the whole type", () => {
+    const own = peer(["core.layout"], { mode: "grid", ...shared });
+    const linked = peer([], { mode: "free", gap: 8, ...shared });
+
+    expect(adoptedData("core.layout", fresh, [own, linked])).toEqual({
+      mode: "free",
+      gap: 8,
+      ...shared,
+    });
+  });
+});
