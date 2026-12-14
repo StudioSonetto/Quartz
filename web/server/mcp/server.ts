@@ -18,6 +18,7 @@ import {
   componentPatches,
   creatableSentence,
   optionalSentence,
+  readOnlySentence,
   type Patches,
 } from "./schemas";
 
@@ -330,7 +331,13 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "read_deck",
-    "Read a deck: its slides as node trees, each node with the fields you may change and `canAdd`, the optional components writing to would add, plus `assets`, the only valid core.media src values. A node with `locked` can't be changed; tell the user why.",
+    [
+      "Read a deck: its slides as node trees, each node with the fields you may change, any read-only ones, and `canAdd`, the optional components writing to would add, plus `assets`, the only valid core.media src values.",
+      readOnlySentence(),
+      "A node with `locked` can't be changed; tell the user why.",
+    ]
+      .filter(Boolean)
+      .join(" "),
     {
       deck: deckId,
       slides: z

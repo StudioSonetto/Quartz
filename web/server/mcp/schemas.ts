@@ -52,3 +52,13 @@ export function optionalSentence() {
     ? `Optional components you can add by writing to them: ${types.join(", ")}.`
     : "";
 }
+
+export function readOnlySentence() {
+  const fields = allComponentData().flatMap((def) =>
+    Object.entries(def.ai?.readOnly ?? {}).map(
+      ([field, meaning]) => `${def.type}.${field} (${meaning})`,
+    ),
+  );
+
+  return fields.length ? `Read-only fields: ${fields.join(", ")}.` : "";
+}
