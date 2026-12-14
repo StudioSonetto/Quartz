@@ -8,24 +8,29 @@ export function useSnapping() {
   const { findRenderEl, scale } = useCanvasScale();
 
   const guides = ref<SnapLine[]>([]);
+  const gaps = ref<GapMark[]>([]);
+  let others: Rect[] = [];
   let candidates: SnapLine[] = [];
+  let pairs: Record<"x" | "y", GapPair[]> = { x: [], y: [] };
+
+  function clearTargets() {
+    others = [];
+    candidates = [];
+    pairs = { x: [], y: [] };
+  }
 
   function begin(movingIds: string[]) {
     const container = findRenderEl();
 
-    if (!container || !currentTree.value) {
-      candidates = [];
+    clearTargets();
 
-      return;
-    }
+    if (!container || !currentTree.value) return;
 
     const c = container.getBoundingClientRect();
     const s = scale();
     const nodes = flattenTree(currentTree.value);
 
     const excluded = relatedIds(nodes, movingIds);
-
-    const others: Rect[] = [];
 
     for (const n of nodes) {
       if (n.path === ROOT_PATH || excluded.has(n.id)) continue;
@@ -50,18 +55,22 @@ export function useSnapping() {
       width: canvasSize.value.width,
       height: canvasSize.value.height,
     });
+    pairs = { x: gapPairs(others, "x"), y: gapPairs(others, "y") };
   }
 
   function apply(box: Rect): { left: number; top: number } {
-    const { left, top, matched } = resolveSnap(
+    const snap = resolveSpacedSnap(
       box,
       candidates,
+      pairs,
       snapThreshold.value,
+      others,
     );
 
-    guides.value = matched;
+    guides.value = snap.matched;
+    gaps.value = snap.gaps;
 
-    return { left, top };
+    return { left: snap.left, top: snap.top };
   }
 
   function applyEdges(
@@ -84,14 +93,16 @@ export function useSnapping() {
     }
 
     guides.value = matched;
+    gaps.value = [];
 
     return out;
   }
 
   function end() {
     guides.value = [];
-    candidates = [];
+    gaps.value = [];
+    clearTargets();
   }
 
-  return { begin, apply, applyEdges, guides, end };
+  return { begin, apply, applyEdges, guides, gaps, end };
 }
