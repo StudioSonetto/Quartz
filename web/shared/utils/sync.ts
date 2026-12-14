@@ -26,35 +26,57 @@ const copy = <T>(value: T): T =>
 export const fieldChannelsOf = (type: ComponentType) =>
   componentData(type)?.syncFields ?? [];
 
-// What `to` takes from `from`'s data: undefined when they share nothing.
-export function linkedData(
+// A slide links or unlinks its own fields; other toggles reach every copy.
+export function perSlideType(node: SyncTarget, channel: string) {
+  const [module, name, field] = channel.split(".");
+
+  return node.path === ROOT_PATH && field
+    ? (`${module}.${name}` as ComponentType)
+    : undefined;
+}
+
+// What `to` takes from its peers, in order: each field from the first that
+// shares it, the rest from the first that shares the whole type; undefined
+// when they share nothing.
+export function adoptedData(
   type: ComponentType,
-  from: SyncTarget,
   to: SyncTarget,
-  data: Record<string, any>,
-  own?: Record<string, any>,
+  peers: (SyncTarget & { data: Record<string, any> })[],
+  own: Record<string, any> = {},
 ): Record<string, any> | undefined {
-  const both = (channel: SyncChannel) =>
-    syncs(from, channel) && syncs(to, channel);
-  const fields = fieldChannelsOf(type);
-  const whole = both(type);
-  const shared = fields.filter((field) => both(`${type}.${field}`));
+  const sharing = (channel: SyncChannel) =>
+    peers.filter((peer) => syncs(peer, channel) && syncs(to, channel));
+  const [whole] = sharing(type);
+  const fields = fieldChannelsOf(type).map(
+    (field) => [field, sharing(`${type}.${field}`)] as const,
+  );
 
-  if (whole && shared.length === fields.length) return copy(data);
-  if (!whole && !shared.length) return undefined;
+  if (!whole && !fields.some(([, linked]) => linked.length)) return undefined;
 
-  const out: Record<string, any> = whole ? copy(data) : { ...own };
+  const out: Record<string, any> = whole ? copy(whole.data) : { ...own };
+  let shared = !!whole;
 
-  for (const field of fields) {
-    const source = shared.includes(field) ? data : whole ? own : out;
+  for (const [field, linked] of fields) {
+    const holder = linked.find(({ data }) => Object.hasOwn(data, field));
+    const source = linked.length ? holder?.data : own;
 
     if (source && Object.hasOwn(source, field))
       out[field] = copy(source[field]);
     else delete out[field];
+
+    shared ||= !!linked.length && (!!holder || Object.hasOwn(own, field));
   }
 
-  return out;
+  return shared ? out : undefined;
 }
+
+export const linkedData = (
+  type: ComponentType,
+  { path, unsynced }: SyncTarget,
+  to: SyncTarget,
+  data: Record<string, any>,
+  own?: Record<string, any>,
+) => adoptedData(type, to, [{ path, unsynced, data }], own);
 
 export const sharesWhole = (
   type: ComponentType,

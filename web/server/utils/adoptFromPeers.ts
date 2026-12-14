@@ -3,8 +3,7 @@ import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { db } from "~~/server/db";
 import { components, nodes, slides } from "~~/server/db/schema";
 
-// Each type comes from the earliest peer sharing all of it, else the earliest
-// sharing any; new nodes never adopt from each other.
+// Peers count from the earliest slide; new nodes never adopt from each other.
 export async function adoptFromPeers(
   tx: Pick<typeof db, "select" | "insert" | "update">,
   which: (table: Record<"id" | "slides", AnyPgColumn>) => SQL,
@@ -70,32 +69,26 @@ export async function adoptFromPeers(
       await tx.update(nodes).set(set).where(eq(nodes.id, row.node));
   }
 
-  const adopted = new Map<string, ComponentRow & { whole: boolean }>();
+  const byComponent = Map.groupBy(rows, (row) =>
+    componentKey(row.node, row.type),
+  );
+  const adopted = [...byComponent.values()].flatMap((group) => {
+    const { node, type, ownData, ...to } = group[0]!;
+    const peers = group.map((row) => ({
+      path: row.peerPath,
+      unsynced: row.peerUnsynced,
+      data: row.data,
+    }));
+    const data = adoptedData(type, to, peers, ownData ?? undefined);
 
-  for (const row of rows) {
-    const key = componentKey(row.node, row.type);
-    const peer = { path: row.peerPath, unsynced: row.peerUnsynced };
-    const whole = sharesWhole(row.type, peer, row);
-    const seen = adopted.get(key);
+    return data ? [{ node, type, data }] : [];
+  });
 
-    if (seen && (seen.whole || !whole)) continue;
-
-    const data = linkedData(
-      row.type,
-      peer,
-      row,
-      row.data,
-      row.ownData ?? undefined,
-    );
-
-    if (data) adopted.set(key, { node: row.node, type: row.type, data, whole });
-  }
-
-  if (!adopted.size) return;
+  if (!adopted.length) return;
 
   await tx
     .insert(components)
-    .values([...adopted.values()].map(({ whole: _, ...row }) => row))
+    .values(adopted)
     .onConflictDoUpdate({
       target: [components.node, components.type],
       set: { data: sql`excluded.data` },

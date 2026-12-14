@@ -90,6 +90,8 @@ export const useDeckStore = defineStore("deck", () => {
     const id = slides.value[i]?.id;
     return id ? components.value.get(id) : undefined;
   };
+  const componentAt = (slideIndex: number, node: string, type: string) =>
+    componentsAt(slideIndex)?.find((c) => c.node === node && c.type === type);
 
   const currentTree = computed(() => treeAt(currentSlidesIndex.value));
   const currentComponents = computed(() =>
@@ -399,7 +401,9 @@ export const useDeckStore = defineStore("deck", () => {
     return undefined;
   }
 
-  function locateNode(id: string): { node: Tree; slideIndex: number } | null {
+  type Located = { node: Tree; slideIndex: number };
+
+  function locateNode(id: string): Located | null {
     const findIn = (i: number) => {
       const tree = treeAt(i);
       if (!tree?.id) return null;
@@ -436,14 +440,14 @@ export const useDeckStore = defineStore("deck", () => {
   function peersOf(
     id: string,
     channel: SyncChannel | null = null,
-    located: { node: Tree; slideIndex: number } | null = locateNode(id),
-  ): { node: Tree; slideIndex: number }[] {
+    located: Located | null = locateNode(id),
+  ): Located[] {
     if (!located) return [];
 
     const { reference: key, type } = located.node;
     if (!key || (channel && !syncs(located.node, channel))) return [];
 
-    const out: { node: Tree; slideIndex: number }[] = [];
+    const out: Located[] = [];
     slides.value.forEach((_, slideIndex) => {
       if (slideIndex === located.slideIndex) return;
 
@@ -1221,15 +1225,47 @@ export const useDeckStore = defineStore("deck", () => {
     return locateNode(id)?.node ?? null;
   }
 
+  const peerRows = (peers: Located[]) =>
+    peers.map(({ node: { id, path, unsynced }, slideIndex }) => ({
+      path,
+      unsynced,
+      rows: componentsAt(slideIndex)?.filter((c) => c.node === id) ?? [],
+    }));
+
+  const dataOf = (peers: ReturnType<typeof peerRows>, type: ComponentType) =>
+    peers.flatMap(({ path, unsynced, rows }) => {
+      const data = rows.find((c) => c.type === type)?.data;
+
+      return data ? [{ path, unsynced, data }] : [];
+    });
+
+  function takeShared(located: Located, types: Set<ComponentType>) {
+    if (!types.size) return;
+
+    const { node: target, slideIndex } = located;
+    const peers = peerRows(peersOf(target.id, null, located));
+
+    for (const type of types) {
+      const own = componentAt(slideIndex, target.id, type)?.data;
+      const data = adoptedData(type, target, dataOf(peers, type), own);
+
+      if (data) writeComponentAt(slideIndex, { node: target.id, type, data });
+    }
+  }
+
   function updateNode(
     id: string,
     patch: Partial<
-      Pick<NodeModel, "name" | "reference" | "unsynced" | "locked">
+      Pick<NodeModel, "name" | "reference" | "locked"> & {
+        unsynced: string[];
+      }
     >,
   ) {
-    const target = getNodeAsTree(id);
+    const located = locateNode(id);
 
-    if (!target || !isModuleUnlocked(target.type)) return;
+    if (!located || !isModuleUnlocked(located.node.type)) return;
+
+    const target = located.node;
 
     history.capture(target.slides);
 
@@ -1245,15 +1281,23 @@ export const useDeckStore = defineStore("deck", () => {
       const now = unsyncedOf(target);
       const added = now.filter((c) => !was.includes(c));
       const removed = was.filter((c) => !now.includes(c));
+      const spread = [...added, ...removed].filter(
+        (c) => !perSlideType(target, c),
+      );
+
+      takeShared(
+        located,
+        new Set(removed.flatMap((c) => perSlideType(target, c) ?? [])),
+      );
+
+      if (!spread.length) return;
 
       // Only the toggled channels spread, or a peer's own unlinks get overwritten.
-      for (const { node } of peersOf(id)) {
+      for (const { node } of peersOf(id, null, located)) {
         history.capture(node.slides);
-        node.unsynced = patch.unsynced && [
-          ...unsyncedOf(node).filter(
-            (c) => !removed.includes(c) && !added.includes(c),
-          ),
-          ...added,
+        node.unsynced = [
+          ...unsyncedOf(node).filter((c) => !spread.includes(c)),
+          ...spread.filter((c) => now.includes(c)),
         ];
         sync.enqueueNode(node.id);
       }
@@ -1545,17 +1589,16 @@ export const useDeckStore = defineStore("deck", () => {
 
   // Must pick peers like the server's adoptFromPeers.
   function withLivePeers(entry: ClipboardEntry) {
-    const fresh = entry.nodes.map((node) => ({
-      node,
-      peers: node.reference
-        ? peersOf(node.id, null, { node: node as Tree, slideIndex: -1 }).map(
-            (p) => p.node,
-          )
-        : [],
-    }));
+    const fresh = entry.nodes.map((node) => {
+      const peers = node.reference
+        ? peersOf(node.id, null, { node: node as Tree, slideIndex: -1 })
+        : [];
+
+      return { node, peers, first: peers[0]?.node };
+    });
 
     return {
-      nodes: fresh.map(({ node, peers: [first] }) =>
+      nodes: fresh.map(({ node, first }) =>
         first
           ? {
               ...node,
@@ -1565,21 +1608,26 @@ export const useDeckStore = defineStore("deck", () => {
             }
           : node,
       ),
-      components: fresh.flatMap(({ node, peers: [first, ...rest] }) => {
+      components: fresh.flatMap(({ node, peers, first }) => {
         const own = entry.components.filter((c) => c.node === node.id);
 
         if (!first) return own;
 
-        const theirs = [first, ...rest].flatMap((p) => componentsOf(p.id));
-        const types = new Set([...own, ...theirs].map((c) => c.type));
+        const theirs = peerRows(peers);
+        const types = new Set(
+          [...own, ...theirs.flatMap((p) => p.rows)].map((c) => c.type),
+        );
 
         return [...types].flatMap((type) => {
           const mine = own.find((o) => o.type === type);
-          const peer = theirs.find((t) => t.type === type);
-          const data =
-            peer && linkedData(type, first, first, peer.data, mine?.data);
+          const data = adoptedData(
+            type,
+            first,
+            dataOf(theirs, type),
+            mine?.data,
+          );
 
-          if (data) return [{ ...peer, node: node.id, data }];
+          if (data) return [{ type, node: node.id, data }];
 
           return mine ? [{ ...mine, node: node.id }] : [];
         });
@@ -1732,7 +1780,6 @@ export const useDeckStore = defineStore("deck", () => {
     if (isNodeLocked(located?.node)) return;
 
     const stateless = isStateless(component.type);
-    const slideIndex = located?.slideIndex ?? currentSlidesIndex.value;
 
     const state = stateless
       ? BASE_STATE
@@ -1795,7 +1842,19 @@ export const useDeckStore = defineStore("deck", () => {
         );
     }
 
-    writeComponentAt(slideIndex, component);
+    updateStored(component, located);
+  }
+
+  function updateStored(
+    component: ComponentModel,
+    located = locateNode(component.node),
+  ) {
+    if (isNodeLocked(located?.node)) return;
+
+    writeComponentAt(
+      located?.slideIndex ?? currentSlidesIndex.value,
+      component,
+    );
 
     if (!located) return;
 
@@ -1805,7 +1864,7 @@ export const useDeckStore = defineStore("deck", () => {
         located.node,
         node,
         component.data,
-        getComponent(node.id, component.type)?.data,
+        componentAt(slideIndex, node.id, component.type)?.data,
       );
 
       if (data)
@@ -1828,10 +1887,7 @@ export const useDeckStore = defineStore("deck", () => {
     const located = locateNode(nodeId);
     if (!located || !canAttach(located.node.type, type)) return;
 
-    const present = componentsAt(located.slideIndex)?.some(
-      (c) => c.node === nodeId && c.type === type,
-    );
-    if (present) return;
+    if (componentAt(located.slideIndex, nodeId, type)) return;
 
     updateComponent({
       node: nodeId,
@@ -2026,6 +2082,7 @@ export const useDeckStore = defineStore("deck", () => {
     selectAll,
     reorderNodes,
     updateComponent,
+    updateStored,
     addComponent,
     patchAnimation,
     animatedComponents,
