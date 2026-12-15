@@ -47,6 +47,19 @@ export function checkPatch(
   return null;
 }
 
+// The edit that putting `value` at `path` stands for. A paint turns on.
+export function patchAt(
+  data: Record<string, any>,
+  path: string[],
+  value: unknown,
+): Record<string, unknown> {
+  const [field, ...rest] = path as [string, ...string[]];
+
+  return rest.join(".") === "value" && data[field]?.type
+    ? { [field]: { type: "colour", value } }
+    : setNested({}, path, value);
+}
+
 // Track keys skip the tool's parse, so ranges are checked here.
 function schemaProblem(
   component: ComponentType,

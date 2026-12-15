@@ -86,6 +86,11 @@ export const fonts = [
 
 export const FONT_CATALOGUE: ReadonlySet<string> = new Set<string>(fonts);
 
+export const fontProblem = (font: string, used: ReadonlySet<string>) =>
+  FONT_CATALOGUE.has(font) || used.has(font)
+    ? undefined
+    : `${font} isn't a Quartz font or one this deck uses; pick a listed family`;
+
 export function fontsIn(
   rows: readonly { type: ComponentType; data: Record<string, any> }[],
 ): string[] {

@@ -4,44 +4,10 @@ import { planFields } from "~~/server/mcp/edit";
 import { linkedRootMode, planTree } from "~~/server/mcp/build";
 import { withPeers } from "~~/server/mcp/derived";
 import { readTree } from "~~/server/mcp/read";
+import { deckScope } from "~~/server/mcp/variables";
+import { node, registerCore, row } from "./coreTypes";
 
-const modules = import.meta.glob(
-  "~/modules/core/{nodes,components}/*/data.ts",
-  {
-    eager: true,
-    import: "default",
-  },
-) as Record<string, any>;
-
-beforeAll(() => {
-  const all = Object.entries(modules);
-
-  registerTypeData({
-    nodeTypes: all.filter(([p]) => p.includes("/nodes/")).map(([, m]) => m),
-    componentTypes: all
-      .filter(([p]) => p.includes("/components/"))
-      .map(([, m]) => m),
-  });
-});
-
-const node = (id: string, over: Partial<NodeModel> = {}): NodeModel => ({
-  id,
-  slides: "s1",
-  name: id,
-  type: "core.text",
-  path: `root.${id}`,
-  sort_order: 0,
-  reference: null,
-  unsynced: null,
-  locked: false,
-  ...over,
-});
-
-const row = (
-  id: string,
-  type: ComponentRow["type"],
-  data: Record<string, any>,
-): ComponentRow => ({ node: id, type, data });
+beforeAll(registerCore);
 
 const parent = {
   path: "root",
@@ -593,11 +559,16 @@ describe("events", () => {
 });
 
 describe("readTree", () => {
+  const read = (nodes: NodeModel[], rows: ComponentRow[]) => {
+    const loaded = { deck: { title: "" }, slides: [], nodes, rows };
+
+    return readTree(nodes, rows, new Map([["s1", 0]]), deckScope(loaded));
+  };
+
   it("lists the optional components a node can still take", () => {
-    const [slide] = readTree(
+    const [slide] = read(
       [node("t", { path: "root" })],
       [row("t", "core.event", { handlers: [] })],
-      new Map([["s1", 0]]),
     );
 
     expect(slide!.nodes[0]!.canAdd).toContain("core.animation");
@@ -606,10 +577,9 @@ describe("readTree", () => {
 
   it("shows a slide's guides only once they are set", () => {
     const layoutOf = (data: object) =>
-      readTree(
+      read(
         [node("r", { path: "root", type: "core.group" })],
         [row("r", "core.layout", data)],
-        new Map([["s1", 0]]),
       )[0]!.nodes[0]!.fields["core.layout"]!;
     const guides = { show: true, top: 50 };
 

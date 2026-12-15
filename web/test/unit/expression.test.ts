@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 describe("parse", () => {
   it("reads a hex colour as a literal, not a comment or an error", () => {
@@ -227,5 +227,36 @@ describe("resolveSource", () => {
 
   it("reports a parse error from inside a hole", () => {
     expect(resolveSource("{{ 1 + }}", scope)).toMatchObject({ ok: false });
+  });
+
+  // Each level uses the one below twice, so unshared work doubles per level.
+  const doubling = (kind: VariableKind, first: string) =>
+    buildScope(
+      [
+        Array.from({ length: 16 }, (_, i) => ({
+          name: `v${i}`,
+          kind,
+          expression: i ? `{{ v${i - 1} + v${i - 1} }}` : first,
+        })),
+      ],
+      {},
+    );
+
+  it("resolves each variable once", () => {
+    const scope = doubling("number", "1");
+    const lookups = vi.spyOn(scope, "variable");
+
+    expect(resolveSource("{{ v15 }}", scope)).toEqual({
+      ok: true,
+      value: 2 ** 15,
+    });
+    expect(lookups.mock.calls.length).toBeLessThan(40);
+  });
+
+  it("refuses text that grows past any slide", () => {
+    expect(resolveSource("{{ v15 }}", doubling("string", "ab"))).toEqual({
+      ok: false,
+      error: "Text is too long",
+    });
   });
 });

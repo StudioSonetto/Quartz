@@ -1,3 +1,5 @@
+import { variableReason, type DeckScope } from "./variables";
+
 export type TextNode = NodeModel & { slide: number };
 
 type Run = { text: string; marks?: Record<string, unknown> };
@@ -12,10 +14,13 @@ const typographyByNode = (rows: ComponentRow[]) =>
 const runsOf = (content: unknown): Run[] =>
   Array.isArray(content) ? content : [{ text: String(content ?? "") }];
 
-function lockReason(node: NodeModel, row?: ComponentRow) {
+function lockReason(node: NodeModel, row?: ComponentRow, scope?: DeckScope) {
   if (node.type !== "core.text") return "not a text box";
   if (node.locked) return "locked in Quartz";
-  if (row?.data.$bind?.content) return "bound to a variable";
+
+  const source = row?.data[BIND_KEY]?.content;
+
+  if (source) return variableReason(node, source, scope);
 }
 
 export function outline(nodes: TextNode[], rows: ComponentRow[]) {
@@ -51,6 +56,7 @@ export function planText(
   nodes: NodeModel[],
   rows: ComponentRow[],
   edits: { node: string; text: string }[],
+  scope?: DeckScope,
 ) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const typography = typographyByNode(rows);
@@ -60,7 +66,7 @@ export function planText(
   for (const [id, text] of new Map(edits.map((e) => [e.node, e.text]))) {
     const node = byId.get(id);
     const row = typography.get(id);
-    const reason = node ? lockReason(node, row) : "not in this deck";
+    const reason = node ? lockReason(node, row, scope) : "not in this deck";
 
     if (reason) {
       skipped.push({ node: id, reason });

@@ -16,8 +16,6 @@ export function componentPatches() {
     .describe("component type → the fields to set");
 }
 
-export type Patches = z.infer<ReturnType<typeof componentPatches>>;
-
 export function buildNode(
   patches: ReturnType<typeof componentPatches>,
 ): z.ZodType<BuildNode> {

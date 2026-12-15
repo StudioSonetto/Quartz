@@ -1,19 +1,3 @@
-function keyedPatch(node: NodeType, track: Track, value: unknown) {
-  const [field, ...rest] = track.path as [string, ...string[]];
-  const whole = effectiveDefaults(node, track.type)[field];
-
-  if (!rest.length || !isPlainObject(whole)) return { [field]: value };
-
-  const next = setNested(whole, rest, value);
-
-  return {
-    [field]:
-      "type" in next && typeof value === "string"
-        ? { ...next, type: "colour" }
-        : next,
-  };
-}
-
 const trackKey = (track: Track) => `${track.type}:${track.path.join(".")}`;
 
 // Each key is checked as the edit it stands for.
@@ -32,7 +16,7 @@ function trackProblem(node: NodeType, track: Track) {
     const edit = checkAiPatch(
       node,
       track.type,
-      keyedPatch(node, track, key.value),
+      patchAt(effectiveDefaults(node, track.type), track.path, key.value),
     );
 
     if (edit) return edit;

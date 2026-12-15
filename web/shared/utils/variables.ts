@@ -16,6 +16,7 @@ export function buildScope(
   builtins: Record<string, Value>,
 ): Scope {
   return {
+    resolved: new Map(),
     variable(name) {
       for (const level of chain) {
         const found = level.find((entry) => entry.name === name);
@@ -311,10 +312,14 @@ export function renameAcross(
   return changed;
 }
 
-export function usesVariable(source: string, name: string): boolean {
-  return holeSources(source).some((inner) => {
+export function variablesIn(source: string): string[] {
+  return holeSources(source).flatMap((inner) => {
     const ast = parse(inner);
 
-    return !isParseError(ast) && dependencies(ast).includes(name);
+    return isParseError(ast) ? [] : dependencies(ast);
   });
+}
+
+export function usesVariable(source: string, name: string): boolean {
+  return variablesIn(source).includes(name);
 }

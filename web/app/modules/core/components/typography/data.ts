@@ -1,5 +1,5 @@
 // A bare `fonts` is the DOM's document.fonts global, not the catalogue.
-import { FONT_CATALOGUE, fonts } from "~~/shared/utils/fonts";
+import { fontProblem, fonts } from "~~/shared/utils/fonts";
 
 const boxMarks = {
   font: z
@@ -63,12 +63,11 @@ export default {
     check: (_node, patch, deck) => {
       if (!deck) return;
 
-      const unknown = usedFonts(patch).find(
-        (font) => font && !FONT_CATALOGUE.has(font) && !deck.fonts.has(font),
-      );
+      for (const font of usedFonts(patch)) {
+        const problem = font && fontProblem(font, deck.fonts);
 
-      if (unknown)
-        return `${unknown} isn't a Quartz font or one this deck uses; pick a listed family`;
+        if (problem) return problem;
+      }
     },
     schema: z.object({
       content: z
