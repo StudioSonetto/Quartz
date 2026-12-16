@@ -1,5 +1,6 @@
 import type { ComponentRow } from "../utils/peers";
 import { lockReason } from "./lock";
+import { readStates } from "./states";
 import type { DeckScope } from "./variables";
 
 type Bound = { source: string } & ({ value: Value } | { error: string });
@@ -17,6 +18,8 @@ export interface ReadNode {
   fields: Partial<Record<ComponentType, Record<string, unknown>>>;
   variables?: { name: string; kind: VariableKind; value: string }[];
   bound?: Record<string, Bound>;
+  states?: ReturnType<typeof readStates>["states"];
+  timeline?: ReturnType<typeof readStates>["timeline"];
   locked?: string;
   canAdd?: ComponentType[];
   children: ReadNode[];
@@ -55,9 +58,7 @@ export function readTree(
           visible.map((key) => [key, row.data[key]]),
         );
 
-      const binds: Record<string, string> = row.data[BIND_KEY] ?? {};
-
-      for (const [path, source] of Object.entries(binds)) {
+      for (const [path, source] of Object.entries(bindsOf(row.data))) {
         if (!listed.includes(path.split(".")[0]!)) continue;
 
         const result = resolveSource(source, scope.scope(node));
@@ -81,6 +82,7 @@ export function readTree(
       fields,
       ...(variables.length ? { variables } : {}),
       ...(Object.keys(bound).length ? { bound } : {}),
+      ...readStates(byNode.get(node.id) ?? [], node.type),
       ...(locked ? { locked } : {}),
       ...(canAdd.length ? { canAdd } : {}),
       children: node.children.map(read),

@@ -55,13 +55,7 @@ describe("planFields", () => {
     expect(skipped[0]!.reason).toBe("core.typography.$bind isn't writable");
   });
 
-  it("names a state override or a binding as the reason", () => {
-    const withState = [
-      ...rows,
-      row("a", "core.base", {
-        states: { hover: { overrides: { "core.typography": { size: 50 } } } },
-      }),
-    ];
+  it("names a binding as the reason", () => {
     const bound = [
       row("a", "core.typography", {
         content: "",
@@ -70,11 +64,6 @@ describe("planFields", () => {
       }),
     ];
 
-    expect(
-      planFields(nodes, withState, [
-        { node: "a", component: "core.typography", patch: { size: 40 } },
-      ]).skipped[0]!.reason,
-    ).toBe("core.typography.size: overridden by a state — change it in Quartz");
     expect(
       planFields(nodes, bound, [
         { node: "a", component: "core.typography", patch: { content: "x" } },
@@ -170,28 +159,22 @@ describe("planFields", () => {
     ).toEqual([1, 1]);
   });
 
-  it("carries an edit into state copies that still match the base", () => {
-    const withState = [
-      ...rows,
-      row("a", "core.base", {
-        states: {
-          hover: {
-            overrides: { "core.typography": { content: "Hi", size: 50 } },
-          },
-        },
-      }),
-    ];
-
-    const { write, skipped } = planFields(nodes, withState, [
-      { node: "a", component: "core.typography", patch: { content: "Hello" } },
-    ]);
-    const base = write.find((w) => w.type === "core.base");
+  it("changes Default under a state that sets the field", () => {
+    const { write, skipped } = planFields(
+      nodes,
+      [
+        ...rows,
+        row("a", "core.base", {
+          states: { hover: { overrides: { "core.typography": { size: 50 } } } },
+        }),
+      ],
+      [{ node: "a", component: "core.typography", patch: { size: 40 } }],
+    );
 
     expect(skipped).toEqual([]);
-    expect(base!.data.states.hover.overrides["core.typography"]).toEqual({
-      content: "Hello",
-      size: 50,
-    });
+    expect(write.map((r) => [r.type, r.data.size])).toEqual([
+      ["core.typography", 40],
+    ]);
   });
 
   it("writes a typography edit on a linked, synced text box", () => {
@@ -622,30 +605,6 @@ describe("events", () => {
     expect(skipped).toEqual([]);
     expect(write[0]!.data.handlers).toEqual([
       { on: "click", action: "animate" },
-    ]);
-  });
-
-  it("refuses state actions", () => {
-    const { skipped } = planFields(
-      text,
-      [],
-      [handlers([{ on: "click", action: "setState", state: "a" }])],
-    );
-
-    expect(skipped[0]!.reason).toContain("handlers");
-  });
-
-  it("keeps the user's state handlers", () => {
-    const own = { on: "hover", action: "toggleState", state: "a" };
-    const { write } = planFields(
-      text,
-      [row("t", "core.event", { handlers: [own] })],
-      [handlers([{ on: "click", action: "nextSlide" }])],
-    );
-
-    expect(write[0]!.data.handlers).toEqual([
-      own,
-      { on: "click", action: "nextSlide" },
     ]);
   });
 

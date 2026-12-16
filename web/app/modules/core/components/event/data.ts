@@ -1,5 +1,3 @@
-const stateActions: readonly string[] = ["setState", "toggleState"];
-
 export default {
   type: "core.event",
   optional: true,
@@ -11,10 +9,26 @@ export default {
           z.object({
             on: z
               .enum(EVENT_TRIGGERS)
-              .describe("enter fires when the slide opens"),
+              .describe(
+                "enter fires when the slide opens; hover fires each time the pointer comes in, and nothing fires when it leaves",
+              ),
             action: z
-              .enum(["animate", "seek", "nextSlide", "prevSlide", "goToSlide"])
-              .describe("animate plays the slide's clock"),
+              .enum(EVENT_ACTIONS)
+              .describe(
+                "animate plays the slide's clock; toggleState enters a state, and the next time returns to Default; setState enters it and stays",
+              ),
+            state: z
+              .string()
+              .optional()
+              .describe(
+                'one of this node\'s states, for setState and toggleState; "" is Default',
+              ),
+            duration: z
+              .number()
+              .int()
+              .min(0)
+              .optional()
+              .describe("ms the move to that state takes; default 400"),
             key: z.string().optional().describe("the key, when on is key"),
             time: z
               .number()
@@ -31,20 +45,8 @@ export default {
           }),
         )
         .describe(
-          "what this node does on a trigger. A slide plays its clock when it opens unless some node on it has an animate handler; add one to start on a click instead. Writing handlers replaces yours; state handlers stay.",
+          "what this node does on a trigger. A slide plays its clock when it opens unless some node on it has an animate handler; add one to start on a click instead. Writing handlers replaces all of them.",
         ),
     }),
-    keep: (stored, patch) => {
-      if (!patch.handlers) return patch;
-
-      const states = ((stored.handlers ?? []) as { action: string }[]).filter(
-        (handler) => stateActions.includes(handler.action),
-      );
-
-      return {
-        ...patch,
-        handlers: [...states, ...(patch.handlers as object[])],
-      };
-    },
   },
 } satisfies ComponentTypeData;

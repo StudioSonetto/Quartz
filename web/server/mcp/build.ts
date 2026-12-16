@@ -1,4 +1,5 @@
 import type { ComponentRow } from "../utils/peers";
+import { handlerProblem } from "./states";
 
 export interface BuildNode {
   type: NodeType;
@@ -42,7 +43,9 @@ export function planTree(
 
       if (!aiHolds(item.type, type)) return noComponent(item.type, type);
 
-      const error = checkAiPatch(item.type, type, patch, deck);
+      const error =
+        checkAiPatch(item.type, type, patch, deck) ??
+        handlerProblem(undefined, patch.handlers);
 
       if (error) return error;
     }

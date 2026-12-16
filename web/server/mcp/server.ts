@@ -20,6 +20,7 @@ import {
   type Edit,
 } from "./edit";
 import { readTree } from "./read";
+import { planStates } from "./states";
 import { deckScope, planVariables, variableNames } from "./variables";
 import {
   buildNode,
@@ -67,6 +68,8 @@ const failure = (error: unknown) => ({
 });
 
 const deckId = z.string().uuid().describe("a deck id from list_decks");
+
+const stateName = z.string().trim().min(1).max(32);
 
 const touch = (tx: Pick<Tx, "update">, deck: string) =>
   tx.update(decks).set({ last_modified: new Date() }).where(eq(decks.id, deck));
@@ -357,6 +360,7 @@ export function buildServer(event: H3Event, userId: string) {
       "Read a deck: its slides as node trees, each node with the fields you may change, any read-only ones, and `canAdd`, the optional components writing to would add, plus `assets`, the only valid core.media src values.",
       readOnlySentence(),
       "A node's `variables` are the values it declares for itself and every node inside it: fill them with set_variables. `bound` lists fields that follow variables, with what they show now; the value in `fields` is hidden while they do.",
+      "`states` are poses a node can take, each listing only what differs from `fields`, its Default look; `timeline` says when it moves between them. Change both with set_states.",
       "`builtins` are values any `{{ }}` can use: slides.index is the slide's 0-based index, so a slide number is {{ slides.index + 1 }}.",
       "A node with `locked` can't be changed; tell the user why.",
     ]
@@ -603,6 +607,93 @@ export function buildServer(event: H3Event, userId: string) {
   );
 
   tool(
+    "set_states",
+    [
+      "Give nodes states and say when they play. A state is a pose that stores only what differs from the node's Default look, so changing Default later still shows through.",
+      "`timeline` moves the node between its poses on the slide's clock, and a pose holds until the next move; sending it replaces the node's whole timeline but leaves its tracks.",
+      "Use states for things that move between a few looks: for an entrance, make a state for the look before it arrives, start in it and move to Default. Use core.animation tracks for spins, loops and counters. A state hides a track on any field it changes.",
+      "To react to a hover or click, add the state here, then a toggleState handler on core.event with set_fields.",
+      "An edit with a problem is left out whole and comes back in `skipped` with a reason to tell the user.",
+    ].join(" "),
+    {
+      deck: deckId,
+      edits: z
+        .array(
+          z.object({
+            node: z.string().uuid(),
+            set: z
+              .array(
+                z.object({
+                  name: stateName,
+                  easing: easingSchema.optional(),
+                  components: z
+                    .record(z.record(z.unknown()))
+                    .optional()
+                    .describe(
+                      'what the state looks like, with the fields and rules of set_fields, e.g. {"core.transform": {"scale": 1.1}}; merged into what it already changes',
+                    ),
+                  reset: z
+                    .array(z.string())
+                    .optional()
+                    .describe(
+                      'fields that should follow Default again, e.g. "core.transform.scale"',
+                    ),
+                }),
+              )
+              .optional()
+              .describe("states to add or change"),
+            remove: z
+              .array(stateName)
+              .optional()
+              .describe("states to delete, with their moves and handlers"),
+            timeline: z
+              .object({
+                start: z
+                  .string()
+                  .optional()
+                  .describe('the pose it begins in; default "Default"'),
+                moves: z.array(
+                  z.object({
+                    state: z.string().describe('a state, or "Default"'),
+                    at: z
+                      .number()
+                      .int()
+                      .min(0)
+                      .describe("ms the move starts, on a 10 ms grid"),
+                    length: z
+                      .number()
+                      .int()
+                      .min(TIME_STEP)
+                      .describe("ms the move takes; 400 suits most"),
+                    easing: easingSchema
+                      .optional()
+                      .describe("default the state's easing"),
+                  }),
+                ),
+              })
+              .optional(),
+          }),
+        )
+        .min(1),
+    },
+    async ({ deck, edits }) => {
+      const loaded = await loadForEdit(userId, deck);
+      const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+      const { write, skipped } = planStates(
+        loaded.nodes,
+        loaded.rows,
+        edits,
+        paid,
+        aiDeck(loaded),
+      );
+
+      await saveFields(loaded, write);
+
+      return { written: edits.length - skipped.length, skipped };
+    },
+  );
+
+  tool(
     "set_text",
     "Replace the text of text boxes, keeping each box's styling. Stay near each box's current length so the layout holds. Boxes that can't be changed come back in `skipped` with a reason to tell the user.",
     {
@@ -625,7 +716,10 @@ export function buildServer(event: H3Event, userId: string) {
         patch: { content: plain.get(row.node)! },
       }));
       const fields = planFields(loaded.nodes, rows, flat);
-      const write = fields.write.map((row) => keepMarks(row, plain, runs));
+      const write = fields.write.map((row) => ({
+        ...row,
+        data: { ...row.data, content: runs.get(row.node) },
+      }));
 
       await saveFields(loaded, write, flat, fields.cleared);
 
@@ -802,36 +896,4 @@ export function buildServer(event: H3Event, userId: string) {
   );
 
   return server;
-}
-
-// A state copy of the old text gets the new text with the box's own marks.
-function keepMarks(
-  row: ComponentRow,
-  plain: Map<string, string>,
-  runs: Map<string, unknown>,
-): ComponentRow {
-  const content = runs.get(row.node);
-
-  if (row.type === "core.typography")
-    return { ...row, data: { ...row.data, content } };
-
-  if (row.type !== "core.base") return row;
-
-  const states = { ...row.data.states };
-
-  for (const [name, state] of Object.entries<any>(states)) {
-    const copy = state?.overrides?.["core.typography"];
-
-    if (copy?.content !== plain.get(row.node)) continue;
-
-    states[name] = {
-      ...state,
-      overrides: {
-        ...state.overrides,
-        "core.typography": { ...copy, content },
-      },
-    };
-  }
-
-  return { ...row, data: { ...row.data, states } };
 }

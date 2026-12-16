@@ -304,23 +304,6 @@ describe("binding fields", () => {
     }
   });
 
-  it("carries a changed bind into a state's copy of the old one", () => {
-    const base = row("a", "core.base", {
-      states: {
-        hover: { overrides: { "core.typography": { ...boundRow.data } } },
-      },
-    });
-    const { write } = plan("a", { "core.typography.colour": "" }, {}, [
-      boundRow,
-      base,
-    ]);
-    const saved = write.find((r) => r.type === "core.base")!;
-
-    expect(
-      saved.data.states.hover.overrides["core.typography"].$bind,
-    ).toBeUndefined();
-  });
-
   it.each([
     ["a", "core.typography.content", "{{ near }}", "Unknown variable"],
     ["a", "core.typography.size", "Year {{ year }}", "Expected number"],
@@ -336,21 +319,14 @@ describe("binding fields", () => {
     expect(reason(id, { [path]: source })).toContain(expected);
   });
 
-  it("refuses a field that's animated, in a state or also given a value", () => {
+  it("refuses a field that's animated or also given a value", () => {
     const bind = { "core.typography.colour": "{{ accent }}" };
     const animated = row("a", "core.animation", {
       tracks: [{ type: "core.typography", path: ["colour"], keys: [] }],
     });
-    const state = row("a", "core.base", {
-      states: {
-        hover: { overrides: { "core.typography": { colour: "#222222" } } },
-      },
-    });
-
     expect(reason("a", bind, {}, [animated])).toContain(
       "animated — remove its track before binding it",
     );
-    expect(reason("a", bind, {}, [state])).toContain("overridden by a state");
     expect(
       plan("a", bind, { "core.typography": { colour: "#333333" } }).skipped,
     ).toContainEqual({

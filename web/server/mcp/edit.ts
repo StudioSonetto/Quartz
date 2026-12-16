@@ -1,5 +1,6 @@
 import type { ComponentRow } from "../utils/peers";
 import { lockReason } from "./lock";
+import { handlerProblem } from "./states";
 import {
   deckScope,
   variableReason,
@@ -50,7 +51,7 @@ export const editedFields = ({ patch, bind = {} }: Edit) => [
   ...new Set([...Object.keys(patch), ...Object.keys(bind).map(topOf)]),
 ];
 
-function valueAt(data: unknown, path: string) {
+export function valueAt(data: unknown, path: string) {
   return path
     .split(".")
     .reduce<unknown>(
@@ -96,29 +97,6 @@ function checkBind(
   return isPlainObject(paint) && "type" in paint ? { paint: patch } : {};
 }
 
-function stateCopies(base: ComponentRow | undefined, type: ComponentType) {
-  const states: Record<string, any> = base?.data.states ?? {};
-
-  return Object.entries(states).flatMap(([name, state]) => {
-    const copy = state?.overrides?.[type];
-
-    return isPlainObject(copy) ? [{ name, copy }] : [];
-  });
-}
-
-function hiddenReason(
-  row: ComponentRow,
-  field: string,
-  base?: ComponentRow,
-): string | undefined {
-  const overridden = stateCopies(base, row.type).some(
-    ({ copy }) =>
-      Object.hasOwn(copy, field) && !deepEqual(copy[field], row.data[field]),
-  );
-
-  if (overridden) return "overridden by a state — change it in Quartz";
-}
-
 function trackedReason(
   type: ComponentType,
   field: string,
@@ -138,7 +116,7 @@ function boundReason(
   node: NodeModel,
   scope?: DeckScope,
 ) {
-  const binds: Record<string, string> = row.data[BIND_KEY] ?? {};
+  const binds = bindsOf(row.data);
   const path = Object.keys(binds).find(
     (key) =>
       topOf(key) === field && valueAt({ [field]: value }, key) !== undefined,
@@ -147,36 +125,20 @@ function boundReason(
   return path && variableReason(node, binds[path]!, scope);
 }
 
-function carryThrough(
-  base: ComponentRow,
-  type: ComponentType,
-  before: Record<string, any>,
-  after: Record<string, any>,
-  fields: string[],
-): ComponentRow | undefined {
-  const states = { ...base.data.states };
-  let changed = false;
+export function boxOf(
+  nodes: NodeModel[],
+  node: NodeModel,
+  layoutOf: (id: string) => ComponentRow | undefined,
+) {
+  const above = parentPath(node.path);
+  const parent = nodes.find(
+    (other) => other.slides === node.slides && other.path === above,
+  );
 
-  for (const { name, copy } of stateCopies(base, type)) {
-    const stale = fields.filter(
-      (field) =>
-        Object.hasOwn(copy, field) && deepEqual(copy[field], before[field]),
-    );
-
-    if (!stale.length) continue;
-
-    const updated = { ...copy };
-
-    for (const field of stale) updated[field] = after[field];
-
-    states[name] = {
-      ...states[name],
-      overrides: { ...states[name].overrides, [type]: updated },
-    };
-    changed = true;
-  }
-
-  return changed ? { ...base, data: { ...base.data, states } } : undefined;
+  return {
+    free: isFreeLayout(layoutOf(node.id)?.data.mode),
+    inGrid: !!parent && layoutOf(parent.id)?.data.mode === "grid",
+  };
 }
 
 export const aiDeck = (loaded: LoadedDeck): ConnectorDeck => ({
@@ -184,7 +146,10 @@ export const aiDeck = (loaded: LoadedDeck): ConnectorDeck => ({
   scope: deckScope(loaded),
 });
 
-const movesRoot = (component: ComponentType, patch: Record<string, unknown>) =>
+export const movesRoot = (
+  component: ComponentType,
+  patch: Record<string, unknown>,
+) =>
   component === "core.transform" ||
   (component === "core.animation" &&
     Array.isArray(patch.tracks) &&
@@ -232,21 +197,6 @@ export function planFields(
   const rowFor = (node: string, type: ComponentType) =>
     write.get(componentKey(node, type)) ?? stored.get(componentKey(node, type));
 
-  const modeOf = (id?: string) =>
-    id ? rowFor(id, "core.layout")?.data.mode : undefined;
-
-  function boxless(node: NodeModel) {
-    const above = parentPath(node.path);
-    const parent = nodes.find(
-      (other) => other.slides === node.slides && other.path === above,
-    );
-
-    return {
-      free: isFreeLayout(modeOf(node.id)),
-      inGrid: modeOf(parent?.id) === "grid",
-    };
-  }
-
   function refusalFor({ node: id, component, patch, bind = {} }: Edit) {
     const node = byId.get(id);
 
@@ -269,7 +219,10 @@ export function planFields(
     if (both)
       return `${component}: send a value or a bind for ${both}, not both`;
 
-    return checkAiPatch(node.type, component, patch, deck) ?? undefined;
+    return (
+      checkAiPatch(node.type, component, patch, deck) ??
+      handlerProblem(rowFor(id, "core.base")?.data, patch.handlers)
+    );
   }
 
   for (const edit of edits) {
@@ -286,20 +239,19 @@ export function planFields(
     const data =
       rowFor(id, component)?.data ?? effectiveDefaults(node.type, component);
     const source = { node: id, type: component, data };
-    const base = rowFor(id, "core.base");
     const anim = rowFor(id, "core.animation");
     const visible: Record<string, unknown> = {};
-    const box = component === "core.transform" ? boxless(node) : undefined;
-    const hiddenBy = (field: string) => hiddenReason(source, field, base);
+    const box =
+      component === "core.transform"
+        ? boxOf(nodes, node, (other) => rowFor(other, "core.layout"))
+        : undefined;
     const boxedBy = (field: string) =>
       box && boxlessReason(field, box.free, box.inGrid);
     let bound = data;
 
     for (const [field, value] of Object.entries(patch)) {
       const reason =
-        hiddenBy(field) ??
-        boundReason(source, field, value, node, deck?.scope) ??
-        boxedBy(field);
+        boundReason(source, field, value, node, deck?.scope) ?? boxedBy(field);
 
       if (reason)
         skipped.push({ node: id, reason: `${component}.${field}: ${reason}` });
@@ -309,9 +261,7 @@ export function planFields(
     for (const [path, expression] of Object.entries(bind)) {
       const field = topOf(path);
       const hidden =
-        (expression &&
-          (trackedReason(component, field, anim) ?? hiddenBy(field))) ||
-        boxedBy(field);
+        (expression && trackedReason(component, field, anim)) || boxedBy(field);
       const checked = hidden
         ? { problem: `${component}.${path}: ${hidden}` }
         : checkBind(node, source, path, expression, deck);
@@ -342,10 +292,6 @@ export function planFields(
       !deepEqual(data[derived.field], next[derived.field])
     )
       cleared.add(id);
-
-    const carried = base && carryThrough(base, component, data, next, fields);
-
-    if (carried) write.set(componentKey(id, "core.base"), carried);
   }
 
   return { write: [...write.values()], skipped, cleared: [...cleared] };
