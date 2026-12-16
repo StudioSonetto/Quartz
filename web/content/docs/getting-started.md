@@ -14,14 +14,14 @@ Everything is subject to change, and sorry that it looks ugly.
 
 Everything on a slide is a **node**. Click **New node** at the top of the Hierarchy.
 
-| Node       | What it is                      |
-| ---------- | ------------------------------- |
-| Text       | Words. Double-click to edit.    |
-| Image      | A picture from your assets.     |
+| Node       | What it is                             |
+| ---------- | -------------------------------------- |
+| Text       | Words. Double-click to edit.           |
+| Image      | A picture from your assets.            |
 | Shape      | A rectangle, ellipse, line or polygon. |
-| Code Block | Code with colours.              |
-| Group      | A box that holds other nodes.   |
-| 3D Canvas  | A 3D scene. See [3D](#3d).      |
+| Code Block | Code with colours.                     |
+| Group      | A box that holds other nodes.          |
+| 3D Canvas  | A 3D scene. See [3D](#3d).             |
 
 ## Move things
 
@@ -77,7 +77,15 @@ Same logo on every slide? Give the nodes the same name in **Base → reference**
 
 ## States
 
-A state is another look for a node, like "big". Add one in **Base → states**.
+A state is another look for a node, like "big". It stores only what you change, so the rest follows **Default**.
+
+1. Add one in **Base → states**.
+2. Change the node. The label shows which state you're editing.
+3. Click **Default** to go back.
+
+To reset a change, open the state and click reset next to it.
+
+To play a state, click **Place**. It becomes a bar on the timeline: drag it to move it, drag its ends to change its length, or click it to edit the state. **Start** makes the node begin in that state. You can also use an **Event**.
 
 ## Animation
 
@@ -104,52 +112,52 @@ Click the **run** button at the top, then **Confirm** under **Local**.
 
 ### Editor
 
-| Shortcut                | What it does      |
-| ----------------------- | ----------------- |
-| Mod + K                 | Command palette   |
-| Mod + Z                 | Undo              |
-| Mod + Shift + Z / Mod + Y | Redo            |
-| Mod + A                 | Select all        |
-| Mod + C / X / V         | Copy / cut / paste |
-| Mod + D                 | Duplicate         |
-| Mod + G                 | Group             |
-| Mod + Shift + G         | Ungroup           |
-| Mod + Shift + L         | Lock / unlock     |
-| Backspace / Delete      | Delete            |
-| Esc                     | Deselect          |
-| ← / →                   | Previous / next slide |
-| P                       | Pen               |
-| A                       | Point             |
+| Shortcut                  | What it does          |
+| ------------------------- | --------------------- |
+| Mod + K                   | Command palette       |
+| Mod + Z                   | Undo                  |
+| Mod + Shift + Z / Mod + Y | Redo                  |
+| Mod + A                   | Select all            |
+| Mod + C / X / V           | Copy / cut / paste    |
+| Mod + D                   | Duplicate             |
+| Mod + G                   | Group                 |
+| Mod + Shift + G           | Ungroup               |
+| Mod + Shift + L           | Lock / unlock         |
+| Backspace / Delete        | Delete                |
+| Esc                       | Deselect              |
+| ← / →                     | Previous / next slide |
+| P                         | Pen                   |
+| A                         | Point                 |
 
 ### Canvas
 
-| Shortcut                | What it does            |
-| ----------------------- | ----------------------- |
-| Arrows                  | Nudge by 1              |
-| Shift + arrows          | Nudge by 10             |
-| Shift + click           | Add to selection        |
-| Shift + drag corner     | Resize, keep shape      |
-| Ctrl + drag corner      | Rotate                  |
-| Double-click text       | Edit text               |
-| Esc                     | Stop editing text       |
+| Shortcut            | What it does       |
+| ------------------- | ------------------ |
+| Arrows              | Nudge by 1         |
+| Shift + arrows      | Nudge by 10        |
+| Shift + click       | Add to selection   |
+| Shift + drag corner | Resize, keep shape |
+| Ctrl + drag corner  | Rotate             |
+| Double-click text   | Edit text          |
+| Esc                 | Stop editing text  |
 
 ### Pen
 
-| Shortcut             | What it does          |
-| -------------------- | --------------------- |
-| Enter                | Finish shape          |
-| Esc                  | Finish, or leave Pen  |
-| Shift + drag         | Straight lines        |
-| Alt + drag handle    | Bend one side         |
-| Backspace / Delete   | Delete points         |
+| Shortcut           | What it does         |
+| ------------------ | -------------------- |
+| Enter              | Finish shape         |
+| Esc                | Finish, or leave Pen |
+| Shift + drag       | Straight lines       |
+| Alt + drag handle  | Bend one side        |
+| Backspace / Delete | Delete points        |
 
 ### Lists and panels
 
-| Shortcut          | What it does                     |
-| ----------------- | -------------------------------- |
-| ↑ / ↓             | Move up / down                   |
-| ← / →             | Close / open a group (Hierarchy) |
-| Enter             | Pick                             |
-| Esc               | Leave                            |
-| Shift + click     | Select a range (Hierarchy)       |
-| Shift + ← / →     | Move playhead 1s (0.1s without Shift) |
+| Shortcut      | What it does                          |
+| ------------- | ------------------------------------- |
+| ↑ / ↓         | Move up / down                        |
+| ← / →         | Close / open a group (Hierarchy)      |
+| Enter         | Pick                                  |
+| Esc           | Leave                                 |
+| Shift + click | Select a range (Hierarchy)            |
+| Shift + ← / → | Move playhead 1s (0.1s without Shift) |
