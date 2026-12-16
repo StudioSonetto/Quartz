@@ -26,6 +26,14 @@ const copy = <T>(value: T): T =>
 export const fieldChannelsOf = (type: ComponentType) =>
   componentData(type)?.syncFields ?? [];
 
+export const channelOf = (type: ComponentType, field: string): SyncChannel =>
+  fieldChannelsOf(type).includes(field) ? `${type}.${field}` : type;
+
+const boundPaths = (data: Record<string, any> | undefined, field: string) =>
+  Object.keys(data?.[BIND_KEY] ?? {}).filter(
+    (path) => path === field || path.startsWith(`${field}.`),
+  );
+
 // A slide links or unlinks its own fields; other toggles reach every copy.
 export function perSlideType(node: SyncTarget, channel: string) {
   const [module, name, field] = channel.split(".");
@@ -53,7 +61,7 @@ export function adoptedData(
 
   if (!whole && !fields.some(([, linked]) => linked.length)) return undefined;
 
-  const out: Record<string, any> = whole ? copy(whole.data) : { ...own };
+  let out: Record<string, any> = whole ? copy(whole.data) : { ...own };
   let shared = !!whole;
 
   for (const [field, linked] of fields) {
@@ -63,6 +71,10 @@ export function adoptedData(
     if (source && Object.hasOwn(source, field))
       out[field] = copy(source[field]);
     else delete out[field];
+
+    for (const path of boundPaths(out, field)) out = writeBind(out, path, "");
+    for (const path of boundPaths(source, field))
+      out = writeBind(out, path, source![BIND_KEY][path]);
 
     shared ||= !!linked.length && (!!holder || Object.hasOwn(own, field));
   }

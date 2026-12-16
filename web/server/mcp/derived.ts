@@ -15,10 +15,7 @@ export function withPeers(
 
     if (!derived) continue;
 
-    const own = fieldChannelsOf(derived.component).includes(derived.field);
-    const channel: SyncChannel = own
-      ? `${derived.component}.${derived.field}`
-      : derived.component;
+    const channel = channelOf(derived.component, derived.field);
 
     for (const peer of peers.peersFor(id, channel)) all.add(peer);
   }

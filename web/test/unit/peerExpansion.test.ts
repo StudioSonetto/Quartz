@@ -142,6 +142,37 @@ describe("linkedData", () => {
   });
 });
 
+describe("a linked field's variable", () => {
+  const at = (unsynced: string[]) => ({ path: "root", unsynced });
+  const bound = {
+    mode: "grid",
+    background: { type: "colour", value: "#000" },
+    $bind: { "background.value": "{{ accent }}", gap: "{{ space }}" },
+  };
+  const send = (to: string[], own: Record<string, any>) =>
+    linkedData("core.layout", at([]), at(to), bound, own);
+
+  it("reaches a slide that shares only the background", () => {
+    expect(
+      send(["core.layout"], { mode: "free", $bind: { padding: "{{ p }}" } }),
+    ).toEqual({
+      mode: "free",
+      background: bound.background,
+      $bind: { padding: "{{ p }}", "background.value": "{{ accent }}" },
+    });
+  });
+
+  it("stays off a slide with its own background", () => {
+    const background = { type: "colour", value: "#f00" };
+
+    expect(send(["core.layout.background"], { background })).toEqual({
+      mode: "grid",
+      background,
+      $bind: { gap: "{{ space }}" },
+    });
+  });
+});
+
 describe("adoptedData", () => {
   const shared = { background: { type: "colour", value: "#000" } };
   const peer = (unsynced: string[], data: Record<string, any>) => ({
