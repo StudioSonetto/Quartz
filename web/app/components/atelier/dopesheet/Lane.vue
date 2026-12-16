@@ -1,8 +1,8 @@
 <template>
-  <div :class="['dopesheet-lane', props.summary && 'is-summary']">
-    <div class="dopesheet-lane-label">
-      <slot />
-    </div>
+  <AtelierDopesheetLaneRow
+    :class="['dopesheet-lane', props.summary && 'is-summary']"
+  >
+    <template #label><slot /></template>
     <div ref="lane" class="dopesheet-lane-time">
       <div
         v-if="props.keys.length > 1"
@@ -14,41 +14,26 @@
         :key="key.t"
         :class="[
           'dopesheet-lane-key',
-          props.state && 'is-state',
           key.easing && key.easing !== 'linear' && 'is-eased',
           key.t === props.current && 'is-current',
         ]"
         :style="{ left: timePercent(key.t, view) }"
-        :title="props.state ? key.name || 'base' : undefined"
         @pointerdown="onPress($event, key)"
         @dblclick="emit('remove', key.t)"
         @contextmenu.prevent="!props.summary && openMenu($event, key)"
-      >
-        <span v-if="props.state" class="dopesheet-lane-key-name">
-          {{ key.name || "base" }}
-        </span>
-      </div>
+      />
     </div>
-  </div>
+  </AtelierDopesheetLaneRow>
 </template>
 
 <style scoped lang="postcss">
 .dopesheet-lane {
-  @apply flex h-8;
-  @apply hover:bg-light-200/5 transition-colors duration-150;
-
   &.is-summary {
     @apply bg-light-200/3 hover:bg-light-200/5;
   }
 
-  .dopesheet-lane-label {
-    @apply flex items-center gap-2 shrink-0 min-w-0;
-    @apply w-[var(--dopesheet-label)] px-5;
-    @apply ui-text-3;
-  }
-
   .dopesheet-lane-time {
-    @apply relative flex-1 min-w-0 mx-[var(--dopesheet-pad)];
+    @apply absolute inset-0;
   }
 
   .dopesheet-lane-span {
@@ -63,22 +48,12 @@
     @apply cursor-ew-resize hover:scale-125;
     @apply transition-[background-color,transform] duration-150;
 
-    &.is-state {
-      @apply rotate-0;
-    }
-
     &.is-eased {
       @apply border-rd-full;
     }
 
     &.is-current {
       @apply bg-accent;
-    }
-
-    .dopesheet-lane-key-name {
-      @apply absolute left-3.5 top-1/2 -translate-y-1/2;
-      @apply ui-text-3 whitespace-nowrap opacity-60;
-      @apply pointer-events-none;
     }
   }
 
@@ -90,9 +65,8 @@
 
 <script setup lang="ts">
 const props = defineProps<{
-  keys: { t: number; name?: string; easing?: string }[];
-  current: number;
-  state?: boolean;
+  keys: { t: number; easing?: string }[];
+  current?: number;
   summary?: boolean;
 }>();
 
@@ -103,33 +77,17 @@ const emit = defineEmits<{
 }>();
 
 const { view, seek } = usePlayhead();
+const openKeyMenu = useKeyMenu();
+const { release } = useHistoryStore();
 
 function openMenu(event: MouseEvent, key: { t: number; easing?: string }) {
-  const options = props.state ? ["", ...EASING_NAMES] : EASING_NAMES;
-  const current = key.easing ?? (props.state ? "" : "linear");
-
-  useContextMenu().open(event, [
-    {
-      label: "Easing",
-      icon: "i-carbon-chart-line-smooth",
-      children: options.map((easing) => ({
-        label: easing || "State's easing",
-        icon: easing === current ? "i-carbon-checkmark" : undefined,
-        action: () => emit("ease", key.t, easing),
-      })),
-    },
-    {
-      label: "Jump Here",
-      icon: "i-carbon-skip-forward",
-      action: () => seek(key.t),
-    },
-    {
-      label: "Delete",
-      icon: "i-carbon-trash-can",
-      danger: true,
-      action: () => emit("remove", key.t),
-    },
-  ]);
+  openKeyMenu(event, {
+    easings: TRACK_EASINGS,
+    easing: key.easing ?? "linear",
+    onEase: (easing) => emit("ease", key.t, easing),
+    onJump: () => seek(key.t),
+    onRemove: () => emit("remove", key.t),
+  });
 }
 
 const lane = useTemplateRef<HTMLElement>("lane");
@@ -143,6 +101,9 @@ const startDrag = useKeyDrag(
 // A summary key stands for several, so it only jumps the playhead.
 function onPress(event: PointerEvent, key: { t: number }) {
   if (!props.summary) return startDrag(event, key);
-  if (event.button === 0) seek(key.t);
+  if (event.button !== 0) return;
+
+  release();
+  seek(key.t);
 }
 </script>

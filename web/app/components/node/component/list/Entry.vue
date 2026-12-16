@@ -6,6 +6,8 @@
   >
     <div
       class="component-list-entry-header"
+      :draggable="props.movable"
+      @dragstart="emit('drag', $event)"
       @dblclick="expandable && list?.toggle(props.index)"
     >
       <div
@@ -43,6 +45,7 @@
 <style scoped lang="postcss">
 .component-list-entry {
   @apply w-full border-solid border border-transparent;
+  @apply transition-colors;
 
   &.component-list-entry-selected {
     @apply border-accent;
@@ -64,7 +67,7 @@
     }
 
     .component-list-entry-name {
-      @apply flex-1 w-0 truncate;
+      @apply flex-1 w-0 truncate transition-colors;
 
       &.component-list-entry-name-active {
         @apply text-accent;
@@ -99,7 +102,10 @@ const props = defineProps<{
   issue?: string;
   swatch?: string;
   active?: boolean;
+  movable?: boolean;
 }>();
+
+const emit = defineEmits<{ drag: [event: DragEvent] }>();
 
 const list = useComponentList();
 

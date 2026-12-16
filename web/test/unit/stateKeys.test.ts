@@ -157,7 +157,8 @@ describe("layer order", () => {
       { padding: 0, gap: 0 },
     );
 
-    const out = applyState(
+    const out = stateLook(
+      "core.layout" as any,
       scheduled,
       overridesFor(base, "hover", "core.layout" as any),
     );
@@ -165,24 +166,6 @@ describe("layer order", () => {
     expect(out.padding).toBe(99);
     // The scheduled state still owns what the hover does not name.
     expect(out.gap).toBe(1);
-  });
-});
-
-describe("upsertStateKey", () => {
-  it("replaces the key at the same time and keeps the list sorted", () => {
-    const out = upsertStateKey(
-      [
-        { t: 1000, name: "hot" },
-        { t: 0, name: "" },
-      ],
-      1000,
-      "cold",
-    );
-
-    expect(out).toEqual([
-      { t: 0, name: "" },
-      { t: 1000, name: "cold" },
-    ]);
   });
 });
 

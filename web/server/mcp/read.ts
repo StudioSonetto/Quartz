@@ -1,11 +1,25 @@
 import type { ComponentRow } from "../utils/peers";
 import { lockReason } from "./lock";
+import { readStates } from "./states";
+import type { DeckScope } from "./variables";
 
-export interface ReadNode {
+type Bound = { source: string } & ({ value: Value } | { error: string });
+
+interface ReadSlide {
+  slide: number;
+  builtins: { "slides.index": number };
+  nodes: ReadNode[];
+}
+
+type ReadStates = ReturnType<typeof readStates>;
+
+export interface ReadNode extends ReadStates {
   id: string;
   type: NodeType;
   name: string;
   fields: Partial<Record<ComponentType, Record<string, unknown>>>;
+  variables?: { name: string; kind: VariableKind; value: string }[];
+  bound?: Record<string, Bound>;
   locked?: string;
   canAdd?: ComponentType[];
   children: ReadNode[];
@@ -15,25 +29,44 @@ export function readTree(
   nodes: NodeModel[],
   rows: ComponentRow[],
   slideIndex: Map<string, number>,
+  scope: DeckScope,
   paid: (type: NodeType) => boolean = () => false,
-): { slide: number; nodes: ReadNode[] }[] {
+): ReadSlide[] {
   const normalised = normaliseComponents(nodes, structuredClone(rows));
   const byNode = Map.groupBy(normalised, (row) => row.node);
 
   const read = (node: Tree): ReadNode => {
     const fields: ReadNode["fields"] = {};
+    const bound: Record<string, Bound> = {};
+    const [own = []] = scope.chain(node);
+    const variables = own
+      .filter(({ name }) => name)
+      .map(({ name, kind, expression }) => ({ name, kind, value: expression }));
 
     for (const row of byNode.get(node.id) ?? []) {
       const listed =
         node.path === ROOT_PATH && row.type === "core.transform"
           ? []
           : aiFields(row.type, node.type);
-      const visible = listed.filter((key) => Object.hasOwn(row.data, key));
+      const shown = Object.keys(componentData(row.type)?.ai?.readOnly ?? {});
+      const visible = [...listed, ...shown].filter((key) =>
+        Object.hasOwn(row.data, key),
+      );
 
       if (listed.length)
         fields[row.type] = Object.fromEntries(
           visible.map((key) => [key, row.data[key]]),
         );
+
+      for (const [path, source] of Object.entries(bindsOf(row.data))) {
+        if (!listed.includes(path.split(".")[0]!)) continue;
+
+        const result = resolveSource(source, scope.scope(node));
+
+        bound[`${row.type}.${path}`] = result.ok
+          ? { source, value: result.value }
+          : { source, error: result.error };
+      }
     }
 
     const locked = lockReason(node, paid);
@@ -47,6 +80,9 @@ export function readTree(
       type: node.type,
       name: node.name,
       fields,
+      ...(variables.length ? { variables } : {}),
+      ...(Object.keys(bound).length ? { bound } : {}),
+      ...readStates(byNode.get(node.id) ?? [], node.type),
       ...(locked ? { locked } : {}),
       ...(canAdd.length ? { canAdd } : {}),
       children: node.children.map(read),
@@ -56,9 +92,11 @@ export function readTree(
   return [...Map.groupBy(nodes, (node) => node.slides).entries()]
     .map(([slide, group]) => {
       const tree = buildTree(group);
+      const index = slideIndex.get(slide) ?? 0;
 
       return {
-        slide: slideIndex.get(slide) ?? 0,
+        slide: index,
+        builtins: { "slides.index": index },
         nodes: (tree.id ? [tree] : tree.children).map(read),
       };
     })

@@ -193,6 +193,77 @@ export function keyedPaths(
   );
 }
 
+export type ShownComponent = ComponentModel & { shown?: Record<string, any> };
+
+type TrackEdit = {
+  tracks: Track[];
+  type: ComponentType;
+  stored: any;
+  before: any;
+  after: any;
+  t: number;
+  whole?: boolean;
+};
+
+function kindSwaps(type: ComponentType, edited: string[][]) {
+  const kinds = getComponentType(type)?.kinds ?? [];
+  const parents = edited
+    .filter((path) => kinds.includes(path.at(-1)!))
+    .map((path) => path.slice(0, -1));
+
+  return (path: string[]) =>
+    parents.some((parent) => parent.every((key, i) => path[i] === key));
+}
+
+export function splitEdit({
+  tracks,
+  type,
+  stored,
+  before,
+  after,
+  t,
+  whole,
+}: TrackEdit) {
+  const edited = keyedPaths(type, before, after);
+  const isSwapped = kindSwaps(type, edited);
+
+  for (const path of edited) {
+    const value = at(after, path);
+    const prior = at(before, path);
+    const track = findTrack(tracks, type, path);
+
+    if (!isBlendable(value)) continue;
+    if (!track && (whole || isSwapped(path) || !isBlendable(prior))) continue;
+    if (track?.keys.some((k) => k.t === t && k.value === value)) continue;
+
+    // One key alone would hold, so the first also keys where it came from.
+    if (!track && t) tracks = upsertKey(tracks, type, path, 0, prior);
+
+    tracks = upsertKey(tracks, type, path, t, value);
+  }
+
+  let data = after;
+
+  for (const { type: on, path } of tracks) {
+    if (on !== type || !isBlendable(at(data, path))) continue;
+
+    const own = at(stored, path);
+    const kept = at(after, path) === at(before, path) && isBlendable(own);
+
+    if (isSwapped(path) && !kept) continue;
+
+    const moved = at(after, path) - at(before, path);
+
+    data = setNested(
+      data,
+      path,
+      whole && typeof own === "number" && moved ? own + moved : own,
+    );
+  }
+
+  return { tracks, data };
+}
+
 export type TimeView = { start: number; span: number };
 
 export function timeAtPointer(

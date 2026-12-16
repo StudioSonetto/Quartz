@@ -1,5 +1,6 @@
 export default {
   type: "core.syntax",
+  kinds: ["type"],
   defaultData: () => ({
     language: "typescript",
     theme: "github-dark",

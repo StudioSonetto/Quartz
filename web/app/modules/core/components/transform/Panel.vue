@@ -57,7 +57,18 @@
         @update:value="(v) => set(['size', 'height'], v)"
       />
     </NodeComponentRow>
+    <NodeComponentRow v-if="!boxless" name="offset">
+      <NodeComponentRowFieldNumber
+        :value="field(['offset', 'x'])"
+        @update:value="(v) => set(['offset', 'x'], v)"
+      />
+      <NodeComponentRowFieldNumber
+        :value="field(['offset', 'y'])"
+        @update:value="(v) => set(['offset', 'y'], v)"
+      />
+    </NodeComponentRow>
     <NodeComponentRow
+      v-if="!anyFreeGroup"
       name="rotation"
       path="rotation"
       kind="number"
@@ -69,6 +80,7 @@
       />
     </NodeComponentRow>
     <NodeComponentRow
+      v-if="!anyFreeGroup"
       name="scale"
       path="scale"
       kind="number"
@@ -76,6 +88,21 @@
     >
       <NodeComponentRowFieldNumber
         :step="0.01"
+        :value="value"
+        @update:value="update"
+      />
+    </NodeComponentRow>
+    <NodeComponentRow
+      v-if="!boxless"
+      name="opacity"
+      path="opacity"
+      kind="number"
+      v-slot="{ value, update }"
+    >
+      <NodeComponentRowFieldNumber
+        :step="0.01"
+        :min="0"
+        :max="1"
         :value="value"
         @update:value="update"
       />
@@ -92,11 +119,19 @@ const props = defineProps<{
   icon: string;
 }>();
 
-const { isGridChild } = useNodeComponents();
+const { isGridChild, getNodeComponent } = useNodeComponents();
 const { updateComponent } = useDeckStore();
 const { field, set } = useMergedFields(() => props.components);
 
 const anyGridChild = computed(() => props.nodes.some((n) => isGridChild(n)));
+
+const isFreeGroup = (n: Tree) =>
+  isFreeLayout(getNodeComponent(n.id, "core.layout")?.data.mode);
+
+const anyFreeGroup = computed(() => props.nodes.some(isFreeGroup));
+const boxless = computed(() =>
+  props.nodes.some((n) => isFreeGroup(n) && isGridChild(n)),
+);
 
 const sizingOf = (n: Tree) => getNodeType(n.type)?.sizing ?? "free";
 

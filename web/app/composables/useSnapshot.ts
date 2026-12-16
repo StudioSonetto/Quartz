@@ -34,7 +34,14 @@ export function useSnapshot() {
 
   const { refreshSnapshot, dropSnapshot } = useSnapshotsStore();
 
-  const render = async (width: number, type = "image/png") => {
+  const render = async (
+    width: number,
+    {
+      type = "image/png",
+      still = () => true,
+      onClone,
+    }: { type?: string; still?: () => boolean; onClone?: () => void } = {},
+  ) => {
     const el = findRenderEl();
     const tree = currentTree.value;
 
@@ -61,7 +68,7 @@ export function useSnapshot() {
     await nextTick();
     await document.fonts.ready;
 
-    if (currentTree.value !== tree) return;
+    if (currentTree.value !== tree || !still()) return;
 
     const rect = el.getBoundingClientRect();
 
@@ -81,7 +88,10 @@ export function useSnapshot() {
       style: { borderRadius: "0px" },
       // Restored once cloned, not after the slower embed and paint, so the
       // live slide shows snapshot-only state as briefly as possible.
-      onCloneNode: restoreAll,
+      onCloneNode: () => {
+        restoreAll();
+        onClone?.();
+      },
     };
 
     try {
@@ -140,8 +150,11 @@ export function useSnapshot() {
     }
   };
 
-  // False when nothing was captured, e.g. the slide changed mid-wait.
-  const capture = async (): Promise<boolean> => {
+  // False when nothing was captured, e.g. the slide or its look changed.
+  const capture = async (
+    still = () => true,
+    onClone?: () => void,
+  ): Promise<boolean> => {
     const slides = currentSlides.value;
     const tree = currentTree.value;
 
@@ -153,9 +166,9 @@ export function useSnapshot() {
       return true;
     }
 
-    const blob = await render(SNAPSHOT_WIDTH);
+    const blob = await render(SNAPSHOT_WIDTH, { still, onClone });
 
-    if (!blob) return false;
+    if (!blob || !still()) return false;
 
     const { error } = await client.storage
       .from("snapshots")

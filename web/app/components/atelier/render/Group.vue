@@ -5,7 +5,8 @@
     :data-node="props.node.id"
     :style="layerStyle"
     @click="onClick"
-    @mouseenter="onHover"
+    @mouseenter="enter(props.node)"
+    @mouseleave="leave(props.node)"
   >
     <div
       v-if="!presenting"
@@ -65,10 +66,10 @@ const { setIsDragging, setHovered } = atelier;
 const { hoveredNodeId } = storeToRefs(atelier);
 
 const presenting = inject(presentingKey, ref(false));
-const { fire } = useEventDispatch();
+const { fire, enter, leave } = useEventDispatch();
 
 const { canvasRect, renderRoot, scale } = useCanvasScale();
-const { begin, apply, end } = inject(snappingKey)!;
+const { begin, apply } = inject(snappingKey)!;
 
 const move = useHistoryGesture("Move");
 
@@ -85,11 +86,21 @@ const border = useTemplateRef<HTMLElement>("border");
 
 const isGridChild = computed(() => isNodeGridChild(props.node));
 
-const layerStyle = computed(() =>
-  isGridChild.value
-    ? undefined
-    : offsetStyle(renderData(props.node, "core.transform").position),
+const renderScale = inject(
+  renderScaleKey,
+  computed(() => 1),
 );
+
+const layerStyle = computed(() => {
+  if (isGridChild.value) return undefined;
+
+  const { position, offset, opacity } = renderData(
+    props.node,
+    "core.transform",
+  );
+
+  return groupLayerStyle(position, offset, opacity, renderScale.value);
+});
 
 const bounds = ref<{
   left: number;
@@ -269,7 +280,6 @@ watch(isDragging, (newState) => {
     startBox = null;
     movable = [];
 
-    end();
     move.stop();
   }
 });
@@ -284,10 +294,6 @@ function onClick(event: MouseEvent) {
   if (!presenting.value) return;
 
   if (fire(props.node, "click")) event.stopPropagation();
-}
-
-function onHover() {
-  if (presenting.value) fire(props.node, "hover");
 }
 
 function onMouseOver(event: MouseEvent) {

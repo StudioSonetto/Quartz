@@ -105,10 +105,10 @@
       />
     </NodeComponentRow>
     <NodeComponentRow
+      v-if="marks"
       name="opacity"
       path="opacity"
-      kind="number"
-      :override="marks?.opacity"
+      :override="marks.opacity"
       v-slot="{ value, update }"
     >
       <NodeComponentRowFieldNumber
@@ -226,6 +226,7 @@ const marks = computed(() => {
   if (!component || !active) return undefined;
 
   const { start, end } = active;
+  const base = runBase(component.data);
 
   if (end > current.reduce((total, run) => total + run.text.length, 0))
     return undefined;
@@ -234,7 +235,7 @@ const marks = computed(() => {
     MARK_KEYS.map((key) => [
       key,
       {
-        value: selectionMark(current, start, end, key, component.data),
+        value: selectionMark(current, start, end, key, base),
         update: (next: unknown) =>
           set(
             ["content"],
@@ -244,7 +245,7 @@ const marks = computed(() => {
                 start,
                 end,
                 { [key]: next } as Partial<TypographyMarks>,
-                component.data,
+                base,
               ),
             ),
           ),

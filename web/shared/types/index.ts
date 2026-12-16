@@ -99,6 +99,7 @@ export interface ComponentTypeData {
   migrate?: (data: Record<string, any>) => Record<string, any>;
   // Fields auto-key never animates.
   unkeyed?: string[];
+  kinds?: string[];
   units?: Record<string, string>;
   clock?: (
     data: Record<string, any>,
@@ -108,6 +109,8 @@ export interface ComponentTypeData {
     schema: AnyZodObject;
     // Narrows the schema's fields for a node type; default: all of them.
     fields?: (node: NodeType) => string[];
+    // Stored fields Claude sees but can't write, each with its meaning.
+    readOnly?: Record<string, string>;
     check?: (
       node: NodeType,
       patch: Record<string, unknown>,
@@ -122,6 +125,8 @@ export interface ComponentTypeData {
   fonts?: (data: Record<string, any>) => (string | undefined)[];
   // Fields that sync on their own channel, `<type>.<field>`.
   syncFields?: string[];
+  // Sync fields only a slide root has.
+  rootFields?: string[];
 }
 
 export interface AiDeck {

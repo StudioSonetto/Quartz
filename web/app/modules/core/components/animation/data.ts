@@ -1,19 +1,3 @@
-function keyedPatch(node: NodeType, track: Track, value: unknown) {
-  const [field, ...rest] = track.path as [string, ...string[]];
-  const whole = effectiveDefaults(node, track.type)[field];
-
-  if (!rest.length || !isPlainObject(whole)) return { [field]: value };
-
-  const next = setNested(whole, rest, value);
-
-  return {
-    [field]:
-      "type" in next && typeof value === "string"
-        ? { ...next, type: "colour" }
-        : next,
-  };
-}
-
 const trackKey = (track: Track) => `${track.type}:${track.path.join(".")}`;
 
 // Each key is checked as the edit it stands for.
@@ -32,7 +16,7 @@ function trackProblem(node: NodeType, track: Track) {
     const edit = checkAiPatch(
       node,
       track.type,
-      keyedPatch(node, track, key.value),
+      patchAt(effectiveDefaults(node, track.type), track.path, key.value),
     );
 
     if (edit) return edit;
@@ -46,7 +30,7 @@ function trackProblem(node: NodeType, track: Track) {
 export default {
   type: "core.animation",
   optional: true,
-  defaultData: () => ({ tracks: [], stateKeys: [] }),
+  defaultData: () => ({ tracks: [], stateKeys: [], settled: true }),
   ai: {
     schema: z.object({
       tracks: z
@@ -79,7 +63,7 @@ export default {
           }),
         )
         .describe(
-          "keyframed tracks on the slide's one clock; the slide lasts until its last key. A track you send replaces the stored track on the same component and path, and one with no keys removes it; every other track stays.",
+          "keyframed tracks on the slide's one clock; the slide lasts until its last key. A track you send replaces the stored track on the same component and path, and one with no keys removes it; every other track stays. Fields hold the node's finished look, which the editor and thumbnail show. A track only moves a field while the slide plays, so set the field to its final value and end the track there.",
         ),
       loop: z
         .enum(["on", "mirror"])

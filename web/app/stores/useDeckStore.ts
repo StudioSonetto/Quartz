@@ -90,6 +90,8 @@ export const useDeckStore = defineStore("deck", () => {
     const id = slides.value[i]?.id;
     return id ? components.value.get(id) : undefined;
   };
+  const componentAt = (slideIndex: number, node: string, type: string) =>
+    componentsAt(slideIndex)?.find((c) => c.node === node && c.type === type);
 
   const currentTree = computed(() => treeAt(currentSlidesIndex.value));
   const currentComponents = computed(() =>
@@ -120,14 +122,25 @@ export const useDeckStore = defineStore("deck", () => {
   });
 
   const animationVersion = ref(0);
+  const baseVersion = ref(0);
 
   const animatedComponents = computed(() => {
     animationVersion.value;
 
-    // Keyless ones count too: without the dopesheet there is no way off t=0,
-    // and auto-key never creates a first key there.
+    // Keyless ones count too: without the dopesheet there is no way off t=0.
     return toRaw(currentComponents.value ?? []).filter(
       (component) => component.type === "core.animation",
+    );
+  });
+
+  const baseData = computed(() => {
+    animationVersion.value;
+    baseVersion.value;
+
+    return new Map(
+      toRaw(currentComponents.value ?? [])
+        .filter((component) => component.type === "core.base")
+        .map((component) => [component.node, component.data]),
     );
   });
 
@@ -150,6 +163,11 @@ export const useDeckStore = defineStore("deck", () => {
     const b = spanOf(after);
 
     return a?.end !== b?.end || a?.loops !== b?.loops;
+  }
+
+  function trackChange(before?: ComponentModel, after?: ComponentModel) {
+    if ((before ?? after)?.type === "core.base") baseVersion.value++;
+    else if (movesClock(before, after)) animationVersion.value++;
   }
 
   const clockSpans = computed(() => {
@@ -279,6 +297,16 @@ export const useDeckStore = defineStore("deck", () => {
     return () => slideEnterHooks.delete(hook);
   }
 
+  type LeaveHook = () => Promise<unknown> | null | undefined;
+
+  const slideLeaveHooks = new Set<LeaveHook>();
+
+  function onSlideLeave(hook: LeaveHook) {
+    slideLeaveHooks.add(hook);
+
+    return () => slideLeaveHooks.delete(hook);
+  }
+
   let entering = 0;
   let entered = Promise.resolve();
 
@@ -295,6 +323,22 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (target.id === currentSlideId.value) return arrived;
 
+    const held = [...slideLeaveHooks].flatMap((hook) => hook() ?? []);
+
+    if (held.length)
+      arrived = Promise.all(held).then(() => {
+        if (turn === navigating) return showSlide(target.id, turn);
+      });
+    else showSlide(target.id, turn);
+
+    return arrived;
+  }
+
+  function showSlide(id: string, turn: number): Promise<unknown> | undefined {
+    const index = slides.value.findIndex((s) => s.id === id);
+
+    if (index === -1) return;
+
     const next = treeAt(index);
     const plan =
       slideTransitions.value &&
@@ -304,21 +348,20 @@ export const useDeckStore = defineStore("deck", () => {
         { tree: next, components: componentsAt(index) },
       );
     const change = () => {
-      if (turn === navigating) currentSlideId.value = target.id;
+      if (turn === navigating) currentSlideId.value = id;
     };
 
     if (plan && "startViewTransition" in document)
-      arrived = playSlideTransition(
+      return (arrived = playSlideTransition(
         plan,
         index < currentSlidesIndex.value,
         change,
       ).catch((err) => {
         if (err?.name !== "AbortError") console.error(err);
         change();
-      });
-    else change();
+      }));
 
-    return arrived;
+    change();
   }
 
   function enterSlide() {
@@ -399,7 +442,9 @@ export const useDeckStore = defineStore("deck", () => {
     return undefined;
   }
 
-  function locateNode(id: string): { node: Tree; slideIndex: number } | null {
+  type Located = { node: Tree; slideIndex: number };
+
+  function locateNode(id: string): Located | null {
     const findIn = (i: number) => {
       const tree = treeAt(i);
       if (!tree?.id) return null;
@@ -436,14 +481,14 @@ export const useDeckStore = defineStore("deck", () => {
   function peersOf(
     id: string,
     channel: SyncChannel | null = null,
-    located: { node: Tree; slideIndex: number } | null = locateNode(id),
-  ): { node: Tree; slideIndex: number }[] {
+    located: Located | null = locateNode(id),
+  ): Located[] {
     if (!located) return [];
 
     const { reference: key, type } = located.node;
     if (!key || (channel && !syncs(located.node, channel))) return [];
 
-    const out: { node: Tree; slideIndex: number }[] = [];
+    const out: Located[] = [];
     slides.value.forEach((_, slideIndex) => {
       if (slideIndex === located.slideIndex) return;
 
@@ -597,6 +642,7 @@ export const useDeckStore = defineStore("deck", () => {
     openedDeck.value = id;
     visitor.value = false;
     setSlides([], false);
+    converted = [];
     currentSlideId.value = null;
     selectedNodeIds.value = [];
     anchorId.value = null;
@@ -952,10 +998,29 @@ export const useDeckStore = defineStore("deck", () => {
     reorderSlides().catch(() => {});
   }
 
+  let loads = 0;
+  let converted: ComponentModel[] = [];
+
+  // Saving a converted node marks its linked copies converted too, so every
+  // slide being loaded has to arrive first.
   async function fetchAllNodes(
     index: number = currentSlidesIndex.value,
     deck?: string,
   ) {
+    loads++;
+
+    try {
+      return await loadNodes(index, deck);
+    } finally {
+      if (!--loads) {
+        for (const c of converted) sync.enqueueComponent(c.node, c.type);
+
+        converted = [];
+      }
+    }
+  }
+
+  async function loadNodes(index: number, deck?: string) {
     const id = deck
       ? (await fetchSlides(deck, index))?.id
       : slides.value?.[index]?.id;
@@ -978,7 +1043,7 @@ export const useDeckStore = defineStore("deck", () => {
 
       // Nothing else rewrites a migrated row, so an unsaved migration is lost
       // on the next load.
-      for (const c of relocated) sync.enqueueComponent(c.node, c.type);
+      converted.push(...relocated);
 
       return tree.children;
     }
@@ -1179,7 +1244,8 @@ export const useDeckStore = defineStore("deck", () => {
       const placed = getComponent(id, "core.transform");
       const look = getComponent(id, "core.shape");
 
-      if (placed) updateComponent(withData(placed, { size }));
+      if (placed)
+        updateComponent(withData(placed, { size, opacity: item.opacity }));
       if (look) updateComponent(withData(look, item.shape));
       if (item.path)
         updateComponent({
@@ -1220,15 +1286,47 @@ export const useDeckStore = defineStore("deck", () => {
     return locateNode(id)?.node ?? null;
   }
 
+  const peerRows = (peers: Located[]) =>
+    peers.map(({ node: { id, path, unsynced }, slideIndex }) => ({
+      path,
+      unsynced,
+      rows: componentsAt(slideIndex)?.filter((c) => c.node === id) ?? [],
+    }));
+
+  const dataOf = (peers: ReturnType<typeof peerRows>, type: ComponentType) =>
+    peers.flatMap(({ path, unsynced, rows }) => {
+      const data = rows.find((c) => c.type === type)?.data;
+
+      return data ? [{ path, unsynced, data }] : [];
+    });
+
+  function takeShared(located: Located, types: Set<ComponentType>) {
+    if (!types.size) return;
+
+    const { node: target, slideIndex } = located;
+    const peers = peerRows(peersOf(target.id, null, located));
+
+    for (const type of types) {
+      const own = componentAt(slideIndex, target.id, type)?.data;
+      const data = adoptedData(type, target, dataOf(peers, type), own);
+
+      if (data) writeComponentAt(slideIndex, { node: target.id, type, data });
+    }
+  }
+
   function updateNode(
     id: string,
     patch: Partial<
-      Pick<NodeModel, "name" | "reference" | "unsynced" | "locked">
+      Pick<NodeModel, "name" | "reference" | "locked"> & {
+        unsynced: string[];
+      }
     >,
   ) {
-    const target = getNodeAsTree(id);
+    const located = locateNode(id);
 
-    if (!target || !isModuleUnlocked(target.type)) return;
+    if (!located || !isModuleUnlocked(located.node.type)) return;
+
+    const target = located.node;
 
     history.capture(target.slides);
 
@@ -1244,15 +1342,23 @@ export const useDeckStore = defineStore("deck", () => {
       const now = unsyncedOf(target);
       const added = now.filter((c) => !was.includes(c));
       const removed = was.filter((c) => !now.includes(c));
+      const spread = [...added, ...removed].filter(
+        (c) => !perSlideType(target, c),
+      );
+
+      takeShared(
+        located,
+        new Set(removed.flatMap((c) => perSlideType(target, c) ?? [])),
+      );
+
+      if (!spread.length) return;
 
       // Only the toggled channels spread, or a peer's own unlinks get overwritten.
-      for (const { node } of peersOf(id)) {
+      for (const { node } of peersOf(id, null, located)) {
         history.capture(node.slides);
-        node.unsynced = patch.unsynced && [
-          ...unsyncedOf(node).filter(
-            (c) => !removed.includes(c) && !added.includes(c),
-          ),
-          ...added,
+        node.unsynced = [
+          ...unsyncedOf(node).filter((c) => !spread.includes(c)),
+          ...spread.filter((c) => now.includes(c)),
         ];
         sync.enqueueNode(node.id);
       }
@@ -1544,17 +1650,16 @@ export const useDeckStore = defineStore("deck", () => {
 
   // Must pick peers like the server's adoptFromPeers.
   function withLivePeers(entry: ClipboardEntry) {
-    const fresh = entry.nodes.map((node) => ({
-      node,
-      peers: node.reference
-        ? peersOf(node.id, null, { node: node as Tree, slideIndex: -1 }).map(
-            (p) => p.node,
-          )
-        : [],
-    }));
+    const fresh = entry.nodes.map((node) => {
+      const peers = node.reference
+        ? peersOf(node.id, null, { node: node as Tree, slideIndex: -1 })
+        : [];
+
+      return { node, peers, first: peers[0]?.node };
+    });
 
     return {
-      nodes: fresh.map(({ node, peers: [first] }) =>
+      nodes: fresh.map(({ node, first }) =>
         first
           ? {
               ...node,
@@ -1564,21 +1669,26 @@ export const useDeckStore = defineStore("deck", () => {
             }
           : node,
       ),
-      components: fresh.flatMap(({ node, peers: [first, ...rest] }) => {
+      components: fresh.flatMap(({ node, peers, first }) => {
         const own = entry.components.filter((c) => c.node === node.id);
 
         if (!first) return own;
 
-        const theirs = [first, ...rest].flatMap((p) => componentsOf(p.id));
-        const types = new Set([...own, ...theirs].map((c) => c.type));
+        const theirs = peerRows(peers);
+        const types = new Set(
+          [...own, ...theirs.flatMap((p) => p.rows)].map((c) => c.type),
+        );
 
         return [...types].flatMap((type) => {
           const mine = own.find((o) => o.type === type);
-          const peer = theirs.find((t) => t.type === type);
-          const data =
-            peer && linkedData(type, first, first, peer.data, mine?.data);
+          const data = adoptedData(
+            type,
+            first,
+            dataOf(theirs, type),
+            mine?.data,
+          );
 
-          if (data) return [{ ...peer, node: node.id, data }];
+          if (data) return [{ type, node: node.id, data }];
 
           return mine ? [{ ...mine, node: node.id }] : [];
         });
@@ -1719,82 +1829,99 @@ export const useDeckStore = defineStore("deck", () => {
     if (index !== -1) slideComponents[index] = component;
     else slideComponents.push(component);
 
-    if (movesClock(before, component)) animationVersion.value++;
+    trackChange(before, component);
 
     sync.enqueueComponent(component.node, component.type);
   }
 
   function updateComponent(
+    { shown, ...component }: ShownComponent,
+    located = locateNode(component.node),
+    whole = false,
+  ) {
+    if (isNodeLocked(located?.node)) return;
+
+    const { node, type } = component;
+    const own = (type: ComponentType) =>
+      located
+        ? componentAt(located.slideIndex, node, type)
+        : getComponent(node, type);
+
+    // A component being added has no prior data, and must not key its defaults.
+    const stored = isStateless(type) ? undefined : own(type)?.data;
+
+    if (!stored) return updateStored(component, located);
+
+    const base = own("core.base");
+    const state = useAnimationState().activeState(node);
+    const before = shown ?? stored;
+
+    if (base?.data.states?.[state]) {
+      const look = editedFields(type, before, component.data).reduce(
+        (data, field) => withFieldOf(data, component.data, field),
+        stateLook(type, stored, overridesFor(base.data, state, type)),
+      );
+      const changes = stateChanges(type, stored, look);
+
+      return updateStored(
+        { ...base, data: withOverride(base.data, state, type, changes) },
+        located,
+      );
+    }
+
+    const animated = own("core.animation");
+    const { keyTime, poseTime, sampleAt } = usePlayhead();
+    const t = animated && keyTime(animated.data);
+
+    if (t === undefined) return updateStored(component, located);
+
+    const anim = animated!.data;
+    const posed = splitPoses({
+      type,
+      base: base?.data,
+      names: playingPoses(anim.stateKeys, poseTime(anim)),
+      sampled: sampleAt(anim, type, stored),
+      before,
+      after: component.data,
+      whole,
+    });
+    const inPose = posed.base !== base?.data;
+
+    if (inPose) updateStored({ ...base!, data: posed.base! }, located);
+
+    const keyed: Track[] = anim.tracks ?? [];
+    const { tracks, data } = splitEdit({
+      tracks: keyed,
+      type,
+      stored,
+      before: posed.before,
+      after: posed.after,
+      t,
+      whole,
+    });
+
+    if (tracks !== keyed)
+      updateStored(withData(animated!, { tracks }), located);
+
+    const untouched = tracks === keyed && !inPose;
+
+    if (untouched || !deepEqual(data, stored))
+      updateStored({ ...component, data }, located);
+  }
+
+  const updateWithContent = (component: ShownComponent) =>
+    updateComponent(component, undefined, true);
+
+  function updateStored(
     component: ComponentModel,
     located = locateNode(component.node),
   ) {
     if (isNodeLocked(located?.node)) return;
 
-    const stateless = isStateless(component.type);
-    const slideIndex = located?.slideIndex ?? currentSlidesIndex.value;
-
-    const state = stateless
-      ? BASE_STATE
-      : useAnimationState().activeState(component.node);
-
-    const base = state ? getComponent(component.node, "core.base") : null;
-
-    if (base && overridesFor(base.data, state, component.type)) {
-      return updateComponent(
-        {
-          ...base,
-          data: setNested(
-            base.data,
-            ["states", state, "overrides", component.type],
-            component.data,
-          ),
-        },
-        located,
-      );
-    }
-
-    const animated = stateless
-      ? undefined
-      : getComponent(component.node, "core.animation");
-
-    // A component being added has no prior data, and must not key its defaults.
-    const existing = animated && getComponent(component.node, component.type);
-    const stored: Track[] = animated?.data.tracks ?? [];
-    const now = animated ? usePlayhead().keyTime(animated.data) : 0;
-
-    // At 0 an unkeyed field is set for the whole slide, not animated.
-    if (
-      existing &&
-      (now !== 0 || stored.some((track) => track.type === component.type))
-    ) {
-      const before = existing.data;
-
-      let tracks = stored;
-
-      for (const path of keyedPaths(component.type, before, component.data)) {
-        const value = at(component.data, path);
-        const track = findTrack(tracks, component.type, path);
-
-        if (!isBlendable(value) || (!track && now === 0)) continue;
-        if (track?.keys.some((k) => k.t === now && k.value === value)) continue;
-
-        const prior = at(before, path);
-
-        // One key alone would hold, so the first also keys where it came from.
-        if (!track && isBlendable(prior))
-          tracks = upsertKey(tracks, component.type, path, 0, prior);
-
-        tracks = upsertKey(tracks, component.type, path, now, value);
-      }
-
-      if (tracks !== stored)
-        updateComponent(
-          { ...animated!, data: { ...animated!.data, tracks } },
-          located,
-        );
-    }
-
-    writeComponentAt(slideIndex, component);
+    writeComponentAt(
+      located?.slideIndex ?? currentSlidesIndex.value,
+      component,
+    );
 
     if (!located) return;
 
@@ -1804,7 +1931,7 @@ export const useDeckStore = defineStore("deck", () => {
         located.node,
         node,
         component.data,
-        getComponent(node.id, component.type)?.data,
+        componentAt(slideIndex, node.id, component.type)?.data,
       );
 
       if (data)
@@ -1827,10 +1954,7 @@ export const useDeckStore = defineStore("deck", () => {
     const located = locateNode(nodeId);
     if (!located || !canAttach(located.node.type, type)) return;
 
-    const present = componentsAt(located.slideIndex)?.some(
-      (c) => c.node === nodeId && c.type === type,
-    );
-    if (present) return;
+    if (componentAt(located.slideIndex, nodeId, type)) return;
 
     updateComponent({
       node: nodeId,
@@ -1855,7 +1979,7 @@ export const useDeckStore = defineStore("deck", () => {
     );
     const [removed] = index !== -1 ? slideComponents.splice(index, 1) : [];
 
-    if (movesClock(removed)) animationVersion.value++;
+    trackChange(removed);
 
     sync.enqueueComponentDelete(nodeId, type);
   }
@@ -1953,6 +2077,7 @@ export const useDeckStore = defineStore("deck", () => {
     slideTransitions,
     goToSlide,
     onSlideEnter,
+    onSlideLeave,
     whenEntered,
     slides,
     deckTitle,
@@ -2025,9 +2150,12 @@ export const useDeckStore = defineStore("deck", () => {
     selectAll,
     reorderNodes,
     updateComponent,
+    updateWithContent,
+    updateStored,
     addComponent,
     patchAnimation,
     animatedComponents,
+    baseData,
     componentIndex,
     removeComponent,
     applyRemote,

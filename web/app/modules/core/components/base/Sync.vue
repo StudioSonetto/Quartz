@@ -20,6 +20,7 @@ const channels = computed(() => {
   if (!props.nodes.length || props.nodes.some((n) => !n.reference)) return [];
 
   const ids = new Set(props.nodes.map((n) => n.id));
+  const onlyRoots = props.nodes.every((n) => n.path === ROOT_PATH);
   const types = new Set<ComponentType>();
 
   for (const c of deck.currentComponents ?? [])
@@ -29,7 +30,8 @@ const channels = computed(() => {
     { value: "name" as SyncChannel, label: "name", icon: "i-carbon-tag" },
     { value: "locked" as SyncChannel, label: "lock", icon: "i-carbon-locked" },
     ...[...types].flatMap((type) => {
-      const icon = getComponentType(type)?.icon ?? "i-carbon-help";
+      const { icon = "i-carbon-help", rootFields = [] } =
+        getComponentType(type) ?? {};
 
       return [
         {
@@ -37,11 +39,13 @@ const channels = computed(() => {
           label: type.split(".").at(-1) ?? type,
           icon,
         },
-        ...fieldChannelsOf(type).map((field) => ({
-          value: `${type}.${field}` as SyncChannel,
-          label: field,
-          icon,
-        })),
+        ...fieldChannelsOf(type)
+          .filter((field) => onlyRoots || !rootFields.includes(field))
+          .map((field) => ({
+            value: `${type}.${field}` as SyncChannel,
+            label: field,
+            icon,
+          })),
       ];
     }),
   ];

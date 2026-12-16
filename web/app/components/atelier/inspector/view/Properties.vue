@@ -81,7 +81,7 @@
 <script setup lang="ts">
 const deck = useDeckStore();
 const { selectedNodes, unlockedSelection } = storeToRefs(deck);
-const { getNodeComponents } = useNodeComponents();
+const { getNodeComponents, shownComponent } = useNodeComponents();
 
 const { clear } = useNodeSelection();
 
@@ -97,19 +97,13 @@ const sameType = computed(
   () => new Set(selectedNodes.value.map((n) => n.type)).size === 1,
 );
 
-const componentsByType = computed(() => {
-  const map = new Map<ComponentType, ComponentModel[]>();
+const selectedComponents = computed(() =>
+  selectedNodes.value.flatMap((node) => getNodeComponents(node.id)),
+);
 
-  for (const node of selectedNodes.value) {
-    for (const c of getNodeComponents(node.id)) {
-      const list = map.get(c.type);
-
-      if (list) list.push(c);
-      else map.set(c.type, [c]);
-    }
-  }
-  return map;
-});
+const componentsByType = computed(() =>
+  Map.groupBy(selectedComponents.value.map(shownComponent), (c) => c.type),
+);
 
 const typePanels = computed(() =>
   [...componentsByType.value.keys()].map((type) => ({

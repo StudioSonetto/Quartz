@@ -7,25 +7,49 @@ export function useSnapping() {
   const { canvasSize, snapThreshold } = storeToRefs(useAtelierStore());
   const { findRenderEl, scale } = useCanvasScale();
 
-  const guides = ref<SnapLine[]>([]);
+  const { lines: marginGuides } = useMarginGuides();
+
+  const matched = ref<SnapLine[]>([]);
+  const marginLineAt = ({ axis, pos }: SnapLine) =>
+    marginGuides.value.find(
+      (s) => s.axis === axis && Math.abs(s.pos - pos) < 1,
+    );
+
+  const guides = computed(() => matched.value.filter((l) => !marginLineAt(l)));
+  const snappedSides = computed(() =>
+    matched.value.flatMap((line) => marginLineAt(line)?.side ?? []),
+  );
+
+  const gaps = ref<GapMark[]>([]);
+
+  const gesture = ref<"move" | "resize" | null>(null);
+
+  useEventListener(window, ["pointerup", "pointercancel"], end, {
+    capture: true,
+  });
+
+  let others: Rect[] = [];
   let candidates: SnapLine[] = [];
+  let pairs: Record<"x" | "y", GapPair[]> = { x: [], y: [] };
+
+  function clearTargets() {
+    others = [];
+    candidates = [];
+    pairs = { x: [], y: [] };
+  }
 
   function begin(movingIds: string[]) {
     const container = findRenderEl();
 
-    if (!container || !currentTree.value) {
-      candidates = [];
+    clearTargets();
 
-      return;
-    }
+    if (!container || !currentTree.value) return;
 
     const c = container.getBoundingClientRect();
     const s = scale();
     const nodes = flattenTree(currentTree.value);
 
     const excluded = relatedIds(nodes, movingIds);
-
-    const others: Rect[] = [];
 
     for (const n of nodes) {
       if (n.path === ROOT_PATH || excluded.has(n.id)) continue;
@@ -46,29 +70,34 @@ export function useSnapping() {
       });
     }
 
-    candidates = snapCandidates(others, {
-      width: canvasSize.value.width,
-      height: canvasSize.value.height,
-    });
+    candidates = [
+      ...snapCandidates(others, canvasSize.value),
+      ...marginGuides.value,
+    ];
+    pairs = { x: gapPairs(others, "x"), y: gapPairs(others, "y") };
   }
 
   function apply(box: Rect): { left: number; top: number } {
-    const { left, top, matched } = resolveSnap(
+    const snap = resolveSpacedSnap(
       box,
       candidates,
+      pairs,
       snapThreshold.value,
+      others,
     );
 
-    guides.value = matched;
+    gesture.value = "move";
+    matched.value = snap.matched;
+    gaps.value = snap.gaps;
 
-    return { left, top };
+    return { left: snap.left, top: snap.top };
   }
 
   function applyEdges(
     edges: { x?: number; y?: number },
     box: Rect,
   ): { x?: number; y?: number } {
-    const matched: SnapLine[] = [];
+    const hits: SnapLine[] = [];
     const out: { x?: number; y?: number } = {};
 
     for (const axis of ["x", "y"] as const) {
@@ -80,18 +109,30 @@ export function useSnapping() {
 
       out[axis] = hit.value;
 
-      if (hit.line) matched.push(extendLine(hit.line, axis, box));
+      if (hit.line) hits.push(extendLine(hit.line, axis, box));
     }
 
-    guides.value = matched;
+    gesture.value = "resize";
+    matched.value = hits;
+    gaps.value = [];
 
     return out;
   }
 
   function end() {
-    guides.value = [];
-    candidates = [];
+    gesture.value = null;
+    matched.value = [];
+    gaps.value = [];
+    clearTargets();
   }
 
-  return { begin, apply, applyEdges, guides, end };
+  return {
+    begin,
+    apply,
+    applyEdges,
+    guides,
+    snappedSides,
+    gaps,
+    gesture,
+  };
 }

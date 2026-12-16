@@ -7,18 +7,35 @@ import { z } from "zod";
 import { db } from "~~/server/db";
 import { components, decks, nodes, slides } from "~~/server/db/schema";
 import { APP_URI, registerDeckApp } from "./app";
-import { planTree, type BuildNode } from "./build";
-import { loadDeck, ownedDeck } from "./deck";
+import { linkedRootMode, planTree, type BuildNode } from "./build";
+import { loadDeck, loadForEdit, ownedDeck } from "./deck";
 import { clearChildren, withPeers } from "./derived";
 import { outline, planText } from "./deckText";
-import { aiDeck, planFields } from "./edit";
+import {
+  aiDeck,
+  asEdits,
+  convertedFor,
+  editedFields,
+  planFields,
+  type Edit,
+} from "./edit";
 import { readTree } from "./read";
+import { planStates } from "./states";
+import {
+  deckScope,
+  planVariables,
+  variableNames,
+  type ConnectorDeck,
+} from "./variables";
 import {
   buildNode,
   componentPatches,
   creatableSentence,
+  enterEntry,
+  hoverEntry,
   optionalSentence,
-  type Patches,
+  readOnlySentence,
+  statePatch,
 } from "./schemas";
 
 class Refusal extends Error {}
@@ -60,21 +77,17 @@ const failure = (error: unknown) => ({
 
 const deckId = z.string().uuid().describe("a deck id from list_decks");
 
-const asEdits = (node: string, patches: Patches) =>
-  Object.entries(patches).map(([component, patch]) => ({
-    node,
-    component: component as ComponentType,
-    patch: patch as Record<string, unknown>,
-  }));
+const NULL_REMOVES =
+  "fields you leave out keep their value, and null removes it";
+
+const stateName = z.string().trim().min(1).max(32);
 
 const touch = (tx: Pick<Tx, "update">, deck: string) =>
   tx.update(decks).set({ last_modified: new Date() }).where(eq(decks.id, deck));
 
-type Edit = { node: string; component: ComponentType; patch: object };
-
 const setsLayout = (edit: Edit) =>
   edit.component === "core.layout" &&
-  Object.keys(edit.patch).some((key) => key !== "background");
+  editedFields(edit).some((field) => field !== "background");
 
 // Unlinks a root's layout first, or one slide's layout would reach every slide.
 async function writeFields(
@@ -83,6 +96,7 @@ async function writeFields(
   edits: Edit[],
   write: ComponentRow[],
   cleared: string[],
+  converted: ComponentRow[] = [],
 ) {
   const written = new Set(write.map((row) => componentKey(row.node, row.type)));
   const roots = new Set(
@@ -105,9 +119,11 @@ async function writeFields(
 
   const peers = await lookupPeers(
     tx,
-    write.map((row) => row.node),
+    [...converted, ...write].map((row) => row.node),
   );
 
+  // Apart, or a copy's converted row would keep the edit from reaching it.
+  await writeWithPeers(tx, converted, peers);
   await writeWithPeers(tx, write, peers);
 
   if (!cleared.length) return;
@@ -120,6 +136,22 @@ async function writeFields(
   });
 
   await clearChildren(tx, stale);
+}
+
+async function saveFields(
+  loaded: Awaited<ReturnType<typeof loadForEdit>>,
+  write: ComponentRow[],
+  edits: Edit[] = [],
+  cleared: string[] = [],
+) {
+  if (!write.length) return;
+
+  const converted = convertedFor(write, loaded.nodes, loaded.relocated);
+
+  await db.transaction(async (tx) => {
+    await writeFields(tx, loaded.nodes, edits, write, cleared, converted);
+    await touch(tx, loaded.deck.id);
+  });
 }
 
 async function lockedTypes(userId: string, types: string[]) {
@@ -143,7 +175,7 @@ function planOrRefuse(
   tree: BuildNode[],
   paid: (type: NodeType) => boolean,
   at: string,
-  deck: AiDeck,
+  deck: ConnectorDeck,
 ) {
   const plan = planTree(parent, tree, paid, deck);
 
@@ -167,14 +199,18 @@ async function readDeck(
     ),
   ]);
   const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+  const scope = deckScope(loaded);
+  const { "slides.index": _, ...builtins } = scope.builtins("");
 
   return {
     deck,
     title: loaded.deck.title,
+    builtins,
     slides: readTree(
       loaded.nodes,
       loaded.rows,
       slideIndexOf(loaded.slides),
+      scope,
       paid,
     ).filter((slide) => !only || only.includes(slide.slide)),
     assets,
@@ -252,6 +288,7 @@ export function buildServer(event: H3Event, userId: string) {
     creatableSentence(),
     optional,
     "Sizes are px on a 1920×1080 slide.",
+    "Give a node `enter` to make it arrive, and raise `delay` by 80 to 150 ms per node to stagger a list. Give it `hover` to react to the pointer.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -271,7 +308,7 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "list_templates",
-    "List Quartz templates, with the first texts on each slide so you can tell what each is for.",
+    "List Quartz templates, with the first texts on each slide so you can tell what each is for, and the `variables` each lets you fill with set_variables.",
     {},
     async () => {
       const templates = await db
@@ -291,6 +328,7 @@ export function buildServer(event: H3Event, userId: string) {
 
           return {
             ...template,
+            variables: variableNames(rows.rows),
             slides: outline(textNodes, rows.rows).map((slide) => ({
               index: slide.slide,
               texts: slide.texts.slice(0, 2).map((text) => text.text),
@@ -330,7 +368,16 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "read_deck",
-    "Read a deck: its slides as node trees, each node with the fields you may change and `canAdd`, the optional components writing to would add, plus `assets`, the only valid core.media src values. A node with `locked` can't be changed; tell the user why.",
+    [
+      "Read a deck: its slides as node trees, each node with the fields you may change, any read-only ones, and `canAdd`, the optional components writing to would add, plus `assets`, the only valid core.media src values.",
+      readOnlySentence(),
+      "A node's `variables` are the values it declares for itself and every node inside it: fill them with set_variables. `bound` lists fields that follow variables, with what they show now; the value in `fields` is hidden while they do.",
+      "`states` are poses a node can take, each listing only what differs from `fields`, its Default look; `timeline` says when it moves between them. `enter` is the pose it arrives from and `hover` its look under the pointer. Change all four with set_states.",
+      "`builtins` are values any `{{ }}` can use: slides.index is the slide's 0-based index, so a slide number is {{ slides.index + 1 }}.",
+      "A node with `locked` can't be changed; tell the user why.",
+    ]
+      .filter(Boolean)
+      .join(" "),
     {
       deck: deckId,
       slides: z
@@ -370,7 +417,12 @@ export function buildServer(event: H3Event, userId: string) {
         ),
       ]);
       const start = Math.min(at ?? loaded.slides.length, loaded.slides.length);
-      const known = aiDeck(loaded.rows);
+      const known = aiDeck(loaded);
+      const rootMode = linkedRootMode(
+        loaded.nodes,
+        loaded.rows,
+        slideIndexOf(loaded.slides),
+      );
 
       const planned = wanted.map((slide, i) => {
         const id = crypto.randomUUID();
@@ -381,7 +433,13 @@ export function buildServer(event: H3Event, userId: string) {
         if (layoutError) refuse(`slides[${i}].layout: ${layoutError}`);
 
         const plan = planOrRefuse(
-          { path: ROOT_PATH, type: "core.group", slides: id, nextOrder: 0 },
+          {
+            path: ROOT_PATH,
+            type: "core.group",
+            slides: id,
+            nextOrder: 0,
+            grid: (layout.mode ?? rootMode) === "grid",
+          },
           slide.nodes,
           paid,
           `slides[${i}].nodes`,
@@ -493,11 +551,17 @@ export function buildServer(event: H3Event, userId: string) {
           slides: into.slides,
           nextOrder:
             Math.max(-1, ...siblings.map((node) => node.sort_order)) + 1,
+          grid: loaded.rows.some(
+            (row) =>
+              row.node === into.id &&
+              row.type === "core.layout" &&
+              row.data.mode === "grid",
+          ),
         },
         wanted,
         paid,
         "nodes",
-        aiDeck(loaded.rows),
+        aiDeck(loaded),
       );
 
       await db.transaction(async (tx) => {
@@ -516,32 +580,126 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "set_fields",
-    `Change fields on existing nodes. Only the fields read_deck lists are writable, plus the fields of an optional component, which writing adds. ${optional} Edits that can't be made come back in \`skipped\` with a reason to tell the user; the rest are written. Changing a slide root's layout (other than its background) unlinks that layout from the other slides, so it affects that slide only. The background syncs on its own, so a background change reaches every slide still linked for background.`,
+    `Change fields on existing nodes. Only the fields read_deck lists are writable, plus the fields of an optional component, which writing adds. ${optional} Edits that can't be made come back in \`skipped\` with a reason to tell the user; the rest are written. Changing a slide root's layout (other than its background) unlinks that layout from the other slides, so it affects that slide only. The background syncs on its own, so a background change reaches every slide still linked for background. Use \`bind\` to make a field follow a variable declared on that node or a node above it, so changing the variable later changes every field that follows it.`,
     {
       deck: deckId,
       edits: z
-        .array(z.object({ node: z.string().uuid(), components: patches }))
+        .array(
+          z.object({
+            node: z.string().uuid(),
+            components: patches.optional(),
+            bind: z
+              .record(z.string())
+              .optional()
+              .describe(
+                'fields that should follow variables, e.g. {"core.shape.fill.value": "{{ accent }}"}; "" unbinds',
+              ),
+          }),
+        )
         .min(1),
     },
     async ({ deck, edits }) => {
-      const loaded = await loadDeck(userId, deck);
+      const loaded = await loadForEdit(userId, deck);
       const paid = await lockedTypes(userId, typesOf(loaded.nodes));
-      const flat = edits.flatMap((edit) => asEdits(edit.node, edit.components));
+      const flat = edits.flatMap((edit) =>
+        asEdits(edit.node, edit.components, edit.bind),
+      );
       const { write, skipped, cleared } = planFields(
         loaded.nodes,
-        normaliseComponents(loaded.nodes, loaded.rows),
+        loaded.rows,
         flat,
         paid,
-        aiDeck(loaded.rows),
+        aiDeck(loaded),
       );
 
-      if (write.length)
-        await db.transaction(async (tx) => {
-          await writeFields(tx, loaded.nodes, flat, write, cleared);
-          await touch(tx, deck);
-        });
+      await saveFields(loaded, write, flat, cleared);
 
       return { written: write.length, skipped };
+    },
+  );
+
+  tool(
+    "set_states",
+    [
+      "Give nodes states and say when they play. A state is a pose that stores only what differs from the node's Default look, so changing Default later still shows through.",
+      "`timeline` moves the node between its poses on the slide's clock, and a pose holds until the next move; sending it replaces the node's whole timeline but leaves its `enter` and its tracks.",
+      "For an entrance use `enter`, not a state: it plays once, before any other move, and a delay per node staggers several. For a look that lasts while the pointer is over a node use `hover`; a hover handler on core.event replaces it.",
+      "Use states for things that move between a few looks, and core.animation tracks only for spins, loops, camera moves and counters. A state hides a track on any field it changes.",
+      "To react to a click, add the state here, then a toggleState handler on core.event with set_fields.",
+      "An edit with a problem is left out whole and comes back in `skipped` with a reason to tell the user.",
+    ].join(" "),
+    {
+      deck: deckId,
+      edits: z
+        .array(
+          z.object({
+            node: z.string().uuid(),
+            enter: enterEntry.nullable().optional().describe(NULL_REMOVES),
+            hover: hoverEntry.nullable().optional().describe(NULL_REMOVES),
+            set: z
+              .array(
+                z.object({
+                  name: stateName,
+                  easing: easingSchema.optional(),
+                  components: statePatch.optional(),
+                  reset: z
+                    .array(z.string())
+                    .optional()
+                    .describe(
+                      'fields that should follow Default again, e.g. "core.transform.scale"',
+                    ),
+                }),
+              )
+              .optional()
+              .describe("states to add or change"),
+            remove: z
+              .array(stateName)
+              .optional()
+              .describe("states to delete, with their moves and handlers"),
+            timeline: z
+              .object({
+                start: z
+                  .string()
+                  .optional()
+                  .describe('the pose it begins in; default "Default"'),
+                moves: z.array(
+                  z.object({
+                    state: z.string().describe('a state, or "Default"'),
+                    at: z
+                      .number()
+                      .int()
+                      .min(0)
+                      .describe("ms the move starts, on a 10 ms grid"),
+                    length: z
+                      .number()
+                      .int()
+                      .min(TIME_STEP)
+                      .describe("ms the move takes; 400 suits most"),
+                    easing: easingSchema
+                      .optional()
+                      .describe("default the state's easing"),
+                  }),
+                ),
+              })
+              .optional(),
+          }),
+        )
+        .min(1),
+    },
+    async ({ deck, edits }) => {
+      const loaded = await loadForEdit(userId, deck);
+      const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+      const { write, skipped } = planStates(
+        loaded.nodes,
+        loaded.rows,
+        edits,
+        paid,
+        aiDeck(loaded),
+      );
+
+      await saveFields(loaded, write);
+
+      return { written: edits.length - skipped.length, skipped };
     },
   );
 
@@ -555,9 +713,9 @@ export function buildServer(event: H3Event, userId: string) {
         .min(1),
     },
     async ({ deck, edits }) => {
-      const loaded = await loadDeck(userId, deck);
-      const rows = normaliseComponents(loaded.nodes, loaded.rows);
-      const text = planText(loaded.nodes, rows, edits);
+      const loaded = await loadForEdit(userId, deck);
+      const { rows } = loaded;
+      const text = planText(loaded.nodes, rows, edits, deckScope(loaded));
       const plain = new Map(edits.map((edit) => [edit.node, edit.text]));
       const runs = new Map(
         text.write.map((row) => [row.node, row.data.content]),
@@ -568,18 +726,59 @@ export function buildServer(event: H3Event, userId: string) {
         patch: { content: plain.get(row.node)! },
       }));
       const fields = planFields(loaded.nodes, rows, flat);
-      const write = fields.write.map((row) => keepMarks(row, plain, runs));
+      const write = fields.write.map((row) => ({
+        ...row,
+        data: { ...row.data, content: runs.get(row.node) },
+      }));
 
-      if (write.length)
-        await db.transaction(async (tx) => {
-          await writeFields(tx, loaded.nodes, flat, write, fields.cleared);
-          await touch(tx, deck);
-        });
+      await saveFields(loaded, write, flat, fields.cleared);
 
       return {
         written: write.length,
         skipped: [...text.skipped, ...fields.skipped],
       };
+    },
+  );
+
+  deckTool(
+    "set_variables",
+    [
+      "Change the values of variables that read_deck lists under `variables`.",
+      "Every field bound to a variable follows it, so this is how to fill a template: set its variables rather than rewriting the bound boxes.",
+      "Set a variable on the node that declares it.",
+      "Linked copies of that node change too, so a variable on a slide root usually reaches every slide.",
+      "Values that can't be set come back in `skipped` with a reason to tell the user.",
+    ].join(" "),
+    {
+      deck: deckId,
+      edits: z
+        .array(
+          z.object({
+            node: z.string().uuid().describe("the node declaring it"),
+            name: z.string(),
+            value: z
+              .union([z.string(), z.number()])
+              .describe(
+                "plain text, a number, a hex colour or a font family, to suit its kind; or an expression in {{ }}, e.g. {{ year + 1 }}",
+              ),
+          }),
+        )
+        .min(1),
+    },
+    async ({ deck, edits }) => {
+      const loaded = await loadForEdit(userId, deck);
+      const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+      const { write, skipped } = planVariables(
+        loaded.nodes,
+        loaded.rows,
+        edits,
+        aiDeck(loaded),
+        paid,
+      );
+
+      await saveFields(loaded, write);
+
+      return { written: edits.length - skipped.length, skipped };
     },
   );
 
@@ -707,36 +906,4 @@ export function buildServer(event: H3Event, userId: string) {
   );
 
   return server;
-}
-
-// A state copy of the old text gets the new text with the box's own marks.
-function keepMarks(
-  row: ComponentRow,
-  plain: Map<string, string>,
-  runs: Map<string, unknown>,
-): ComponentRow {
-  const content = runs.get(row.node);
-
-  if (row.type === "core.typography")
-    return { ...row, data: { ...row.data, content } };
-
-  if (row.type !== "core.base") return row;
-
-  const states = { ...row.data.states };
-
-  for (const [name, state] of Object.entries<any>(states)) {
-    const copy = state?.overrides?.["core.typography"];
-
-    if (copy?.content !== plain.get(row.node)) continue;
-
-    states[name] = {
-      ...state,
-      overrides: {
-        ...state.overrides,
-        "core.typography": { ...copy, content },
-      },
-    };
-  }
-
-  return { ...row, data: { ...row.data, states } };
 }

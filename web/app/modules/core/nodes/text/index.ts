@@ -16,9 +16,14 @@ export default {
       const spans = runs.some((run) => run.marks)
         ? runs.map((run) => ({
             text: run.text,
-            style: typographyStyle(
-              split ? { style: typography.style, ...run.marks } : run.marks,
-            ),
+            style: {
+              ...typographyStyle(
+                split ? { style: typography.style, ...run.marks } : run.marks,
+              ),
+              ...(run.marks?.opacity !== undefined && {
+                opacity: run.marks.opacity,
+              }),
+            },
           }))
         : null;
 

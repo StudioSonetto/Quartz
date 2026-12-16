@@ -22,7 +22,9 @@
           >
             <div class="i-carbon-chevron-left"></div>
           </UIButton>
-          <span class="animation-time">{{ formatSeconds(now) }}</span>
+          <span class="animation-time">{{
+            now === undefined ? DEFAULT_NAME : formatSeconds(now)
+          }}</span>
           <UIButton
             variant="icon"
             aria-label="Next key"
@@ -32,13 +34,6 @@
             <div class="i-carbon-chevron-right"></div>
           </UIButton>
         </div>
-      </NodeComponentRow>
-      <NodeComponentRow v-if="names.length" name="state">
-        <NodeComponentRowFieldSelect
-          :options="stateOptions"
-          :value="stateKeyValue"
-          @update:value="setStateKey"
-        />
       </NodeComponentRow>
       <NodeComponentRow v-for="row in rows" :key="row.id" :name="row.label">
         <p v-if="row.from === undefined" class="animation-muted">first key</p>
@@ -53,7 +48,13 @@
         </div>
       </NodeComponentRow>
       <NodeComponentRow v-if="!rows.length" name="keys">
-        <p class="animation-muted">No key at {{ formatSeconds(now) }}.</p>
+        <p class="animation-muted">
+          {{
+            now === undefined
+              ? "Scrub to edit keys."
+              : `No key at ${formatSeconds(now)}.`
+          }}
+        </p>
       </NodeComponentRow>
     </template>
     <NodeComponentRow v-else name="keys">
@@ -92,8 +93,8 @@ const props = defineProps<{
 }>();
 
 const { patchAnimation } = useDeckStore();
+const { easeKey } = useStatePlan();
 const { keyTime, seek } = usePlayhead();
-const { getStoredComponent } = useNodeComponents();
 
 const component = computed(() =>
   props.components.length === 1 ? props.components[0] : undefined,
@@ -101,68 +102,28 @@ const component = computed(() =>
 
 const now = computed(() => keyTime(component.value?.data));
 
-const names = computed(() => {
-  const node = component.value?.node;
-
-  return stateNames(node && getStoredComponent(node, "core.base")?.data);
-});
-
-const stateKey = computed(() =>
-  (component.value?.data.stateKeys as StateKey[] | undefined)?.find(
-    (k) => k.t === now.value,
-  ),
-);
-
-const stateOptions = computed(() => [
-  { value: "", label: "no key" },
-  { value: "key:", label: "base" },
-  ...names.value.map((name) => ({ value: `key:${name}`, label: name })),
-]);
-
-const stateKeyValue = computed(() =>
-  stateKey.value ? `key:${stateKey.value.name}` : "",
-);
-
-function setStateKey(value: string) {
-  const target = component.value;
-  const t = now.value;
-
-  if (!target) return;
-
-  patchAnimation(target.node, (data) => ({
-    stateKeys: value
-      ? upsertStateKey(data.stateKeys, t, value.slice("key:".length))
-      : removeStateKey(data.stateKeys, t),
-  }));
-}
-
 function setLoop(loop: string) {
   const target = component.value;
 
   if (target) patchAnimation(target.node, () => ({ loop: loop || undefined }));
 }
 
-const STATE_EASING_NAMES = [
-  { value: "", label: "state's easing" },
-  ...EASING_NAMES,
-];
-
 const lastBefore = (times: number[], t: number) =>
   times.filter((time) => time < t).at(-1);
 
 const times = computed(() => sortedKeyTimes(component.value?.data));
 
-const prev = computed(() => lastBefore(times.value, now.value));
-const next = computed(() => times.value.find((t) => t > now.value));
+const prev = computed(() => lastBefore(times.value, now.value ?? 0));
+const next = computed(() => times.value.find((t) => t > (now.value ?? -1)));
 
 const rows = computed(() => {
   const target = component.value;
-
-  if (!target) return [];
-
   const t = now.value;
+
+  if (!target || t === undefined) return [];
+
   const stateKeys: StateKey[] = target.data.stateKeys ?? [];
-  const state = stateKey.value;
+  const state = stateKeys.find((k) => k.t === t);
 
   const stateRows = state
     ? [
@@ -174,11 +135,8 @@ const rows = computed(() => {
             t,
           ),
           easing: state.easing ?? "",
-          options: STATE_EASING_NAMES,
-          set: (easing: string) =>
-            patchAnimation(target.node, (data) => ({
-              stateKeys: setEasingAt(data.stateKeys, t, easing || undefined),
-            })),
+          options: STATE_EASINGS,
+          set: (easing: string) => easeKey(target.node, t, easing),
         },
       ]
     : [];

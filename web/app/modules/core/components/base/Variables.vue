@@ -99,9 +99,8 @@ function renameVariable(index: number, to: string) {
     (node) => byNode.get(node.id) ?? [],
   );
 
-  for (const updated of renameAcross(scoped, from, to)) {
-    updateComponent(updated);
-  }
+  for (const updated of renameAcross(scoped, from, to))
+    deck.updateStored(updated);
 }
 
 function remove(index: number) {

@@ -42,7 +42,6 @@ export function typographyStyle(marks: Partial<TypographyMarks> = {}) {
   if (marks.letterSpacing !== undefined) {
     style.letterSpacing = `${marks.letterSpacing}px`;
   }
-  if (marks.opacity !== undefined) style.opacity = marks.opacity;
 
   if (marks.style !== undefined) {
     const lines = marks.style.map((entry) => DECORATION[entry]).filter(Boolean);

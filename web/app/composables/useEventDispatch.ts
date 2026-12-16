@@ -13,12 +13,11 @@ export type EventHandler = {
 
 export function useEventDispatch() {
   const interactive = inject(interactiveKey, ref(true));
+  const presenting = inject(presentingKey, ref(false));
+  const { getStoredComponent } = useNodeComponents();
 
   function handlersFor(node: Tree, on: EventTrigger, key?: string) {
-    const stored = useNodeComponents().getStoredComponent(
-      node.id,
-      "core.event",
-    );
+    const stored = getStoredComponent(node.id, "core.event");
     const all: EventHandler[] = stored?.data?.handlers ?? [];
 
     return all.filter((h) => h.on === on && (on !== "key" || h.key === key));
@@ -79,6 +78,33 @@ export function useEventDispatch() {
     return ran;
   }
 
+  const hoverOf = ({ id }: Tree) =>
+    getStoredComponent(id, "core.base")?.data.states?.[HOVER_STATE];
+
+  const hasHover = (node: Tree) =>
+    !!hoverOf(node) || handlersFor(node, "hover").length > 0;
+
+  function moveHover(node: Tree, from: string, to: string) {
+    const { activeState, animateToState } = useAnimationState();
+    const hover = hoverOf(node);
+
+    if (!interactive.value || !hover || activeState(node.id) !== from) return;
+    if (handlersFor(node, "hover").length) return;
+
+    animateToState(node.id, to, hover.length ?? DEFAULT_HOVER_LENGTH);
+  }
+
+  function enter(node: Tree) {
+    if (!presenting.value) return;
+
+    fire(node, "hover");
+    moveHover(node, BASE_STATE, HOVER_STATE);
+  }
+
+  function leave(node: Tree) {
+    if (presenting.value) moveHover(node, HOVER_STATE, BASE_STATE);
+  }
+
   function fireTree(
     tree: Tree | undefined,
     on: EventTrigger,
@@ -102,5 +128,5 @@ export function useEventDispatch() {
       ),
     );
 
-  return { fire, fireTree, hasAction };
+  return { fire, fireTree, enter, leave, hasHover, hasAction };
 }

@@ -1,27 +1,44 @@
 import type { ComponentRow } from "../utils/peers";
+import {
+  handlerProblem,
+  planStates,
+  type EnterEntry,
+  type HoverEntry,
+  type StateEdit,
+} from "./states";
+import type { ConnectorDeck } from "./variables";
 
 export interface BuildNode {
   type: NodeType;
   name?: string;
   components?: Partial<Record<ComponentType, Record<string, unknown>>>;
+  enter?: EnterEntry;
+  hover?: HoverEntry;
   children?: BuildNode[];
 }
 
-type Parent = { type: NodeType; path: string };
+type Parent = { type: NodeType; path: string; grid?: boolean };
 
 export function planTree(
-  parent: {
-    path: string;
-    type: NodeType;
-    slides: string;
-    nextOrder: number;
-  },
+  parent: Parent & { slides: string; nextOrder: number },
   tree: BuildNode[],
   paid: (type: NodeType) => boolean,
-  deck?: AiDeck,
+  deck?: ConnectorDeck,
 ): { nodes: NodeModel[]; rows: ComponentRow[] } | { error: string } {
   const nodes: NodeModel[] = [];
   const rows: ComponentRow[] = [];
+  const moving: { at: string; edit: StateEdit }[] = [];
+
+  function boxlessRefusal(item: BuildNode, mode: unknown, into: Parent) {
+    const free = isFreeLayout(mode as string | undefined);
+    const fields = Object.keys(item.components?.["core.transform"] ?? {});
+
+    for (const field of fields) {
+      const reason = boxlessReason(field, free, !!into.grid);
+
+      if (reason) return `core.transform.${field}: ${reason}`;
+    }
+  }
 
   function refusalFor(item: BuildNode, into: Parent) {
     const def = nodeData(item.type);
@@ -36,7 +53,9 @@ export function planTree(
 
       if (!aiHolds(item.type, type)) return noComponent(item.type, type);
 
-      const error = checkAiPatch(item.type, type, patch, deck);
+      const error =
+        checkAiPatch(item.type, type, patch, deck) ??
+        handlerProblem(undefined, patch.handlers);
 
       if (error) return error;
     }
@@ -81,11 +100,22 @@ export function planTree(
       rows.push({ node: id, type, data });
     }
 
+    const mode = rows.find(
+      (row) => row.node === id && row.type === "core.layout",
+    )?.data.mode;
+    const { enter, hover } = item;
+
+    if (enter || hover) moving.push({ at, edit: { node: id, enter, hover } });
+
+    const boxless = boxlessRefusal(item, mode, into);
+
+    if (boxless) return `${at}: ${boxless}`;
+
     for (const [index, child] of (item.children ?? []).entries()) {
       const error = add(
         child,
         `${at}.children[${index}]`,
-        { type: item.type, path },
+        { type: item.type, path, grid: mode === "grid" },
         index,
       );
 
@@ -104,5 +134,59 @@ export function planTree(
     if (error) return { error };
   }
 
-  return { nodes, rows };
+  const above = {
+    id: "parent",
+    slides: parent.slides,
+    type: parent.type,
+    path: parent.path,
+  } as NodeModel;
+  const layout: ComponentRow = {
+    node: above.id,
+    type: "core.layout",
+    data: { mode: parent.grid ? "grid" : "free" },
+  };
+  const { write, skipped } = planStates(
+    [above, ...nodes],
+    [layout, ...rows],
+    moving.map(({ edit }) => edit),
+    paid,
+    deck,
+  );
+  const [problem] = skipped;
+
+  if (problem) {
+    const { at } = moving.find(({ edit }) => edit.node === problem.node)!;
+
+    return { error: `${at}: ${problem.reason}` };
+  }
+
+  const latest = new Map(
+    [...rows, ...write].map((row) => [componentKey(row.node, row.type), row]),
+  );
+
+  return { nodes, rows: [...latest.values()] };
+}
+
+export function linkedRootMode(
+  nodes: NodeModel[],
+  rows: ComponentRow[],
+  slideIndex: Map<string, number>,
+): string | undefined {
+  const at = (node: NodeModel) => slideIndex.get(node.slides) ?? Infinity;
+  const roots = nodes
+    .filter(
+      (node) =>
+        node.path === ROOT_PATH &&
+        node.reference === "root" &&
+        syncs(node, "core.layout"),
+    )
+    .sort((a, b) => at(a) - at(b));
+
+  for (const root of roots) {
+    const layout = rows.find(
+      (row) => row.node === root.id && row.type === "core.layout",
+    );
+
+    if (layout) return layout.data.mode;
+  }
 }

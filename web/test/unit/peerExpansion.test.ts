@@ -141,3 +141,69 @@ describe("linkedData", () => {
     ).toBeUndefined();
   });
 });
+
+describe("a linked field's variable", () => {
+  const at = (unsynced: string[]) => ({ path: "root", unsynced });
+  const bound = {
+    mode: "grid",
+    background: { type: "colour", value: "#000" },
+    $bind: { "background.value": "{{ accent }}", gap: "{{ space }}" },
+  };
+  const send = (to: string[], own: Record<string, any>) =>
+    linkedData("core.layout", at([]), at(to), bound, own);
+
+  it("reaches a slide that shares only the background", () => {
+    expect(
+      send(["core.layout"], { mode: "free", $bind: { padding: "{{ p }}" } }),
+    ).toEqual({
+      mode: "free",
+      background: bound.background,
+      $bind: { padding: "{{ p }}", "background.value": "{{ accent }}" },
+    });
+  });
+
+  it("stays off a slide with its own background", () => {
+    const background = { type: "colour", value: "#f00" };
+
+    expect(send(["core.layout.background"], { background })).toEqual({
+      mode: "grid",
+      background,
+      $bind: { gap: "{{ space }}" },
+    });
+  });
+});
+
+describe("adoptedData", () => {
+  const shared = { background: { type: "colour", value: "#000" } };
+  const peer = (unsynced: string[], data: Record<string, any>) => ({
+    path: "root",
+    unsynced,
+    data,
+  });
+  const fresh = { path: "root", unsynced: null };
+
+  it("takes each field from the first peer that shares it", () => {
+    const alone = peer(["core.layout", "core.layout.background"], {
+      mode: "grid",
+      background: { type: "none" },
+      guides: { top: 10 },
+    });
+    const laidOut = peer(["core.layout"], { mode: "grid", ...shared });
+
+    expect(adoptedData("core.layout", fresh, [alone, laidOut])).toEqual({
+      ...shared,
+      guides: { top: 10 },
+    });
+  });
+
+  it("takes the rest from the first peer that shares the whole type", () => {
+    const own = peer(["core.layout"], { mode: "grid", ...shared });
+    const linked = peer([], { mode: "free", gap: 8, ...shared });
+
+    expect(adoptedData("core.layout", fresh, [own, linked])).toEqual({
+      mode: "free",
+      gap: 8,
+      ...shared,
+    });
+  });
+});

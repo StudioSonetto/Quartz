@@ -45,21 +45,25 @@
               {{ trackCount(row) }}
             </span>
           </AtelierDopesheetLane>
-          <Transition name="dopesheet-fold">
-            <div v-if="!folded.has(row.node)" class="dopesheet-fold-rows">
-              <div class="dopesheet-fold-inner">
-                <AtelierDopesheetLane
-                  v-if="row.stateKeys.length"
-                  state
-                  :keys="row.stateKeys"
-                  :current="keyTime(row)"
-                  @move="(from, to) => onMoveState(row.node, from, to)"
-                  @remove="(t) => onRemoveState(row.node, t)"
-                  @ease="(t, easing) => onEaseState(row.node, t, easing)"
-                >
-                  <span class="dopesheet-property">state</span>
-                  <span class="dopesheet-muted">{{ stateName(row) }}</span>
-                </AtelierDopesheetLane>
+          <Transition name="unfold">
+            <div v-if="!folded.has(row.node)" class="unfold">
+              <div>
+                <Transition name="unfold">
+                  <div v-if="hasStates(row)" class="unfold">
+                    <AtelierDopesheetLaneRow>
+                      <template #label>
+                        <span class="dopesheet-property">state</span>
+                        <span class="dopesheet-muted">{{
+                          stateName(row)
+                        }}</span>
+                      </template>
+                      <AtelierDopesheetStateLane
+                        :node="row.node"
+                        :keys="row.stateKeys"
+                      />
+                    </AtelierDopesheetLaneRow>
+                  </div>
+                </Transition>
                 <AtelierDopesheetLane
                   v-for="(track, i) in row.tracks"
                   :key="i"
@@ -103,7 +107,7 @@
           />
           <Transition name="fade-fast">
             <div
-              v-if="inView(shownTime, view)"
+              v-if="!resting && inView(shownTime, view)"
               class="dopesheet-playhead"
               :style="{ left: timePercent(shownTime, view) }"
             >
@@ -157,14 +161,6 @@
     &.is-folded {
       @apply -rotate-90;
     }
-  }
-
-  .dopesheet-fold-rows {
-    @apply grid grid-rows-[1fr];
-  }
-
-  .dopesheet-fold-inner {
-    @apply min-h-0 overflow-hidden;
   }
 
   .dopesheet-node-icon {
@@ -222,16 +218,6 @@
     @apply ui-text-3 leading-none font-500 tabular-nums text-dark-900;
   }
 
-  .dopesheet-fold-enter-active,
-  .dopesheet-fold-leave-active {
-    @apply transition-[grid-template-rows] duration-200;
-  }
-
-  .dopesheet-fold-enter-from,
-  .dopesheet-fold-leave-to {
-    @apply grid-rows-[0fr];
-  }
-
   .dopesheet-group-enter-active,
   .dopesheet-group-leave-active,
   .dopesheet-group-move {
@@ -253,8 +239,19 @@
 const props = defineProps<{ rows: DopesheetRow[] }>();
 
 const { patchAnimation } = useDeckStore();
-const { view, end, playing, pause, zoom, pan, nodeTime, keyTime } =
-  usePlayhead();
+const {
+  view,
+  end,
+  playing,
+  resting,
+  pause,
+  seek,
+  zoom,
+  pan,
+  nodeTime,
+  poseTime,
+  keyTime,
+} = usePlayhead();
 const { shownTime, overrun } = usePlayheadDisplay(() => props.rows);
 
 watch(shownTime, (t) => {
@@ -270,8 +267,11 @@ const folded = reactive(new Set<string>());
 
 const fold = (node: string) => folded.delete(node) || folded.add(node);
 
+const hasStates = (row: DopesheetRow) =>
+  row.stateKeys.length > 0 || stateNames(row.base).length > 0;
+
 function trackCount(row: DopesheetRow) {
-  const n = row.tracks.length + (row.stateKeys.length ? 1 : 0);
+  const n = row.tracks.length + (hasStates(row) ? 1 : 0);
 
   return `${n} ${n === 1 ? "track" : "tracks"}`;
 }
@@ -280,12 +280,30 @@ const summaryKeys = (row: DopesheetRow) =>
   sortedKeyTimes(row).map((t) => ({ t }));
 
 function stateName(row: DopesheetRow) {
-  const state = stateAt(row.stateKeys, nodeTime(row));
+  if (resting.value) return;
 
-  return (state && (state.t >= 1 ? state.to : state.from)) || "base";
+  const state = stateAt(row.stateKeys, poseTime(row));
+
+  return stateLabel(
+    (state && (state.t >= 1 ? state.to : state.from)) ?? BASE_STATE,
+  );
 }
 
+const poseOver = (row: DopesheetRow, { type, path }: Track) =>
+  playingPoses(row.stateKeys, poseTime(row)).find((name) =>
+    anySets(
+      changedFields(type, overridesFor(row.base, name, type)),
+      path.join("."),
+    ),
+  );
+
 function shownValue(row: DopesheetRow, track: Track) {
+  if (resting.value) return;
+
+  const pose = poseOver(row, track);
+
+  if (pose) return `set by ${stateLabel(pose)}`;
+
   const value = valueAt(track.keys, nodeTime(row));
 
   if (typeof value !== "number") return value;
@@ -301,6 +319,7 @@ const hasKey = (row: DopesheetRow, track: Track) =>
 function toggleKey(row: DopesheetRow, track: Track) {
   const t = keyTime(row);
 
+  if (t === undefined) return seek(0);
   if (hasKey(row, track)) return onRemoveKey(row.node, track, t);
 
   patchAnimation(row.node, (data) => ({
@@ -365,12 +384,6 @@ function onRemoveKey(node: string, track: Track, t: number) {
   }));
 }
 
-function onRemoveState(node: string, t: number) {
-  patchAnimation(node, (data) => ({
-    stateKeys: removeStateKey(data.stateKeys, t),
-  }));
-}
-
 function onEaseKey(node: string, track: Track, t: number, easing: string) {
   patchAnimation(node, (data) => ({
     tracks: setKeyEasing(
@@ -383,21 +396,9 @@ function onEaseKey(node: string, track: Track, t: number, easing: string) {
   }));
 }
 
-function onEaseState(node: string, t: number, easing: string) {
-  patchAnimation(node, (data) => ({
-    stateKeys: setEasingAt(data.stateKeys, t, easing || undefined),
-  }));
-}
-
 function onMoveKey(node: string, track: Track, from: number, to: number) {
   patchAnimation(node, (data) => ({
     tracks: moveTrackKey(data.tracks, track.type, track.path, from, to),
-  }));
-}
-
-function onMoveState(node: string, from: number, to: number) {
-  patchAnimation(node, (data) => ({
-    stateKeys: moveKey(data.stateKeys, from, to),
   }));
 }
 </script>

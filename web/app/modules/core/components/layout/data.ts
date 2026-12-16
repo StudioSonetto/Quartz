@@ -1,5 +1,6 @@
 export default {
   type: "core.layout",
+  kinds: ["type"],
   defaultData: () => ({
     mode: "free",
     direction: "vertical",
@@ -12,9 +13,17 @@ export default {
     justify: "start",
     fill: false,
   }),
-  syncFields: ["background"],
-  unkeyed: ["widths"],
+  syncFields: ["background", "guides"],
+  rootFields: ["guides"],
+  unkeyed: ["widths", "guides"],
   ai: {
+    readOnly: {
+      guides: [
+        "the slide's margin guides: lines inset by top, right, bottom and left px.",
+        "While show is true, keep content inside them;",
+        "the user sets them in the editor",
+      ].join(" "),
+    },
     check: (_node, patch) => {
       if (
         Array.isArray(patch.widths) &&

@@ -181,6 +181,29 @@ textarea {
   @apply opacity-0;
 }
 
+.unfold {
+  @apply grid grid-rows-[1fr];
+
+  > * {
+    @apply min-h-0 min-w-0 [--unfold-gap:0px];
+  }
+}
+
+.unfold-enter-active,
+.unfold-leave-active {
+  @apply overflow-hidden transition duration-200;
+  @apply [transition-property:grid-template-rows,margin-top,opacity];
+}
+
+.unfold-leave-active {
+  @apply pointer-events-none;
+}
+
+.unfold-enter-from,
+.unfold-leave-to {
+  @apply grid-rows-[0fr] opacity-0 mt-[var(--unfold-gap,0px)]!;
+}
+
 .sortable-ghost {
   @apply opacity-0;
 }

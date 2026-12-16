@@ -137,9 +137,10 @@ const RESIZE_WRITES = [
 
 const deck = useDeckStore();
 const { soleSelected } = storeToRefs(deck);
-const { updateComponent } = deck;
+const { updateComponent, updateWithContent } = deck;
 const snapping = inject(snappingKey)!;
 const { getNodeComponent, renderData } = useNodeComponents();
+const { setState } = useAnimationState();
 const { scale } = useCanvasScale();
 
 const { rects, measure: computeBox } = inject(nodeRectsKey)!;
@@ -247,6 +248,10 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
     }
   }
 
+  const contents = handles.value?.scaleContents?.(node);
+
+  if (contents) setState(node.id, BASE_STATE);
+
   const transform = transformOf(node);
 
   if (!transform) return;
@@ -265,10 +270,11 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
 
-  const contents = handles.value?.scaleContents?.(node);
+  const write = contents ? updateWithContent : updateComponent;
 
-  const startW = el.offsetWidth;
-  const startH = el.offsetHeight;
+  const { width, height } = drawn.size;
+  const startW = contents && width !== "auto" ? width : el.offsetWidth;
+  const startH = contents && height !== "auto" ? height : el.offsetHeight;
   const startX = e.clientX;
   const startY = e.clientY;
 
@@ -277,8 +283,13 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
 
   const ax = (-h.dx * wc0) / 2;
   const ay = (-h.dy * hc0) / 2;
-  const anchorX = drawn.position.x + wc0 / 2 + (ax * cos - ay * sin);
-  const anchorY = drawn.position.y + hc0 / 2 + (ax * sin + ay * cos);
+  const offset = drawn.offset ?? { x: 0, y: 0 };
+  const centre = visualCentre(drawn.position, offset, {
+    width: startW,
+    height: startH,
+  });
+  const anchorX = centre.x + (ax * cos - ay * sin);
+  const anchorY = centre.y + (ax * sin + ay * cos);
 
   snapping.begin([node.id]);
 
@@ -347,18 +358,22 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
 
       if (!current) return;
 
+      const at = positionAt({ x: cx, y: cy }, offset, {
+        width: sizeW,
+        height: sizeH,
+      });
       const size = { ...current.data.size };
 
       if (h.dx !== 0 || keepRatio) size.width = sizeW;
       if (h.dy !== 0 || keepRatio) size.height = sizeH;
 
-      updateComponent(
+      write(
         withData(current, {
           size,
           position: {
             ...current.data.position,
-            x: Math.round(cx - wc / 2),
-            y: Math.round(cy - hc / 2),
+            x: Math.round(at.x),
+            y: Math.round(at.y),
           },
         }),
       );
@@ -372,10 +387,7 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
 
       contents?.move(sizeW / startW, sizeH / startH);
     },
-    () => {
-      contents?.end?.();
-      snapping.end();
-    },
+    () => contents?.end?.(),
   );
 }
 

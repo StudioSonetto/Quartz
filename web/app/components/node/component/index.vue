@@ -133,7 +133,12 @@ const removable = computed(() => {
   const anchor = props.components[0];
   const nodeType = selectedNodes.value[0]?.type;
 
-  return !!anchor && !!nodeType && !isGuaranteed(nodeType, anchor.type);
+  return (
+    !!anchor &&
+    !!nodeType &&
+    !isGuaranteed(nodeType, anchor.type) &&
+    !!getComponentType(anchor.type)?.optional
+  );
 });
 
 function openMenu(event: MouseEvent) {
@@ -151,10 +156,12 @@ function openMenu(event: MouseEvent) {
   ]);
 }
 
-const key = computed(() => `${soleSelected.value?.id ?? ""}:${props.name}`);
-const isOpen = computed(() => atelier.isComponentOpen(key.value));
+const nodeId = computed(() => soleSelected.value?.id ?? "");
+const isOpen = computed(() =>
+  atelier.isComponentOpen(nodeId.value, props.name),
+);
 
 function toggleComponent() {
-  atelier.toggleComponentOpen(key.value);
+  atelier.toggleComponentOpen(nodeId.value, props.name);
 }
 </script>

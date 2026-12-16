@@ -5,10 +5,11 @@ export type DopesheetRow = {
   tracks: Track[];
   stateKeys: StateKey[];
   loop?: string;
+  base?: Record<string, any>;
 };
 
 export function useDopesheetRows() {
-  const { animatedComponents, clockSpans, unlockedSelection } =
+  const { animatedComponents, baseData, clockSpans, unlockedSelection } =
     storeToRefs(useDeckStore());
 
   return computed<DopesheetRow[]>(() =>
@@ -27,6 +28,7 @@ export function useDopesheetRows() {
         tracks: (component?.data.tracks ?? []) as Track[],
         stateKeys: (component?.data.stateKeys ?? []) as StateKey[],
         loop: component?.data.loop,
+        base: baseData.value.get(node.id),
       };
     }),
   );

@@ -78,3 +78,39 @@ describe("connector schemas", () => {
     expect(optionalSentence()).toContain("core.event (core.text)");
   });
 });
+
+describe("visual transform fields", () => {
+  const sorted = (list: string[]) => [...list].sort();
+
+  it("lists the visual fields for text, and position/size for shapes", () => {
+    expect(sorted(aiFields("core.transform", "core.text"))).toEqual([
+      "offset",
+      "opacity",
+      "rotation",
+      "scale",
+    ]);
+    expect(sorted(aiFields("core.transform", "core.shape"))).toEqual([
+      "offset",
+      "opacity",
+      "position",
+      "rotation",
+      "scale",
+      "size",
+    ]);
+  });
+
+  it("points a typography or media opacity write at the transform", () => {
+    expect(checkAiPatch("core.text", "core.typography", { opacity: 0.5 })).toBe(
+      "core.typography: opacity is on core.transform",
+    );
+    expect(checkAiPatch("core.media", "core.media", { opacity: 0.5 })).toBe(
+      "core.media: opacity is on core.transform",
+    );
+  });
+
+  it("refuses opacity outside 0–1", () => {
+    expect(
+      checkAiPatch("core.shape", "core.transform", { opacity: 2 }),
+    ).toMatch(/^core.transform: opacity/);
+  });
+});

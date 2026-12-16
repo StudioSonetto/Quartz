@@ -1,47 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ComponentRow } from "~~/server/utils/peers";
-import { planFields } from "~~/server/mcp/edit";
-import { planTree } from "~~/server/mcp/build";
+import { convertedFor, planFields } from "~~/server/mcp/edit";
+import { linkedRootMode, planTree } from "~~/server/mcp/build";
 import { withPeers } from "~~/server/mcp/derived";
 import { readTree } from "~~/server/mcp/read";
+import { deckScope } from "~~/server/mcp/variables";
+import { node, registerCore, row } from "./coreTypes";
 
-const modules = import.meta.glob(
-  "~/modules/core/{nodes,components}/*/data.ts",
-  {
-    eager: true,
-    import: "default",
-  },
-) as Record<string, any>;
-
-beforeAll(() => {
-  const all = Object.entries(modules);
-
-  registerTypeData({
-    nodeTypes: all.filter(([p]) => p.includes("/nodes/")).map(([, m]) => m),
-    componentTypes: all
-      .filter(([p]) => p.includes("/components/"))
-      .map(([, m]) => m),
-  });
-});
-
-const node = (id: string, over: Partial<NodeModel> = {}): NodeModel => ({
-  id,
-  slides: "s1",
-  name: id,
-  type: "core.text",
-  path: `root.${id}`,
-  sort_order: 0,
-  reference: null,
-  unsynced: null,
-  locked: false,
-  ...over,
-});
-
-const row = (
-  id: string,
-  type: ComponentRow["type"],
-  data: Record<string, any>,
-): ComponentRow => ({ node: id, type, data });
+beforeAll(registerCore);
 
 const parent = {
   path: "root",
@@ -89,23 +55,7 @@ describe("planFields", () => {
     expect(skipped[0]!.reason).toBe("core.typography.$bind isn't writable");
   });
 
-  it("names animation, a state override or a binding as the reason", () => {
-    const withAnimation = [
-      ...rows,
-      row("a", "core.animation", {
-        tracks: [
-          { type: "core.transform", path: ["size"], keys: [] },
-          { type: "core.typography", path: ["size"], keys: [] },
-        ],
-        stateKeys: [],
-      }),
-    ];
-    const withState = [
-      ...rows,
-      row("a", "core.base", {
-        states: { hover: { overrides: { "core.typography": { size: 50 } } } },
-      }),
-    ];
+  it("names a binding as the reason", () => {
     const bound = [
       row("a", "core.typography", {
         content: "",
@@ -115,44 +65,116 @@ describe("planFields", () => {
     ];
 
     expect(
-      planFields(nodes, withAnimation, [
-        { node: "a", component: "core.typography", patch: { size: 40 } },
-      ]).skipped[0]!.reason,
-    ).toBe("core.typography.size: animated — change its track");
-    expect(
-      planFields(nodes, withState, [
-        { node: "a", component: "core.typography", patch: { size: 40 } },
-      ]).skipped[0]!.reason,
-    ).toBe("core.typography.size: overridden by a state — change it in Quartz");
-    expect(
       planFields(nodes, bound, [
         { node: "a", component: "core.typography", patch: { content: "x" } },
       ]).skipped[0]!.reason,
     ).toBe("core.typography.content: bound to a variable");
   });
 
-  it("carries an edit into state copies that still match the base", () => {
-    const withState = [
+  it("writes an animated field's finished look, converting the node once", () => {
+    const fades = [
       ...rows,
-      row("a", "core.base", {
-        states: {
-          hover: {
-            overrides: { "core.typography": { content: "Hi", size: 50 } },
+      row("a", "core.transform", { opacity: 0 }),
+      row("a", "core.animation", {
+        tracks: [
+          {
+            type: "core.transform",
+            path: ["opacity"],
+            keys: [
+              { t: 0, value: 0 },
+              { t: 400, value: 1 },
+            ],
           },
-        },
+          {
+            type: "core.typography",
+            path: ["size"],
+            keys: [{ t: 0, value: 30 }],
+          },
+        ],
+        stateKeys: [],
       }),
     ];
-
-    const { write, skipped } = planFields(nodes, withState, [
-      { node: "a", component: "core.typography", patch: { content: "Hello" } },
-    ]);
-    const base = write.find((w) => w.type === "core.base");
+    const relocated: ComponentRow[] = [];
+    const { write, skipped } = planFields(
+      nodes,
+      normaliseComponents(nodes, fades, relocated),
+      [{ node: "a", component: "core.typography", patch: { size: 40 } }],
+    );
+    const saved = [
+      ...convertedFor(write, nodes, relocated).filter(
+        (r) => r.type !== "core.typography",
+      ),
+      ...write,
+    ];
+    const of = (type: string) => saved.filter((r) => r.type === type);
 
     expect(skipped).toEqual([]);
-    expect(base!.data.states.hover.overrides["core.typography"]).toEqual({
-      content: "Hello",
-      size: 50,
-    });
+    expect(of("core.typography").map((r) => r.data.size)).toEqual([40]);
+    expect(of("core.transform").map((r) => r.data.opacity)).toEqual([1]);
+
+    const again: ComponentRow[] = [];
+    const next = normaliseComponents(nodes, saved, again);
+
+    expect(again).toEqual([]);
+    expect(
+      next.find((r) => r.node === "a" && r.type === "core.typography")!.data
+        .size,
+    ).toBe(40);
+  });
+
+  it("converts every linked copy along with the edited one", () => {
+    const copy = { reference: "title", unsynced: ["core.transform"] };
+    const linked = [
+      node("a", copy),
+      node("b", { ...copy, slides: "s2" }),
+      node("other"),
+    ];
+    const keys = [
+      { t: 0, value: 0 },
+      { t: 400, value: 1 },
+    ];
+    const tracks = [{ type: "core.transform", path: ["opacity"], keys }];
+    const relocated: ComponentRow[] = [];
+
+    normaliseComponents(
+      linked,
+      linked.flatMap(({ id }) => [
+        row(id, "core.transform", { opacity: 0 }),
+        row(id, "core.animation", { tracks, stateKeys: [] }),
+      ]),
+      relocated,
+    );
+
+    const saved = convertedFor(
+      [row("a", "core.typography", {})],
+      linked,
+      relocated,
+    );
+
+    expect(new Set(saved.map((r) => r.node))).toEqual(new Set(["a", "b"]));
+    expect(
+      saved
+        .filter((r) => r.type === "core.transform")
+        .map((r) => r.data.opacity),
+    ).toEqual([1, 1]);
+  });
+
+  it("changes Default under a state that sets the field", () => {
+    const { write, skipped } = planFields(
+      nodes,
+      [
+        ...rows,
+        row("a", "core.base", {
+          states: { hover: { overrides: { "core.typography": { size: 50 } } } },
+        }),
+      ],
+      [{ node: "a", component: "core.typography", patch: { size: 40 } }],
+    );
+
+    expect(skipped).toEqual([]);
+    expect(write.map((r) => [r.type, r.data.size])).toEqual([
+      ["core.typography", 40],
+    ]);
   });
 
   it("writes a typography edit on a linked, synced text box", () => {
@@ -464,6 +486,36 @@ describe("optional components", () => {
 });
 
 describe("planTree", () => {
+  it("marks a node Claude animates as settled, so it's never converted", () => {
+    const keys = [
+      { t: 0, value: 10 },
+      { t: 400, value: 40 },
+    ];
+    const plan = planTree(
+      parent,
+      [
+        {
+          type: "core.text",
+          components: {
+            "core.typography": { size: 60 },
+            "core.animation": {
+              tracks: [{ type: "core.typography", path: ["size"], keys }],
+            },
+          },
+        },
+      ],
+      () => false,
+    );
+
+    if ("error" in plan) throw new Error(plan.error);
+
+    const relocated: ComponentRow[] = [];
+    const rows = normaliseComponents(plan.nodes, plan.rows, relocated);
+
+    expect(relocated).toEqual([]);
+    expect(rows.find((r) => r.type === "core.typography")!.data.size).toBe(60);
+  });
+
   const free = () => false;
 
   it("refuses a child the parent can't contain, naming its path", () => {
@@ -556,30 +608,6 @@ describe("events", () => {
     ]);
   });
 
-  it("refuses state actions", () => {
-    const { skipped } = planFields(
-      text,
-      [],
-      [handlers([{ on: "click", action: "setState", state: "a" }])],
-    );
-
-    expect(skipped[0]!.reason).toContain("handlers");
-  });
-
-  it("keeps the user's state handlers", () => {
-    const own = { on: "hover", action: "toggleState", state: "a" };
-    const { write } = planFields(
-      text,
-      [row("t", "core.event", { handlers: [own] })],
-      [handlers([{ on: "click", action: "nextSlide" }])],
-    );
-
-    expect(write[0]!.data.handlers).toEqual([
-      own,
-      { on: "click", action: "nextSlide" },
-    ]);
-  });
-
   it("names what a node can take when it refuses a component", () => {
     const { skipped } = planFields(
       text,
@@ -593,14 +621,145 @@ describe("events", () => {
 });
 
 describe("readTree", () => {
+  const read = (nodes: NodeModel[], rows: ComponentRow[]) => {
+    const loaded = { deck: { title: "" }, slides: [], nodes, rows };
+
+    return readTree(nodes, rows, new Map([["s1", 0]]), deckScope(loaded));
+  };
+
   it("lists the optional components a node can still take", () => {
-    const [slide] = readTree(
+    const [slide] = read(
       [node("t", { path: "root" })],
       [row("t", "core.event", { handlers: [] })],
-      new Map([["s1", 0]]),
     );
 
     expect(slide!.nodes[0]!.canAdd).toContain("core.animation");
     expect(slide!.nodes[0]!.canAdd).not.toContain("core.event");
+  });
+
+  it("shows a slide's guides only once they are set", () => {
+    const layoutOf = (data: object) =>
+      read(
+        [node("r", { path: "root", type: "core.group" })],
+        [row("r", "core.layout", data)],
+      )[0]!.nodes[0]!.fields["core.layout"]!;
+    const guides = { show: true, top: 50 };
+
+    expect(layoutOf({ guides }).guides).toEqual(guides);
+    expect(layoutOf({})).not.toHaveProperty("guides");
+  });
+});
+
+describe("visual transform on boxless groups", () => {
+  const nodes = [
+    node("t"),
+    node("free", { type: "core.group" }),
+    node("grid", { type: "core.group" }),
+    node("inner", { type: "core.group", path: "root.grid.inner" }),
+  ];
+  const rows = [
+    row("t", "core.typography", { content: "Hi" }),
+    row("free", "core.layout", { mode: "free" }),
+    row("grid", "core.layout", { mode: "grid" }),
+    row("inner", "core.layout", { mode: "free" }),
+  ];
+  const visual = { offset: { x: 4 }, opacity: 0.5, rotation: 10, scale: 2 };
+
+  it("writes opacity and offset on a text box", () => {
+    const { write, skipped } = planFields(nodes, rows, [
+      {
+        node: "t",
+        component: "core.transform",
+        patch: { opacity: 0.5, offset: { y: 20 } },
+      },
+    ]);
+
+    expect(skipped).toEqual([]);
+    expect(write[0]!.data).toMatchObject({
+      opacity: 0.5,
+      offset: { x: 0, y: 20 },
+    });
+  });
+
+  it("skips rotation on a free group but writes its opacity", () => {
+    const { write, skipped } = planFields(nodes, rows, [
+      { node: "free", component: "core.transform", patch: visual },
+    ]);
+
+    expect(skipped.map((s) => s.reason)).toEqual([
+      "core.transform.rotation: a free group has no box to rotate or scale",
+      "core.transform.scale: a free group has no box to rotate or scale",
+    ]);
+    expect(write[0]!.data).toMatchObject({ opacity: 0.5, rotation: 0 });
+  });
+
+  it("skips every visual field on a free group inside a grid", () => {
+    const { write, skipped } = planFields(nodes, rows, [
+      { node: "inner", component: "core.transform", patch: visual },
+    ]);
+
+    expect(write).toEqual([]);
+    expect(skipped).toHaveLength(4);
+    expect(
+      skipped.every((s) =>
+        s.reason.endsWith("a free group inside a grid has no box"),
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses rotation on a free group built by Claude", () => {
+    const result = planTree(
+      parent,
+      [
+        {
+          type: "core.group",
+          components: { "core.transform": { rotation: 5 } },
+        },
+      ],
+      () => false,
+    );
+
+    expect(result).toEqual({
+      error:
+        "slides[0]: core.transform.rotation: a free group has no box to rotate or scale",
+    });
+  });
+});
+
+describe("linkedRootMode", () => {
+  const root = (id: string, slides: string, over: Partial<NodeModel> = {}) =>
+    node(id, {
+      type: "core.group",
+      path: "root",
+      slides,
+      reference: "root",
+      ...over,
+    });
+  const index = new Map([
+    ["s1", 0],
+    ["s2", 1],
+  ]);
+
+  it("takes the earliest linked root's layout mode", () => {
+    const nodes = [root("b", "s2"), root("a", "s1")];
+    const rows = [
+      row("a", "core.layout", { mode: "grid" }),
+      row("b", "core.layout", { mode: "free" }),
+    ];
+
+    expect(linkedRootMode(nodes, rows, index)).toBe("grid");
+  });
+
+  it("skips roots that unsynced their layout", () => {
+    const nodes = [
+      root("a", "s1", { unsynced: ["core.layout"] }),
+      root("b", "s2"),
+    ];
+    const rows = [
+      row("a", "core.layout", { mode: "grid" }),
+      row("b", "core.layout", { mode: "free" }),
+    ];
+
+    expect(linkedRootMode(nodes, rows, index)).toBe("free");
   });
 });

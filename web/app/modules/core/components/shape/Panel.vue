@@ -107,6 +107,7 @@ const props = defineProps<{
 }>();
 
 const { field, set } = useMergedFields(() => props.components);
+const { updateWithContent } = useDeckStore();
 const { getStoredComponent } = useNodeComponents();
 
 const kindOptions = computed(() =>
@@ -132,15 +133,17 @@ function setPaint(key: "fill" | "stroke", next: string | string[]) {
   const type = one(next);
   const previous = field([key]) as { value?: string } | undefined;
 
-  set(
-    [key],
+  const paint =
     type === "colour"
       ? { type: "colour", value: previous?.value ?? "#3B82F6" }
-      : { type: "none", value: previous?.value },
-  );
+      : { type: "none", value: previous?.value };
+  const widen =
+    key === "stroke" && type === "colour" && field(["strokeWidth"]) === 0;
 
-  if (key === "stroke" && type === "colour" && field(["strokeWidth"]) === 0)
-    set(["strokeWidth"], 1);
+  for (const c of props.components)
+    updateWithContent(
+      withData(c, { [key]: paint, ...(widen && { strokeWidth: 1 }) }),
+    );
 }
 
 function setKind(next: string | string[], update: (value: unknown) => void) {

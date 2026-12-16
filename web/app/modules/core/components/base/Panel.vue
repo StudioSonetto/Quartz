@@ -11,7 +11,7 @@
     <p v-if="rejection" class="rejection">{{ rejection }}</p>
     <Sync :nodes="props.nodes" />
     <NodeComponentRow name="states">
-      <States :components="props.components" />
+      <States :components="props.components" :nodes="props.nodes" />
     </NodeComponentRow>
     <NodeComponentRow name="variables">
       <Variables :components="props.components" />
@@ -46,7 +46,7 @@ const props = defineProps<{
 }>();
 
 const deck = useDeckStore();
-const { updateNode, updateComponent } = deck;
+const { updateNode } = deck;
 
 const mergedReference = computed(() =>
   allEqual(
@@ -114,7 +114,7 @@ function converge(sourceId: string) {
   if (!source) return;
 
   for (const c of deck.componentsOf(sourceId)) {
-    updateComponent({ ...c, data: JSON.parse(JSON.stringify(c.data)) });
+    deck.updateStored({ ...c, data: JSON.parse(JSON.stringify(c.data)) });
   }
   updateNode(sourceId, { name: source.name });
 }

@@ -11,6 +11,7 @@ const held = ref(false);
 const end = ref(0);
 const canPlay = ref(false);
 const endless = ref(false);
+const resting = ref(false);
 const view = reactive<TimeView>({ start: 0, span: DEFAULT_SPAN });
 
 const duration = computed(() =>
@@ -23,6 +24,8 @@ const clampSpan = (span: number) => clamp(span, MIN_SPAN, limit.value);
 
 const clampStart = (start: number, span: number) =>
   Math.max(Math.min(start, limit.value - span), 0);
+
+let editors = 0;
 
 let glider: AnimationPlaybackControls | undefined;
 
@@ -85,6 +88,9 @@ function pause() {
 
 function play() {
   if (playing.value || !playable.value) return;
+
+  resting.value = false;
+
   if (endless.value ? time.value === end.value : time.value >= end.value)
     time.value = 0;
 
@@ -109,12 +115,35 @@ function seek(to: number, hold = false) {
 
   time.value = canPlay.value ? Math.min(Math.max(to, 0), last) : 0;
   held.value = hold && canPlay.value;
+
+  if (canPlay.value) resting.value = false;
+}
+
+function reset() {
+  stop();
+  time.value = 0;
+  resting.value = editors > 0;
+}
+
+function restByDefault(on: boolean) {
+  editors = Math.max(0, editors + (on ? 1 : -1));
+  resting.value = editors > 0;
 }
 
 const nodeTime = (anim?: any) =>
   playing.value || held.value ? loopTime(anim, time.value) : time.value;
 
+const poseTime = (anim?: any) =>
+  poseClock(anim?.stateKeys, time.value, nodeTime(anim));
+
+const sampleAt = (anim: any, type: ComponentType, data: Record<string, any>) =>
+  !resting.value && anim?.tracks?.some((track: Track) => track.type === type)
+    ? sampleTracks(anim.tracks, nodeTime(anim), type, data)
+    : data;
+
 function keyTime(anim?: any) {
+  if (resting.value) return undefined;
+
   const t = nodeTime(anim);
 
   if (playing.value) return roundTime(t);
@@ -126,20 +155,19 @@ function setLength(ms: number, hasKeys: boolean, loops = false) {
   end.value = ms;
   canPlay.value = hasKeys;
   endless.value = loops;
+
+  if (!hasKeys && editors) reset();
 }
 
 export function usePlayhead() {
-  function reset() {
-    stop();
-    time.value = 0;
-  }
-
   return {
     time,
     playing,
     held: readonly(held),
     end: readonly(end),
     endless: readonly(endless),
+    resting: readonly(resting),
+    restByDefault,
     duration,
     view: readonly(view),
     limit,
@@ -147,7 +175,9 @@ export function usePlayhead() {
     canPlay,
     playable,
     nodeTime,
+    poseTime,
     keyTime,
+    sampleAt,
     setLength,
     zoom,
     pan,

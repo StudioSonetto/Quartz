@@ -18,7 +18,7 @@
     :contenteditable="editing ? 'true' : 'false'"
     @click="onClick"
     @mousedown="onSelect"
-    @mouseenter="onHover"
+    @mouseenter="enter(props.node)"
     @mouseover="onMouseOver"
     @mousemove="onPointerMove"
     @mouseleave="clearHover"
@@ -76,10 +76,10 @@ const { setIsDragging, setHovered } = atelier;
 const { hoveredNodeId } = storeToRefs(atelier);
 
 const presenting = inject(presentingKey, ref(false));
-const { fire } = useEventDispatch();
+const { fire, enter, leave, hasHover } = useEventDispatch();
 
 const { canvasRect, scale } = useCanvasScale();
-const { begin, apply, end } = inject(snappingKey)!;
+const { begin, apply } = inject(snappingKey)!;
 
 const history = useHistoryStore();
 const move = useHistoryGesture("Move");
@@ -307,7 +307,6 @@ watch(isDragging, (newState) => {
     dragStart.value = null;
 
     move.stop();
-    end();
   }
 });
 
@@ -334,11 +333,12 @@ const elementStyle = computed(() => {
       position: "relative",
       left: "",
       top: "",
-      transform: "",
-      rotate: `${transform.rotation}deg`,
-      ...(parentIsRoot.value && {
-        zoom: `calc(var(--render-scale) * ${transform.scale})`,
+      transform: visualTransform({
+        offset: transform.offset,
+        rotation: transform.rotation,
+        scale: transform.scale,
       }),
+      ...(parentIsRoot.value && { zoom: "var(--render-scale)" }),
       ...(fills && { maxWidth: "100%" }),
     };
   }
@@ -398,19 +398,18 @@ const pickAt = (event: MouseEvent) =>
   getNodeType(props.node.type)?.pick?.(props.node, event);
 
 // Picking a 3D object is a raycast, so a slide with no hover events skips it.
-const hoverable = computed(() =>
-  flattenTree(props.node).some((n) =>
-    getNodeComponent(n.id, "core.event")?.data.handlers?.some(
-      (h: EventHandler) => h.on === "hover",
-    ),
-  ),
-);
-
-function onHover() {
-  if (presenting.value) fire(props.node, "hover");
-}
+const hoverable = computed(() => flattenTree(props.node).some(hasHover));
 
 const picked = ref<string | null>(null);
+
+// A picked node has no element to enter, so moving onto it is its hover.
+watch(picked, (id, before) => {
+  const from = before && deck.getNodeAsTree(before);
+  const to = id && deck.getNodeAsTree(id);
+
+  if (from) leave(from);
+  if (to) enter(to);
+});
 
 let pickFrame = 0;
 
@@ -426,12 +425,7 @@ function onPointerMove(event: MouseEvent) {
   pickFrame = requestAnimationFrame(() => {
     pickFrame = 0;
 
-    const hit = pickAt(event);
-
-    // A picked node has no element to enter, so moving onto it is its hover.
-    if (presenting.value && hit && hit.id !== picked.value) fire(hit, "hover");
-
-    picked.value = hit?.id ?? null;
+    picked.value = pickAt(event)?.id ?? null;
 
     if (!presenting.value) setHovered(hoverTarget());
   });
@@ -454,6 +448,7 @@ function clearHover() {
   const mine = picked.value ?? props.node.id;
 
   picked.value = null;
+  leave(props.node);
 
   if (hoveredNodeId.value === mine) setHovered(null);
 }

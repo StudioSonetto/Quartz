@@ -12,6 +12,7 @@
     </Tooltip>
     <div class="divider"></div>
     <AtelierSelectionActions />
+    <AtelierModeLabel />
   </div>
 </template>
 

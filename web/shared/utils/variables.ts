@@ -1,5 +1,8 @@
 export const BIND_KEY = "$bind";
 
+export const bindsOf = (data?: Record<string, any>): Record<string, string> =>
+  data?.[BIND_KEY] ?? {};
+
 const BUILTIN_NAMES = [
   "slides.index",
   "slides.count",
@@ -16,6 +19,7 @@ export function buildScope(
   builtins: Record<string, Value>,
 ): Scope {
   return {
+    resolved: new Map(),
     variable(name) {
       for (const level of chain) {
         const found = level.find((entry) => entry.name === name);
@@ -34,7 +38,7 @@ export function writeBind(
   path: string,
   expression: string,
 ): Record<string, any> {
-  const next = { ...(data?.[BIND_KEY] ?? {}) };
+  const next = { ...bindsOf(data) };
 
   if (expression) next[path] = expression;
   else delete next[path];
@@ -77,7 +81,7 @@ export function isBound(
   data: Record<string, any> | undefined,
   path: string,
 ): boolean {
-  return !!data?.[BIND_KEY]?.[path];
+  return !!bindsOf(data)[path];
 }
 
 export function anyBound(
@@ -261,6 +265,43 @@ export function renameInSource(
   });
 }
 
+function renameBinds<D extends Record<string, any>>(
+  data: D,
+  from: string,
+  to: string,
+): D {
+  const binds = bindsOf(data);
+  const uses = (source: string) => usesVariable(source, from);
+
+  if (!Object.values(binds).some(uses)) return data;
+
+  const next = mapValues(binds, (source) =>
+    uses(source) ? renameInSource(source, from, to) : source,
+  );
+
+  return { ...data, [BIND_KEY]: next };
+}
+
+const mapValues = <V>(
+  data: Record<string, V> | undefined,
+  map: (value: V) => V,
+): Record<string, V> =>
+  Object.fromEntries(
+    Object.entries(data ?? {}).map(([key, value]) => [key, map(value)]),
+  );
+
+const renameInStates = (
+  states: Record<string, any>,
+  from: string,
+  to: string,
+) =>
+  mapValues(states, (state) => ({
+    ...state,
+    overrides: mapValues<Record<string, any>>(state.overrides, (data) =>
+      renameBinds(data, from, to),
+    ),
+  }));
+
 export function renameAcross(
   components: ComponentModel[],
   from: string,
@@ -269,26 +310,12 @@ export function renameAcross(
   const changed: ComponentModel[] = [];
 
   for (const component of components) {
-    let data = component.data;
-    let dirty = false;
+    let data = renameBinds(component.data, from, to);
 
-    const bind = data?.[BIND_KEY] as Record<string, string> | undefined;
+    if (component.type === "core.base" && data.states) {
+      const states = renameInStates(data.states, from, to);
 
-    if (bind) {
-      const next = { ...bind };
-      let bound = false;
-
-      for (const [path, source] of Object.entries(bind)) {
-        if (!usesVariable(source, from)) continue;
-
-        next[path] = renameInSource(source, from, to);
-        bound = true;
-      }
-
-      if (bound) {
-        data = { ...data, [BIND_KEY]: next };
-        dirty = true;
-      }
+      if (!deepEqual(states, data.states)) data = { ...data, states };
     }
 
     if (component.type === "core.base" && Array.isArray(data.variables)) {
@@ -299,22 +326,24 @@ export function renameAcross(
           : entry,
       );
 
-      if (renamed.some((entry, i) => entry !== current[i])) {
+      if (renamed.some((entry, i) => entry !== current[i]))
         data = { ...data, variables: renamed };
-        dirty = true;
-      }
     }
 
-    if (dirty) changed.push({ ...component, data });
+    if (data !== component.data) changed.push({ ...component, data });
   }
 
   return changed;
 }
 
-export function usesVariable(source: string, name: string): boolean {
-  return holeSources(source).some((inner) => {
+export function variablesIn(source: string): string[] {
+  return holeSources(source).flatMap((inner) => {
     const ast = parse(inner);
 
-    return !isParseError(ast) && dependencies(ast).includes(name);
+    return isParseError(ast) ? [] : dependencies(ast);
   });
+}
+
+export function usesVariable(source: string, name: string): boolean {
+  return variablesIn(source).includes(name);
 }

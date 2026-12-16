@@ -1,9 +1,8 @@
 export default {
   type: "core.transition",
-  optional: true,
   unkeyed: ["kind", "duration", "easing"],
   defaultData: () => ({
-    kind: "fade",
+    kind: "none",
     duration: DEFAULT_HANDLER_DURATION,
     easing: "ease-out",
   }),
@@ -12,7 +11,7 @@ export default {
       kind: z
         .enum(SLIDE_TRANSITION_KINDS)
         .describe(
-          "how this changes when its slide is entered. On a slide's root it sets the slide's transition; on a node it overrides it. magic morphs a node into the node with the same type and name on the next slide",
+          "how the deck moves to this slide; only a slide's root has it. magic morphs each node into the one with the same type and name on this slide, except nodes with their own `enter`",
         ),
       duration: z.number().int().min(0).max(5000).describe("ms"),
       easing: easingSchema.describe(

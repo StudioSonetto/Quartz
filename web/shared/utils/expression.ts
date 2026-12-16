@@ -255,7 +255,10 @@ class Parser {
 
 // Bindings are re-resolved every render, and a deck holds a small fixed set of
 // expression strings — parsing each one once per session is the whole win.
+// The server parses every user's, so the map is kept small.
 const PARSED = new Map<string, Ast | ParseError>();
+const MAX_PARSED = 2000;
+const MAX_CACHED_LENGTH = 500;
 
 export function parse(source: string): Ast | ParseError {
   const cached = PARSED.get(source);
@@ -263,6 +266,9 @@ export function parse(source: string): Ast | ParseError {
   if (cached) return cached;
 
   const result = parseSource(source);
+
+  if (source.length > MAX_CACHED_LENGTH) return result;
+  if (PARSED.size >= MAX_PARSED) PARSED.clear();
 
   PARSED.set(source, result);
 
@@ -305,6 +311,7 @@ export interface VariableDef {
 export interface Scope {
   variable(name: string): VariableDef | undefined;
   builtin(name: string): Value | undefined;
+  resolved?: Map<string, Value>;
 }
 
 export interface EvalError {
@@ -315,12 +322,17 @@ function isEvalError(v: Value | EvalError): v is EvalError {
   return typeof v === "object" && v !== null && "error" in v;
 }
 
+const MAX_TEXT = 20_000;
+
+const joined = (text: string): string | EvalError =>
+  text.length > MAX_TEXT ? { error: "Text is too long" } : text;
+
 function binary(op: BinaryOp, left: Value, right: Value): Value | EvalError {
   switch (op) {
     case "+":
       // A string on either side concatenates, so templates need no second operator.
       if (typeof left === "string" || typeof right === "string") {
-        return `${left}${right}`;
+        return joined(`${left}${right}`);
       }
       return Number(left) + Number(right);
     case "-":
@@ -362,6 +374,9 @@ export function evaluate(
       const builtin = scope.builtin(ast.value);
       if (builtin !== undefined) return builtin;
 
+      const known = scope.resolved?.get(ast.value);
+      if (known !== undefined) return known;
+
       const variable = scope.variable(ast.value);
       if (!variable) return { error: `Unknown variable "${ast.value}"` };
 
@@ -375,7 +390,11 @@ export function evaluate(
         new Set(seen).add(ast.value),
       );
 
-      return inner.ok ? inner.value : { error: inner.error };
+      if (!inner.ok) return { error: inner.error };
+
+      scope.resolved?.set(ast.value, inner.value);
+
+      return inner.value;
     }
 
     case "unary": {
@@ -501,5 +520,9 @@ export function resolveSource(
   // An unclosed hole would otherwise render its own braces onto the slide.
   if (tail.includes("{{")) return { ok: false, error: "Unclosed {{" };
 
-  return { ok: true, value: out + tail };
+  const text = joined(out + tail);
+
+  return isEvalError(text)
+    ? { ok: false, error: text.error }
+    : { ok: true, value: text };
 }

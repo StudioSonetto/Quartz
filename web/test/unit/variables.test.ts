@@ -27,6 +27,28 @@ describe("buildScope", () => {
   });
 });
 
+describe("renameAcross", () => {
+  it("renames a variable used inside a state", () => {
+    const base = (name: string) => ({
+      node: "n",
+      type: "core.base",
+      data: {
+        states: {
+          big: {
+            overrides: {
+              "core.shape": { $bind: { "fill.value": `{{ ${name} }}` } },
+            },
+          },
+        },
+      },
+    });
+
+    expect(renameAcross([base("old")] as any, "old", "new")).toEqual([
+      base("new"),
+    ]);
+  });
+});
+
 describe("applyBindings", () => {
   const scope = buildScope([[v("brand.primary", "#151515")]], {});
 

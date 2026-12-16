@@ -3,10 +3,7 @@ import type { AnimationPlaybackControls } from "motion";
 
 type Transition = { from: string; to: string; t: number };
 
-export type Timing = {
-  duration?: number;
-  easing?: string;
-};
+const PREVIEW_DURATION = 200;
 
 const active = reactive(new Map<string, string>());
 
@@ -18,6 +15,14 @@ function halt(nodeId: string) {
   running.delete(nodeId);
   transitions.delete(nodeId);
 }
+
+const atDefault = computed(
+  () => usePlayhead().resting.value && !transitions.size && !shownState.value,
+);
+
+const shownState = computed(
+  () => [...active.values()].findLast(Boolean) ?? BASE_STATE,
+);
 
 export function useAnimationState() {
   function activeState(nodeId: string): string {
@@ -33,38 +38,6 @@ export function useAnimationState() {
     active.set(nodeId, name);
   }
 
-  function animateTo(nodeId: string, name: string, timing: Timing = {}) {
-    if (activeState(nodeId) === name) return;
-
-    const from = activeState(nodeId);
-    const { duration = 0, easing } = timing;
-
-    halt(nodeId);
-    active.set(nodeId, name);
-
-    if (duration <= 0) return;
-
-    transitions.set(nodeId, { from, to: name, t: 0 });
-
-    const entry = transitions.get(nodeId)!;
-
-    running.set(
-      nodeId,
-      animate(0, 1, {
-        duration: duration / 1000,
-        ease: (p: number) => ease(easing, p, duration),
-        onUpdate: (t) => (entry.t = t),
-        onComplete: () => halt(nodeId),
-      }),
-    );
-  }
-
-  function toggleState(nodeId: string, name: string, timing: Timing = {}) {
-    const next = activeState(nodeId) === name ? BASE_STATE : name;
-
-    animateTo(nodeId, next, timing);
-  }
-
   function snapshot(): Record<string, string> {
     return Object.fromEntries(active);
   }
@@ -74,15 +47,59 @@ export function useAnimationState() {
     next: string,
     duration?: number | null,
   ) {
+    const from = activeState(nodeId);
+
+    if (from === next) return;
+
+    const ms = duration ?? DEFAULT_HANDLER_DURATION;
     const base = useNodeComponents().getStoredComponent(
       nodeId,
       "core.base",
     )?.data;
+    const easing = stateEasing(base, next || from);
+    const before = transition(nodeId);
+    const start = before?.from === next ? 1 - before.t : 0;
 
-    animateTo(nodeId, next, {
-      ...stateTiming(base, next || activeState(nodeId)),
-      duration: duration ?? DEFAULT_HANDLER_DURATION,
-    });
+    setState(nodeId, next);
+
+    if (ms <= 0 || start >= 1) return;
+
+    transitions.set(nodeId, { from, to: next, t: start });
+
+    const entry = transitions.get(nodeId)!;
+
+    running.set(
+      nodeId,
+      animate(start, 1, {
+        duration: (ms * (1 - start)) / 1000,
+        ease: (p: number) => ease(easing, p, ms),
+        onUpdate: (t) => (entry.t = t),
+        onComplete: () => halt(nodeId),
+      }),
+    );
+  }
+
+  function leaveStates() {
+    for (const nodeId of [...running.keys()]) halt(nodeId);
+
+    active.clear();
+  }
+
+  function easeOut(except: string[] = []) {
+    for (const nodeId of [...active.keys()])
+      if (!except.includes(nodeId))
+        animateToState(nodeId, BASE_STATE, PREVIEW_DURATION);
+  }
+
+  function editPose(nodeId: string, name: string) {
+    easeOut([nodeId]);
+    usePlayhead().reset();
+    animateToState(nodeId, name, PREVIEW_DURATION);
+  }
+
+  function toDefault() {
+    easeOut();
+    usePlayhead().reset();
   }
 
   function restore(states: Record<string, string>) {
@@ -91,20 +108,21 @@ export function useAnimationState() {
   }
 
   function reset() {
-    for (const nodeId of [...running.keys()]) halt(nodeId);
-
-    active.clear();
-    transitions.clear();
+    leaveStates();
     usePlayhead().reset();
   }
 
   return {
+    atDefault,
+    shownState,
     activeState,
     transition,
     setState,
-    animateTo,
     animateToState,
-    toggleState,
+    editPose,
+    leaveStates,
+    easeOut,
+    toDefault,
     snapshot,
     restore,
     reset,

@@ -65,18 +65,30 @@ const FORMATS = [
 ];
 
 const MOMENTS = [
+  { value: "default", label: "Default" },
   { value: "start", label: "Start" },
   { value: "end", label: "End" },
   { value: "keys", label: "Each Keyframe" },
 ];
 
-const { png, pdf, busy, progress, moment, format, slides, shownTime, overrun } =
-  useExport();
+const {
+  png,
+  pdf,
+  busy,
+  progress,
+  moment,
+  format,
+  slides,
+  atDefault,
+  shownTime,
+  overrun,
+} = useExport();
 const { playing } = usePlayhead();
 
 // Reading time only while paused stops playback re-rendering this every frame.
 const frame = computed(() => {
   if (playing.value) return "Playing";
+  if (atDefault.value) return "Default";
 
   return overrun.value ? "Looping" : formatSeconds(shownTime.value);
 });

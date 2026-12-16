@@ -23,6 +23,11 @@ function cleanMarks(
     : undefined;
 }
 
+export const runBase = (data: Record<string, any>) => ({
+  ...data,
+  opacity: 1,
+});
+
 export function toRuns(content: unknown): Run[] {
   if (Array.isArray(content))
     return content.length ? (content as Run[]) : [{ text: "" }];

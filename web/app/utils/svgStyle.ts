@@ -17,6 +17,7 @@ export type ResolvedStyle = {
   stroke: Paint;
   strokeWidth: number;
   fillRule: FillRule;
+  opacity: number;
   skipped: SkipReason[];
 };
 
@@ -209,7 +210,15 @@ export type StyleContext = Record<
 > & {
   skipped: Set<SkipReason>;
   hidden: boolean;
+  opacity: number;
 };
+
+function parseOpacity(value = "1") {
+  const n = parseFloat(value);
+  const scaled = value.trim().endsWith("%") ? n / 100 : n;
+
+  return Number.isFinite(scaled) ? Math.min(1, Math.max(0, scaled)) : 1;
+}
 
 export function styleContext(
   el: Element,
@@ -219,9 +228,10 @@ export function styleContext(
   const declared = declarations(el, sheet);
   const out = { skipped: new Set(parent?.skipped) } as StyleContext;
 
-  const opacity = parseFloat(declared("opacity") ?? "1");
+  const opacity = parseOpacity(declared("opacity"));
 
   out.hidden = declared("display") === "none" || opacity === 0;
+  out.opacity = (parent?.opacity ?? 1) * opacity;
 
   for (const prop of INHERITED) {
     const own = declared(prop);
@@ -229,7 +239,6 @@ export function styleContext(
     out[prop] = own && own !== "inherit" ? own : parent?.[prop];
   }
 
-  if (opacity < 1) out.skipped.add("opacity");
   if (isSet(declared("filter"))) out.skipped.add("filter");
   if (isSet(declared("mask"))) out.skipped.add("mask");
   if (isSet(declared("clip-path"))) out.skipped.add("clip");
@@ -355,6 +364,7 @@ export function resolveStyle(
     stroke,
     strokeWidth: Number.isFinite(width) && width >= 0 ? width : 1,
     fillRule: c["fill-rule"] === "evenodd" ? "evenodd" : "nonzero",
+    opacity: c.opacity ?? 1,
     skipped: [...skipped],
   };
 }

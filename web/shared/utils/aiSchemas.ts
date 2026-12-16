@@ -1,6 +1,6 @@
 export const colourSchema = z
   .string()
-  .regex(/^#[0-9a-fA-F]{6}$/)
+  .regex(/^#[0-9a-fA-F]{6}$/, "expected a hex colour like #1A1A1A")
   .describe("hex colour, e.g. #1A1A1A");
 
 export const paintSchema = z.union([

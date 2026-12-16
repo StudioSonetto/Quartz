@@ -35,6 +35,7 @@ export type PlanShape = {
   };
   path?: { contours: Contour[]; fillRule: FillRule };
   box: Box;
+  opacity: number;
 };
 
 export type PlanGroup = {
@@ -269,6 +270,7 @@ export function svgToPlan(doc: Document, name: string): ImportPlan {
       },
       ...(path ? { path } : {}),
       box: box!,
+      opacity: style.opacity,
     };
   }
 
