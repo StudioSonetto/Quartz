@@ -163,14 +163,16 @@ describe("normaliseComponents", () => {
     expect(components.some((c) => c.type === "core.transform")).toBe(true);
   });
 
-  it("gives root exactly base + layout, and never a transform", () => {
+  it("gives only root a transition, and never a transform", () => {
     const components = normaliseComponents(
-      [node("r", "core.group", "root")],
-      [],
+      [node("r", "core.group", "root"), node("t1", "core.text")],
+      [comp("t1", "core.transition", { kind: "fade" })],
     );
-    const types = components.map((c) => c.type).sort();
-    expect(types).toEqual(["core.base", "core.layout"]);
-    expect(components.some((c) => c.type === "core.transform")).toBe(false);
+    const types = components
+      .filter((c) => c.node === "r" || c.type === "core.transition")
+      .map((c) => c.type)
+      .sort();
+    expect(types).toEqual(["core.base", "core.layout", "core.transition"]);
   });
 
   it("defaults root's background to the opaque slide base, not none", () => {

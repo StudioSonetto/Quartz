@@ -21,78 +21,39 @@ export function magicNames(nodes: Pick<Tree, "id" | "type" | "name">[]) {
   return new Map(pairs.filter(([, name]) => count.get(name) === 1));
 }
 
-export type TransitionNode = Pick<Tree, "id" | "type" | "name"> & {
-  transition?: TransitionData;
-};
-
-export function transitionPlan(
-  root: TransitionData | undefined,
-  before: TransitionNode[],
-  after: TransitionNode[],
-) {
-  const names = new Map<string, string>();
-  const groups = new Map<string, TransitionData>([
-    ["slide", root ?? { kind: "none", duration: 0, easing: "linear" }],
-  ]);
-
-  for (const nodes of [before, after]) {
-    const magic = new Set(
-      nodes.filter((node) =>
-        node.transition
-          ? node.transition.kind === "magic"
-          : root?.kind === "magic",
-      ),
-    );
-    const unique = magicNames([...magic]);
-
-    for (const node of nodes) {
-      const name = magic.has(node)
-        ? unique.get(node.id)
-        : node.transition && `t-${node.id}`;
-
-      if (!name) continue;
-
-      names.set(node.id, name);
-      groups.set(name, node.transition ?? root!);
-    }
-  }
-
-  if ([...groups.values()].every((group) => group.kind === "none")) return;
-
-  return { names, groups };
-}
-
 type SlideSide = { tree?: Tree; components?: ComponentModel[] };
 
 export function slidePlan(before: SlideSide, after: SlideSide) {
-  const transitionsOf = ({ components }: SlideSide) =>
-    new Map(
-      components
-        ?.filter((c) => c.type === "core.transition")
-        .map((c) => [c.node, c.data as TransitionData]),
+  const transition = after.components?.find(
+    ({ node, type }) => node === after.tree?.id && type === "core.transition",
+  )?.data as TransitionData | undefined;
+
+  if (!transition || transition.kind === "none") return;
+
+  const names = new Map<string, string>();
+
+  if (transition.kind === "magic") {
+    const entering = new Set(
+      after.components
+        ?.filter(
+          ({ type, data }) =>
+            type === "core.animation" && readMoves(data.stateKeys).enter,
+        )
+        .map(({ node }) => node),
     );
+    const nodesOf = ({ tree }: SlideSide) =>
+      (tree ? flattenTree(tree) : []).filter(({ path }) => path !== ROOT_PATH);
+    // An entrance starts hidden, so morphing into it would show nothing.
+    const arriving = nodesOf(after).filter(({ id }) => !entering.has(id));
 
-  const old = transitionsOf(before);
-  const next = transitionsOf(after);
+    for (const nodes of [nodesOf(before), arriving])
+      for (const [id, name] of magicNames(nodes)) names.set(id, name);
+  }
 
-  if (!old.size && !next.size) return;
-
-  const nodesOf = ({ tree }: SlideSide, transitions: typeof old) =>
-    (tree ? flattenTree(tree) : [])
-      .filter((node) => node.path !== ROOT_PATH)
-      .map(({ id, type, name }) => ({
-        id,
-        type,
-        name,
-        transition: transitions.get(id),
-      }));
-
-  return transitionPlan(
-    after.tree && next.get(after.tree.id),
-    nodesOf(before, old),
-    nodesOf(after, next),
-  );
+  return { names, transition };
 }
+
+type SlidePlan = NonNullable<ReturnType<typeof slidePlan>>;
 
 let named: HTMLElement[] = [];
 let playing = 0;
@@ -116,30 +77,21 @@ function nameElements(names: Map<string, string> = new Map()) {
 
 const PSEUDO = /^::view-transition-(group|old|new)\((.+)\)$/;
 
-function retime(groups: Map<string, TransitionData>, back: boolean) {
+function retime({ names, transition }: SlidePlan, back: boolean) {
   const root = document.documentElement;
-  const timings = new Map<string, { duration: number; easing: string }>();
+  const { kind, duration, easing } = transition;
+  const timing = { duration, easing: cssEasing(easing, duration) };
+  const moving = new Set(["slide", ...names.values()]);
   const replaced = new Set<string>();
 
   for (const animation of root.getAnimations({ subtree: true })) {
     const effect = animation.effect as KeyframeEffect | null;
     const pseudoElement = effect?.pseudoElement ?? "";
     const [, part, name] = pseudoElement.match(PSEUDO) ?? [];
-    const group = name ? groups.get(name) : undefined;
 
-    if (!group) continue;
+    if (!name || !moving.has(name)) continue;
 
-    if (!timings.has(name!))
-      timings.set(name!, {
-        duration: group.duration,
-        easing: cssEasing(group.easing, group.duration),
-      });
-
-    const timing = timings.get(name!)!;
-    const replace =
-      group.kind === "none" || (group.kind === "push" && part !== "group");
-
-    if (!replace) {
+    if (kind !== "push" || part === "group") {
       effect!.updateTiming(timing);
       continue;
     }
@@ -151,17 +103,6 @@ function retime(groups: Map<string, TransitionData>, back: boolean) {
 
     replaced.add(pseudoElement);
 
-    if (group.kind === "none") {
-      // Held for the whole transition, or the old picture reappears once a short animation ends.
-      if (part === "old")
-        root.animate(
-          { opacity: [0, 0] },
-          { duration: 1, fill: "forwards", pseudoElement },
-        );
-
-      continue;
-    }
-
     const x = `translateX(${(part === "old") === back ? "" : "-"}100%)`;
 
     root.animate(
@@ -172,7 +113,7 @@ function retime(groups: Map<string, TransitionData>, back: boolean) {
 }
 
 export async function playSlideTransition(
-  plan: NonNullable<ReturnType<typeof transitionPlan>>,
+  plan: SlidePlan,
   back: boolean,
   change: () => void,
 ) {
@@ -189,7 +130,7 @@ export async function playSlideTransition(
 
   try {
     await transition.ready;
-    retime(plan.groups, back);
+    retime(plan, back);
     await transition.finished;
   } finally {
     if (turn === playing) nameElements();

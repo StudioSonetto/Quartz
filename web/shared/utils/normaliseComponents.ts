@@ -1,4 +1,8 @@
-const ROOT_COMPONENTS: ComponentType[] = ["core.base", "core.layout"];
+const ROOT_COMPONENTS: ComponentType[] = [
+  "core.base",
+  "core.layout",
+  "core.transition",
+];
 
 const ROOT_LAYOUT_DEFAULTS = {
   background: { type: "colour", value: "#FAFAFA" },
@@ -399,6 +403,8 @@ function completeRows(node: NodeModel, kept: ComponentModel[]) {
   }
 
   const def = nodeData(node.type);
+
+  kept = kept.filter((c) => c.type !== "core.transition");
 
   if (!def) return kept;
 

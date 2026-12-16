@@ -38,6 +38,39 @@ describe("magicNames", () => {
   });
 });
 
+describe("slidePlan", () => {
+  const side = (id: string, kind: string, stateKeys?: StateKey[]) => ({
+    tree: buildTree([
+      { id: `root-${id}`, path: "root", type: "core.group", name: "root" },
+      { id, path: `root.${id}`, type: "core.text", name: "Title" },
+    ] as any),
+    components: [
+      { node: `root-${id}`, type: "core.transition", data: { kind } },
+      { node: id, type: "core.animation", data: { stateKeys } },
+    ] as any,
+  });
+
+  it("plays the new slide's transition, and nothing for none", () => {
+    const before = side("a", "none");
+
+    expect([...slidePlan(before, side("b", "magic"))!.names.keys()]).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(slidePlan(before, side("b", "push"))!.names.size).toBe(0);
+    expect(slidePlan(side("a", "push"), side("b", "none"))).toBeUndefined();
+  });
+
+  it("leaves a node with an entrance out of magic", () => {
+    const enters = writeMoves(
+      withEnter({ start: "", moves: [] }, { delay: 0, length: 400 }),
+    );
+    const plan = slidePlan(side("a", "magic"), side("b", "magic", enters))!;
+
+    expect([...plan.names.keys()]).toEqual(["a"]);
+  });
+});
+
 describe("cssEasing", () => {
   it("samples the easing into a linear() function from 0 to 1", () => {
     const css = cssEasing("ease-out", 400);

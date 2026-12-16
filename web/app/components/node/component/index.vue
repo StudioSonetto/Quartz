@@ -133,7 +133,12 @@ const removable = computed(() => {
   const anchor = props.components[0];
   const nodeType = selectedNodes.value[0]?.type;
 
-  return !!anchor && !!nodeType && !isGuaranteed(nodeType, anchor.type);
+  return (
+    !!anchor &&
+    !!nodeType &&
+    !isGuaranteed(nodeType, anchor.type) &&
+    !!getComponentType(anchor.type)?.optional
+  );
 });
 
 function openMenu(event: MouseEvent) {
