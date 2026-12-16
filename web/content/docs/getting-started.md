@@ -87,6 +87,15 @@ To reset a change, open the state and click reset next to it.
 
 To play a state, click **Place**. It becomes a bar on the timeline: drag it to move it, drag its ends to change its length, or click it to edit the state. **Start** makes the node begin in that state. You can also use an **Event**.
 
+### Enter and Hover
+
+Both are in the same **+** menu.
+
+- **Fade in** and **Slide up** make a node arrive when the slide opens. You keep editing the finished slide. Drag the **Enter** bar to delay it, drag its ends to change its length, or click it to edit the look it starts from. It plays once, even if the node loops.
+- **Hover** shows while the pointer is over the node and ends when it leaves. A hover **Event** on the node replaces it.
+
+To make several nodes arrive one after another, select them, add an entrance, then set **stagger**: the time between one and the next, in slide order.
+
 ## Animation
 
 1. Add **Animation** to a node.
@@ -94,6 +103,12 @@ To play a state, click **Place**. It becomes a bar on the timeline: drag it to m
 3. Change something. Quartz saves a key.
 
 Press play to watch. Set **loop** to repeat.
+
+## Slide transitions
+
+Select the slide itself, the top item in the hierarchy, and set **Transition**. It controls how the deck moves to that slide: `fade`, `push`, `magic` or `none`. Slides share one transition unless you unlink it in **Base → sync**.
+
+`magic` carries each node over to the one with the same type and name on the next slide. A node with an **Enter** plays that instead.
 
 ## Events
 
