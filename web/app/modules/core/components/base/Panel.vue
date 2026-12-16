@@ -11,7 +11,7 @@
     <p v-if="rejection" class="rejection">{{ rejection }}</p>
     <Sync :nodes="props.nodes" />
     <NodeComponentRow name="states">
-      <States :components="props.components" />
+      <States :components="props.components" :nodes="props.nodes" />
     </NodeComponentRow>
     <NodeComponentRow name="variables">
       <Variables :components="props.components" />

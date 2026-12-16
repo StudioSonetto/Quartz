@@ -1,13 +1,39 @@
 <template>
   <NodeComponentListEntry
     :index="props.index"
-    :name="props.name"
+    :name="stateLabel(props.name)"
     :active="props.active"
     :preview="usesOf(props.node, props.name).join(', ') || 'not used yet'"
-    movable
+    :movable="!builtIn"
     @drag="startDrag"
   >
-    <NodeComponentRow name="name">
+    <template v-if="props.name === ENTER_STATE">
+      <NodeComponentRow name="delay">
+        <NodeComponentRowFieldNumber
+          :min="0"
+          :step="TIME_STEP"
+          :value="enter?.delay"
+          @update:value="(delay: number) => setEnter(props.node, { delay })"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow name="length">
+        <NodeComponentRowFieldNumber
+          :min="TIME_STEP"
+          :step="TIME_STEP"
+          :value="enter?.length"
+          @update:value="(length: number) => setEnter(props.node, { length })"
+        />
+      </NodeComponentRow>
+    </template>
+    <NodeComponentRow v-else-if="props.name === HOVER_STATE" name="length">
+      <NodeComponentRowFieldNumber
+        :min="0"
+        :step="TIME_STEP"
+        :value="state?.length ?? DEFAULT_HOVER_LENGTH"
+        @update:value="(length: number) => emit('patch', { length })"
+      />
+    </NodeComponentRow>
+    <NodeComponentRow v-else name="name">
       <NodeComponentRowFieldText
         lazy
         :value="props.name"
@@ -18,11 +44,11 @@
     <NodeComponentRow name="easing">
       <NodeComponentRowFieldSelect
         :options="EASING_NAMES"
-        :value="state?.easing ?? DEFAULT_STATE_EASING"
-        @update:value="(easing: string) => emit('patch', { easing })"
+        :value="enter?.easing ?? state?.easing ?? DEFAULT_STATE_EASING"
+        @update:value="setEasing"
       />
     </NodeComponentRow>
-    <div>
+    <div v-if="!builtIn">
       <NodeComponentRow name="timeline">
         <div class="state-entry-timeline">
           <UIButton
@@ -96,8 +122,18 @@ const emit = defineEmits<{
 
 const { getStoredComponent } = useNodeComponents();
 const { canPlace, place, startWith, planOf, usesOf } = useStatePlan();
+const { enterOf, setEnter } = useEntrances();
 
+const builtIn = computed(() => isBuiltIn(props.name));
 const starts = computed(() => planOf(props.node).start === props.name);
+const enter = computed(() =>
+  props.name === ENTER_STATE ? enterOf(props.node) : undefined,
+);
+
+function setEasing(easing: string) {
+  if (enter.value) setEnter(props.node, { easing });
+  else emit("patch", { easing });
+}
 
 const state = computed(
   () => getStoredComponent(props.node, "core.base")?.data.states?.[props.name],

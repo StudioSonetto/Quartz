@@ -59,6 +59,7 @@
 <script setup lang="ts">
 const props = defineProps<{
   count: number;
+  adds?: ContextMenuItem[];
   movable?: boolean;
 }>();
 
@@ -90,10 +91,24 @@ onClickOutside(root, () => {
   selected.value = null;
 });
 
-function add() {
+const menu = useContextMenu();
+
+function add(event: MouseEvent) {
+  if (!props.adds) return insert(() => emit("add"));
+
+  menu.open(
+    event,
+    props.adds.map(({ label, action }) => ({
+      label,
+      action: () => insert(action!),
+    })),
+  );
+}
+
+function insert(run: () => void) {
   const index = props.count;
 
-  emit("add");
+  run();
 
   selected.value = index;
   open.value.add(index);

@@ -12,7 +12,7 @@
           aria-label="Back to Default"
           @click="toDefault"
         >
-          <template v-if="shownState">{{ shownState }}</template>
+          <template v-if="shownState">{{ stateLabel(shownState) }}</template>
           <template v-else>
             Animate
             <span class="mode-label-time">

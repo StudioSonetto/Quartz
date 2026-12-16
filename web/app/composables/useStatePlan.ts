@@ -45,11 +45,15 @@ export function useStatePlan() {
   }
 
   function usesOf(node: string, name: string): string[] {
-    const { start, moves } = planOf(node);
+    const { enter, start, moves } = planOf(node);
     const handlers: EventHandler[] = dataOf(node, "core.event")?.handlers ?? [];
+    const hovers =
+      name === HOVER_STATE && !handlers.some(({ on }) => on === "hover");
 
     return [
+      ...(enter && name === ENTER_STATE ? [formatSeconds(enter.delay)] : []),
       ...(start === name ? ["start"] : []),
+      ...(hovers ? ["on hover"] : []),
       ...moves
         .filter((move) => move.name === name)
         .map((move) => formatSeconds(move.from)),
@@ -59,5 +63,14 @@ export function useStatePlan() {
     ];
   }
 
-  return { planOf, save, easeKey, canPlace, place, startWith, usesOf };
+  return {
+    dataOf,
+    planOf,
+    save,
+    easeKey,
+    canPlace,
+    place,
+    startWith,
+    usesOf,
+  };
 }

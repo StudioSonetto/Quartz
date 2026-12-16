@@ -12,6 +12,9 @@
     </Transition>
     <NodeComponentList
       :count="names.length"
+      :adds="
+        adds.length ? [...adds, { label: 'Custom', action: add }] : undefined
+      "
       @add="add"
       @remove="remove"
       @select="(index) => editPose(node!, names[index]!)"
@@ -31,11 +34,34 @@
       </TransitionGroup>
     </NodeComponentList>
   </div>
+  <div v-else-if="adds.length || enters.length > 1" class="states">
+    <NodeComponentRow v-if="enters.length > 1" name="stagger">
+      <NodeComponentRowFieldNumber
+        :min="0"
+        :step="TIME_STEP"
+        :value="staggerOf(enters)"
+        @update:value="(step: number) => setStagger(props.nodes, step)"
+      />
+    </NodeComponentRow>
+    <UIButton
+      v-if="adds.length"
+      variant="icon"
+      class="states-add"
+      title="Add"
+      @click="menu.open($event, adds)"
+    >
+      <div class="i-carbon-add"></div>
+    </UIButton>
+  </div>
 </template>
 
 <style scoped lang="postcss">
 .states {
   @apply flex flex-col gap-3 [--unfold-gap:-0.75rem] w-full;
+
+  .states-add {
+    @apply self-end;
+  }
 
   .states-default {
     @apply p-0 border-none bg-transparent text-inherit text-left;
@@ -54,10 +80,14 @@ import StateEntry from "./StateEntry.vue";
 
 const props = defineProps<{
   components: ComponentModel[];
+  nodes: Tree[];
 }>();
 
 const deck = useDeckStore();
 const { updateComponent } = deck;
+const menu = useContextMenu();
+const { addState, addsFor, entering, setStagger, holdersOf, drop } =
+  useEntrances();
 const { atDefault, activeState, editPose, setState, toDefault } =
   useAnimationState();
 
@@ -71,6 +101,9 @@ const states = computed<Record<string, any>>(
 
 const node = computed(() => component.value?.node);
 const names = useStableList(() => Object.keys(states.value));
+
+const adds = computed(() => addsFor(props.nodes));
+const enters = computed(() => entering(props.nodes).map(({ enter }) => enter));
 
 const ids = new Map<string, number>();
 let lastId = 0;
@@ -89,14 +122,6 @@ function write(next: Record<string, any>) {
   updateComponent({ ...target, data: { ...target.data, states: next } });
 }
 
-const holdersOf = (node: string) => [
-  ...deck.componentsOf(node),
-  ...deck
-    .peersOf(node, "core.base")
-    .flatMap((peer) => deck.componentsOf(peer.node.id))
-    .filter(({ type }) => type !== "core.base"),
-];
-
 function add() {
   const target = component.value;
 
@@ -107,10 +132,7 @@ function add() {
 
   const name = `state-${n}`;
 
-  write({
-    ...states.value,
-    [name]: { easing: DEFAULT_STATE_EASING, overrides: {} },
-  });
+  addState(target.node, name, { overrides: {} });
   editPose(target.node, name);
 }
 
@@ -121,9 +143,7 @@ function remove(index: number) {
   if (!target || !name) return;
 
   ids.delete(name);
-
-  for (const updated of removeState(holdersOf(target.node), name))
-    updateComponent(updated);
+  drop(target.node, name);
 }
 
 function patch(name: string, changes: Record<string, any>) {
@@ -146,7 +166,8 @@ function resetField(name: string, type: ComponentType, field: string) {
 function rename(from: string, to: string) {
   const target = component.value;
 
-  const taken = to === DEFAULT_NAME || to === from || states.value[to];
+  const taken =
+    to === DEFAULT_NAME || to === from || states.value[to] || isBuiltIn(to);
 
   if (!target || !to || taken) return;
 

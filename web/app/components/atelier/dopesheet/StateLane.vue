@@ -2,7 +2,7 @@
   <div ref="lane" class="state-lane" @dragover="onDragOver" @drop="onDrop">
     <Transition name="state-lane-item">
       <span
-        v-if="plan.start && inView(0, view)"
+        v-if="plan.start && !entrance && inView(0, view)"
         :key="plan.start"
         class="state-lane-start"
         :style="{ left: timePercent(0, view) }"
@@ -16,19 +16,19 @@
         :key="bar.key"
         :class="[
           'state-lane-bar',
-          bar.name && bar.name === activeState(props.node) && 'is-active',
+          bar.pose && bar.pose === activeState(props.node) && 'is-active',
         ]"
         :style="bar.style"
-        :title="stateLabel(bar.name)"
+        :title="stateLabel(bar.pose)"
         @pointerdown="startDrag($event, bar.index)"
-        @dblclick="save(props.node, removeMove(plan, bar.index))"
+        @dblclick="removeBar(bar.index)"
         @contextmenu.prevent="openMenu($event, bar.index)"
       >
         <div
           class="state-lane-edge"
           @pointerdown.stop="startDrag($event, bar.index, 'from')"
         ></div>
-        <span class="state-lane-name">{{ stateLabel(bar.name) }}</span>
+        <span class="state-lane-name">{{ stateLabel(bar.pose) }}</span>
         <div
           class="state-lane-edge"
           @pointerdown.stop="startDrag($event, bar.index, 'to')"
@@ -90,12 +90,18 @@ const props = defineProps<{ node: string; keys: StateKey[] }>();
 const { view, seek } = usePlayhead();
 const { activeState, editPose } = useAnimationState();
 const { save, easeKey, place } = useStatePlan();
+const { drop } = useEntrances();
 const startTimeDrag = useTimeDrag();
 const openKeyMenu = useKeyMenu();
 
 const lane = useTemplateRef<HTMLElement>("lane");
 
-const plan = computed(() => readMoves(props.keys));
+const entrance = computed(() => readMoves(props.keys).enter);
+
+const plan = computed(() => joinEnter(readMoves(props.keys)));
+
+const poseOf = (index: number) =>
+  entrance.value && !index ? ENTER_STATE : plan.value.moves[index]!.name;
 
 const bars = computed(() =>
   plan.value.moves.flatMap(({ name, from, to }, index) => {
@@ -105,7 +111,9 @@ const bars = computed(() =>
       .slice(0, index)
       .filter((move) => move.name === name).length;
 
-    return style ? [{ key: `${name}:${nth}`, name, index, style }] : [];
+    const pose = poseOf(index);
+
+    return style ? [{ key: `${pose}:${nth}`, pose, index, style }] : [];
   }),
 );
 
@@ -149,10 +157,15 @@ function startDrag(event: PointerEvent, index: number, edge?: "from" | "to") {
       onEnd: () => {
         draggedKeyTime.value = null;
 
-        if (!moved) editPose(props.node, move.name);
+        if (!moved) editPose(props.node, poseOf(index));
       },
     },
   );
+}
+
+function removeBar(index: number) {
+  if (poseOf(index) === ENTER_STATE) drop(props.node, ENTER_STATE);
+  else save(props.node, removeMove(plan.value, index));
 }
 
 function openMenu(event: MouseEvent, index: number) {
@@ -163,7 +176,7 @@ function openMenu(event: MouseEvent, index: number) {
     easing: move.easing ?? "",
     onEase: (easing) => easeKey(props.node, move.to, easing),
     onJump: () => seek(move.to),
-    onRemove: () => save(props.node, removeMove(plan.value, index)),
+    onRemove: () => removeBar(index),
   });
 }
 
