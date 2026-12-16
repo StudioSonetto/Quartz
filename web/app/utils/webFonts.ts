@@ -5,6 +5,22 @@ import {
 
 const served = reactive(new Map<string, boolean>());
 
+const coming = new Set<Promise<unknown>>();
+
+export function trackFonts<T>(work: Promise<T>): Promise<T> {
+  const done = () => coming.delete(work);
+
+  coming.add(work);
+  work.then(done, done);
+
+  return work;
+}
+
+export async function fontsReady(): Promise<void> {
+  await Promise.allSettled(coming);
+  await document.fonts.ready;
+}
+
 function fontshareCssUrl(family: string): string {
   const base = inDiscordActivity() ? "/api/discord/fonts" : FONTSHARE_CSS;
 
@@ -49,8 +65,19 @@ export function ensureFonts(
     // Snapshots embed fonts from the sheet's rules, unreadable without CORS.
     link.crossOrigin = "anonymous";
     link.href = fontshareCssUrl(family);
-    link.onload = () => served.set(family, true);
-    link.onerror = () => served.delete(family);
+
+    trackFonts(
+      new Promise<void>((resolve) => {
+        link.onload = () => {
+          served.set(family, true);
+          resolve();
+        };
+        link.onerror = () => {
+          served.delete(family);
+          resolve();
+        };
+      }),
+    );
 
     document.head.appendChild(link);
   }

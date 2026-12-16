@@ -105,7 +105,9 @@ export const useAssetsStore = defineStore("assets", () => {
   const isModel = (name: string) => assetKind(name) === "model";
   const isVideo = (name: string) => assetKind(name) === "video";
 
-  async function fetchAssets(deck: string) {
+  const fetchAssets = (deck: string) => trackFonts(loadAssets(deck));
+
+  async function loadAssets(deck: string) {
     open(deck);
 
     const names = await list(deck);

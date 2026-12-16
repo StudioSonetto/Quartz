@@ -25,6 +25,35 @@ function toBlob(captured: HTMLCanvasElement, width: number, type: string) {
   );
 }
 
+// Firefox reads default styles wrong in a frame that hasn't loaded.
+async function createSnapshotContext(
+  el: HTMLElement,
+  options: Parameters<typeof createContext<HTMLElement>>[1],
+) {
+  const context = await createContext(el, options);
+  const frame = document.createElement("iframe");
+
+  frame.style.cssText = "position:fixed;visibility:hidden;width:0;height:0";
+  frame.srcdoc = "<!DOCTYPE html>";
+
+  await new Promise((resolve) => {
+    frame.onload = resolve;
+    document.body.append(frame);
+  });
+
+  context.sandbox = frame;
+
+  return context;
+}
+
+// The copy's widths are exact pixels which can wrap text that just fits.
+function keepAutoWidth(cloned: Node) {
+  if (!(cloned instanceof HTMLElement) || !cloned.id) return;
+
+  if (document.getElementById(cloned.id)?.style.width === "max-content")
+    cloned.style.width = "max-content";
+}
+
 export function useSnapshot() {
   const client = useSupabaseClient();
 
@@ -52,7 +81,7 @@ export function useSnapshot() {
 
     await Promise.race([
       Promise.all([
-        document.fonts.ready,
+        fontsReady(),
         ...[...el.querySelectorAll("img")].map((img) =>
           img.decode().catch(() => {}),
         ),
@@ -86,8 +115,7 @@ export function useSnapshot() {
       filter: (node: Node) =>
         !(node instanceof Element && node.hasAttribute("data-snapshot-ignore")),
       style: { borderRadius: "0px" },
-      // Restored once cloned, not after the slower embed and paint, so the
-      // live slide shows snapshot-only state as briefly as possible.
+      onCloneEachNode: keepAutoWidth,
       onCloneNode: () => {
         restoreAll();
         onClone?.();
@@ -95,8 +123,6 @@ export function useSnapshot() {
     };
 
     try {
-      // Context creation waits on every img and video; the snapshot hooks
-      // change the live slide, so they run only once that wait is over.
       const context = await contextFor(el, options);
 
       for (const node of nodes) {
@@ -116,14 +142,13 @@ export function useSnapshot() {
     }
   };
 
-  // Set while batching: captures share one context, whose size is fixed at
-  // creation, so a resized render rebuilds it.
   type Batch = { context?: Context<HTMLElement> };
 
   let batched: Batch | null = null;
 
   const contextFor = async (el: HTMLElement, options: Options) => {
-    if (!batched) return createContext(el, { ...options, autoDestruct: true });
+    if (!batched)
+      return createSnapshotContext(el, { ...options, autoDestruct: true });
 
     const cached = batched.context;
 
@@ -135,7 +160,7 @@ export function useSnapshot() {
 
     if (cached) destroyContext(cached);
 
-    return (batched.context = await createContext(el, options));
+    return (batched.context = await createSnapshotContext(el, options));
   };
 
   const batch = async <T>(job: () => Promise<T>) => {
@@ -150,7 +175,6 @@ export function useSnapshot() {
     }
   };
 
-  // False when nothing was captured, e.g. the slide or its look changed.
   const capture = async (
     still = () => true,
     onClone?: () => void,
