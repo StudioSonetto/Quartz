@@ -1,5 +1,6 @@
 export default {
   type: "core.shape",
+  kinds: ["type"],
   defaultData: () => ({
     kind: "rect",
     fill: { type: "colour", value: "#3B82F6" },

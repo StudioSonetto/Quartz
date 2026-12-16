@@ -80,7 +80,7 @@
 <script setup lang="ts">
 const deck = useDeckStore();
 const { soleSelected } = storeToRefs(deck);
-const { updateComponent } = deck;
+const { updateComponent, updateWithContent } = deck;
 
 const atelier = useAtelierStore();
 const { activeTool, selectedPoints } = storeToRefs(atelier);
@@ -375,7 +375,7 @@ function commitContours(
 
   updateComponent(withData(path, { contours: refit }));
 
-  updateComponent(
+  updateWithContent(
     withData(transform, {
       position: { ...transform.data.position, x: at.x, y: at.y },
       size,

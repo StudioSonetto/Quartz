@@ -19,6 +19,13 @@ function halt(nodeId: string) {
   transitions.delete(nodeId);
 }
 
+const atDefault = computed(
+  () =>
+    usePlayhead().resting.value &&
+    !transitions.size &&
+    ![...active.values()].some(Boolean),
+);
+
 export function useAnimationState() {
   function activeState(nodeId: string): string {
     return active.get(nodeId) ?? BASE_STATE;
@@ -99,6 +106,7 @@ export function useAnimationState() {
   }
 
   return {
+    atDefault,
     activeState,
     transition,
     setState,

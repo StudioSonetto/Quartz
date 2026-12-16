@@ -137,7 +137,7 @@ const RESIZE_WRITES = [
 
 const deck = useDeckStore();
 const { soleSelected } = storeToRefs(deck);
-const { updateComponent } = deck;
+const { updateComponent, updateWithContent } = deck;
 const snapping = inject(snappingKey)!;
 const { getNodeComponent, renderData } = useNodeComponents();
 const { scale } = useCanvasScale();
@@ -266,6 +266,7 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
   const sin = Math.sin(rad);
 
   const contents = handles.value?.scaleContents?.(node);
+  const write = contents ? updateWithContent : updateComponent;
 
   const startW = el.offsetWidth;
   const startH = el.offsetHeight;
@@ -361,7 +362,7 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
       if (h.dx !== 0 || keepRatio) size.width = sizeW;
       if (h.dy !== 0 || keepRatio) size.height = sizeH;
 
-      updateComponent(
+      write(
         withData(current, {
           size,
           position: {

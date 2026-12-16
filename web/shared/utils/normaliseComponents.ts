@@ -218,6 +218,127 @@ function relocateOpacityStates(
   relocated?.push(base);
 }
 
+const isPaintSource = (value: unknown) =>
+  typeof value === "string" && !value.startsWith("#");
+
+function settledValue(track: Track, stored: any, loops: boolean) {
+  const fades = isOpacityTrack(track, ["core.transform"]);
+  const last = track.keys.at(-1)!.value;
+
+  if (loops && !(fades && stored === 0)) return stored;
+  if (typeof last === "string" && isPaintSource(stored)) return stored;
+
+  return fades ? Math.max(...track.keys.map((key) => Number(key.value))) : last;
+}
+
+const shownByCopies = (node: NodeModel, { type, path }: Track) =>
+  !!node.reference &&
+  !syncs(node, "core.animation") &&
+  syncs(node, channelOf(type, path[0]!));
+
+const isUnsettled = (node: NodeModel, kept: ComponentModel[]) =>
+  !!nodeData(node.type) &&
+  kept.some((c) => c.type === "core.animation" && !c.data?.settled);
+
+function settleAnimated(
+  node: NodeModel,
+  rows: ComponentModel[],
+  relocated?: ComponentModel[],
+) {
+  const anim = rows.find((c) => c.type === "core.animation")!;
+  const tracks = ((anim.data.tracks ?? []) as Track[]).filter(
+    (track) => track.keys?.length,
+  );
+
+  for (const track of tracks) {
+    const target = rows.find((c) => c.type === track.type);
+    const stored = at(target?.data, track.path);
+
+    if (!target || stored == null || shownByCopies(node, track)) continue;
+
+    const value = settledValue(track, stored, !!anim.data.loop);
+
+    if (value === stored) continue;
+
+    target.data = setNested(target.data, track.path, value);
+    relocated?.push(target);
+  }
+
+  if (tracks.length) relocated?.push(anim);
+}
+
+function completeRows(node: NodeModel, kept: ComponentModel[]) {
+  const result: ComponentModel[] = [];
+
+  if (node.path === ROOT_PATH) {
+    for (const type of ROOT_COMPONENTS) {
+      const eff =
+        type === "core.layout"
+          ? deepMerge(
+              effectiveDefaults("core.group", type),
+              ROOT_LAYOUT_DEFAULTS,
+            )
+          : effectiveDefaults("core.group", type);
+
+      const existing = kept.find((c) => c.type === type);
+
+      if (existing) {
+        existing.data = deepMerge(eff, migrated(type, existing.data));
+
+        result.push(existing);
+      } else {
+        result.push({ node: node.id, type, data: eff } as ComponentModel);
+      }
+    }
+
+    for (const c of kept) {
+      if (ROOT_COMPONENTS.includes(c.type) || c.type === "core.transform")
+        continue;
+
+      c.data = deepMerge(
+        effectiveDefaults("core.group", c.type),
+        migrated(c.type, c.data),
+      );
+
+      result.push(c);
+    }
+
+    return result;
+  }
+
+  const def = nodeData(node.type);
+
+  if (!def) return kept;
+
+  const guaranteed = def.defaultComponents.map(entryType);
+
+  for (const type of guaranteed) {
+    const eff = effectiveDefaults(node.type, type);
+    const existing = kept.find((c) => c.type === type);
+
+    if (existing) {
+      existing.data = deepMerge(eff, migrated(type, existing.data));
+
+      result.push(existing);
+    } else {
+      result.push({ node: node.id, type, data: eff } as ComponentModel);
+    }
+  }
+
+  for (const c of kept) {
+    if (guaranteed.includes(c.type)) continue;
+
+    c.data = deepMerge(
+      effectiveDefaults(node.type, c.type),
+      migrated(c.type, c.data),
+    );
+
+    result.push(c);
+  }
+
+  return result;
+}
+
 export function normaliseComponents(
   nodes: NodeModel[],
   components: ComponentModel[],
@@ -234,75 +355,12 @@ export function normaliseComponents(
     relocateOpacityTracks(kept, relocated);
     relocateOpacityStates(kept, relocated);
 
-    if (node.path === ROOT_PATH) {
-      for (const type of ROOT_COMPONENTS) {
-        const eff =
-          type === "core.layout"
-            ? deepMerge(
-                effectiveDefaults("core.group", type),
-                ROOT_LAYOUT_DEFAULTS,
-              )
-            : effectiveDefaults("core.group", type);
+    const unsettled = isUnsettled(node, kept);
+    const rows = completeRows(node, kept);
 
-        const existing = kept.find((c) => c.type === type);
+    if (unsettled) settleAnimated(node, rows, relocated);
 
-        if (existing) {
-          existing.data = deepMerge(eff, migrated(type, existing.data));
-
-          result.push(existing);
-        } else {
-          result.push({ node: node.id, type, data: eff } as ComponentModel);
-        }
-      }
-
-      for (const c of kept) {
-        if (ROOT_COMPONENTS.includes(c.type) || c.type === "core.transform")
-          continue;
-
-        c.data = deepMerge(
-          effectiveDefaults("core.group", c.type),
-          migrated(c.type, c.data),
-        );
-
-        result.push(c);
-      }
-
-      continue;
-    }
-
-    const def = nodeData(node.type);
-
-    if (!def) {
-      result.push(...kept);
-
-      continue;
-    }
-
-    const guaranteed = def.defaultComponents.map(entryType);
-
-    for (const type of guaranteed) {
-      const eff = effectiveDefaults(node.type, type);
-      const existing = kept.find((c) => c.type === type);
-
-      if (existing) {
-        existing.data = deepMerge(eff, migrated(type, existing.data));
-
-        result.push(existing);
-      } else {
-        result.push({ node: node.id, type, data: eff } as ComponentModel);
-      }
-    }
-
-    for (const c of kept) {
-      if (guaranteed.includes(c.type)) continue;
-
-      c.data = deepMerge(
-        effectiveDefaults(node.type, c.type),
-        migrated(c.type, c.data),
-      );
-
-      result.push(c);
-    }
+    result.push(...rows);
   }
 
   return result;

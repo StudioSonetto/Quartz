@@ -45,6 +45,11 @@ const atelier = useAtelierStore();
 useKeybindings();
 useClipboardPaste();
 
+const playhead = usePlayhead();
+const { reset } = useAnimationState();
+
+if (import.meta.client) playhead.restByDefault(true);
+
 let deckRC: RealtimeChannel, slidesRC: RealtimeChannel;
 let remote: ReturnType<typeof useRemoteChanges> | undefined;
 
@@ -64,6 +69,8 @@ if (openedDeck.value !== id || presented.value !== id) clearDeck(id);
 presented.value = null;
 
 onBeforeRouteLeave(async () => {
+  reset();
+
   const [saved] = await Promise.all([
     sync.settle(),
     snapshotScheduler.settle(),
@@ -146,7 +153,8 @@ onMounted(async () => {
 onUnmounted(() => {
   snapshotScheduler.stop();
 
-  useAnimationState().reset();
+  playhead.restByDefault(false);
+  reset();
   useHistoryStore().clear();
 
   document.removeEventListener("visibilitychange", flushOnHide);

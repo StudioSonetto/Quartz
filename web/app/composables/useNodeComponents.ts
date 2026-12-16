@@ -2,7 +2,7 @@ export function useNodeComponents() {
   const { currentComponents, componentIndex } = storeToRefs(useDeckStore());
   const { scopeFor } = useVariableScope();
   const { activeState, transition } = useAnimationState();
-  const { nodeTime } = usePlayhead();
+  const { nodeTime, resting, sampleAt } = usePlayhead();
 
   function getStoredComponent(node: string, type: ComponentType) {
     return componentIndex.value.get(componentKey(node, type));
@@ -20,18 +20,33 @@ export function useNodeComponents() {
     return data ? ({ node, type, data } as ComponentModel) : undefined;
   }
 
+  function shownComponent(component: ComponentModel): ShownComponent {
+    const { node, type, data } = component;
+
+    if (isStateless(type) || stateComponent(node, type)) return component;
+
+    const anim = getStoredComponent(node, "core.animation")?.data;
+    const shown = sampleAt(anim, type, data);
+
+    return shown === data ? component : { ...component, data: shown, shown };
+  }
+
   // Current slide only: code resuming after an await should use the deck's getComponent.
-  function getNodeComponent(node: string, type: ComponentType) {
-    return stateComponent(node, type) ?? getStoredComponent(node, type);
+  function getNodeComponent(
+    node: string,
+    type: ComponentType,
+  ): ShownComponent | undefined {
+    const stored = getStoredComponent(node, type);
+
+    return stateComponent(node, type) ?? (stored && shownComponent(stored));
   }
 
   function stagedData(node: Tree, type: ComponentType) {
     const anim = getStoredComponent(node.id, "core.animation")?.data;
-    const t = nodeTime(anim);
+    const stateKeys = resting.value ? undefined : anim?.stateKeys;
 
-    const sampled = sampleTracks(
-      anim?.tracks,
-      t,
+    const sampled = sampleAt(
+      anim,
       type,
       getStoredComponent(node.id, type)?.data ??
         effectiveDefaults(node.type, type),
@@ -40,11 +55,11 @@ export function useNodeComponents() {
     const state = activeState(node.id);
     const move = transition(node.id);
 
-    if (!anim?.stateKeys?.length && !move && !state) return sampled;
+    if (!stateKeys?.length && !move && !state) return sampled;
 
     const base = getStoredComponent(node.id, "core.base")?.data;
 
-    const raw = scheduledData(base, anim?.stateKeys, t, type, sampled);
+    const raw = scheduledData(base, stateKeys, nodeTime(anim), type, sampled);
 
     if (!move && !state) return raw;
 
@@ -105,6 +120,7 @@ export function useNodeComponents() {
   return {
     getNodeComponent,
     getStoredComponent,
+    shownComponent,
     stagedData,
     renderData,
     getNodeComponents,

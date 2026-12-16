@@ -1,5 +1,6 @@
 export default {
   type: "core.layout",
+  kinds: ["type"],
   defaultData: () => ({
     mode: "free",
     direction: "vertical",

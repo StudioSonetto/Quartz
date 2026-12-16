@@ -22,7 +22,9 @@
           >
             <div class="i-carbon-chevron-left"></div>
           </UIButton>
-          <span class="animation-time">{{ formatSeconds(now) }}</span>
+          <span class="animation-time">{{
+            now === undefined ? "Default" : formatSeconds(now)
+          }}</span>
           <UIButton
             variant="icon"
             aria-label="Next key"
@@ -53,7 +55,13 @@
         </div>
       </NodeComponentRow>
       <NodeComponentRow v-if="!rows.length" name="keys">
-        <p class="animation-muted">No key at {{ formatSeconds(now) }}.</p>
+        <p class="animation-muted">
+          {{
+            now === undefined
+              ? "Scrub to edit keys."
+              : `No key at ${formatSeconds(now)}.`
+          }}
+        </p>
       </NodeComponentRow>
     </template>
     <NodeComponentRow v-else name="keys">
@@ -125,9 +133,10 @@ const stateKeyValue = computed(() =>
 
 function setStateKey(value: string) {
   const target = component.value;
-  const t = now.value;
+  const t = now.value ?? 0;
 
   if (!target) return;
+  if (now.value === undefined) seek(t);
 
   patchAnimation(target.node, (data) => ({
     stateKeys: value
@@ -152,15 +161,15 @@ const lastBefore = (times: number[], t: number) =>
 
 const times = computed(() => sortedKeyTimes(component.value?.data));
 
-const prev = computed(() => lastBefore(times.value, now.value));
-const next = computed(() => times.value.find((t) => t > now.value));
+const prev = computed(() => lastBefore(times.value, now.value ?? 0));
+const next = computed(() => times.value.find((t) => t > (now.value ?? -1)));
 
 const rows = computed(() => {
   const target = component.value;
-
-  if (!target) return [];
-
   const t = now.value;
+
+  if (!target || t === undefined) return [];
+
   const stateKeys: StateKey[] = target.data.stateKeys ?? [];
   const state = stateKey.value;
 

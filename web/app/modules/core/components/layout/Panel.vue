@@ -175,7 +175,7 @@ const props = defineProps<{
 const DEFAULT_COLOUR = "#FAFAFA";
 
 const { getNodeComponent } = useNodeComponents();
-const { updateComponent } = useDeckStore();
+const { updateComponent, updateWithContent } = useDeckStore();
 const { field, set } = useMergedFields(() => props.components);
 
 const { margins, set: setGuides, setMargin } = useMarginGuides();
@@ -292,7 +292,7 @@ function anchorGroupToChildren(group: Tree) {
     Math.round(minY),
   );
 
-  updateComponent({ ...transform, data });
+  updateWithContent({ ...transform, data });
 }
 
 function setMode(mode: string | string[]) {

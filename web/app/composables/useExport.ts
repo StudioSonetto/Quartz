@@ -12,7 +12,7 @@ function download(blob: Blob, name: string) {
 // Shared so a remounted Exports tab can't start a second run.
 const busy = ref(false);
 const progress = ref("");
-const moment = ref("start");
+const moment = ref("default");
 const format = ref("png");
 
 export function useExport() {
@@ -27,6 +27,7 @@ export function useExport() {
   const { whenEntered } = useDeckStore();
   const { canvasSize } = storeToRefs(useAtelierStore());
   const playhead = usePlayhead();
+  const { atDefault, reset } = useAnimationState();
   const rows = useDopesheetRows();
   const display = usePlayheadDisplay(() => rows.value);
 
@@ -35,7 +36,8 @@ export function useExport() {
   const fileName = () => deckTitle.value.trim() || "deck";
 
   // 1x looks soft on high-DPI screens.
-  const capture = (type?: string) => render(canvasSize.value.width * 2, type);
+  const capture = (type?: string) =>
+    render(canvasSize.value.width * 2, { type });
 
   const enter = async (id: string) => {
     currentSlideId.value = id;
@@ -44,7 +46,11 @@ export function useExport() {
     await whenEntered();
   };
 
-  const times = () => {
+  const show = (t: number | null, hold = false) =>
+    t === null ? reset() : playhead.seek(t, hold);
+
+  const times = (): (number | null)[] => {
+    if (moment.value === "default") return [null];
     if (moment.value === "start") return [0];
     if (moment.value === "end") return [playhead.end.value];
 
@@ -91,7 +97,7 @@ export function useExport() {
   const pdf = () =>
     runBatch(async () => {
       const start = slides.value[currentSlidesIndex.value]?.id;
-      const time = playhead.time.value;
+      const time = playhead.resting.value ? null : playhead.time.value;
       const wasPlaying = playhead.playing.value;
       const wasHeld = playhead.held.value;
       const list = [...slides.value];
@@ -117,7 +123,7 @@ export function useExport() {
           for (const t of times()) {
             if (pages++) doc.addPage();
 
-            playhead.seek(t);
+            show(t);
 
             await nextTick();
 
@@ -151,7 +157,7 @@ export function useExport() {
         try {
           if (start) await enter(start);
         } finally {
-          playhead.seek(time, wasHeld);
+          show(time, wasHeld);
 
           if (wasPlaying) playhead.play();
         }
@@ -166,6 +172,7 @@ export function useExport() {
     moment,
     format,
     slides,
+    atDefault,
     shownTime: display.shownTime,
     overrun: display.overrun,
   };

@@ -1,7 +1,7 @@
 import { fitWithin } from "./size";
 
 export async function applyMediaAsset(nodeIds: string[], name: string) {
-  const { getComponent, updateComponent } = useDeckStore();
+  const { getComponent, updateWithContent } = useDeckStore();
   const { canvasSize } = storeToRefs(useAtelierStore());
 
   const targets = nodeIds
@@ -38,6 +38,6 @@ export async function applyMediaAsset(nodeIds: string[], name: string) {
     )
       continue;
 
-    updateComponent({ ...latest, data: { ...latest.data, size } });
+    updateWithContent({ ...latest, data: { ...latest.data, size } });
   }
 }

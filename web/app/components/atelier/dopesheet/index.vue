@@ -103,7 +103,7 @@
           />
           <Transition name="fade-fast">
             <div
-              v-if="inView(shownTime, view)"
+              v-if="!resting && inView(shownTime, view)"
               class="dopesheet-playhead"
               :style="{ left: timePercent(shownTime, view) }"
             >
@@ -253,8 +253,18 @@
 const props = defineProps<{ rows: DopesheetRow[] }>();
 
 const { patchAnimation } = useDeckStore();
-const { view, end, playing, pause, zoom, pan, nodeTime, keyTime } =
-  usePlayhead();
+const {
+  view,
+  end,
+  playing,
+  resting,
+  pause,
+  seek,
+  zoom,
+  pan,
+  nodeTime,
+  keyTime,
+} = usePlayhead();
 const { shownTime, overrun } = usePlayheadDisplay(() => props.rows);
 
 watch(shownTime, (t) => {
@@ -280,12 +290,16 @@ const summaryKeys = (row: DopesheetRow) =>
   sortedKeyTimes(row).map((t) => ({ t }));
 
 function stateName(row: DopesheetRow) {
+  if (resting.value) return;
+
   const state = stateAt(row.stateKeys, nodeTime(row));
 
   return (state && (state.t >= 1 ? state.to : state.from)) || "base";
 }
 
 function shownValue(row: DopesheetRow, track: Track) {
+  if (resting.value) return;
+
   const value = valueAt(track.keys, nodeTime(row));
 
   if (typeof value !== "number") return value;
@@ -301,6 +315,7 @@ const hasKey = (row: DopesheetRow, track: Track) =>
 function toggleKey(row: DopesheetRow, track: Track) {
   const t = keyTime(row);
 
+  if (t === undefined) return seek(0);
   if (hasKey(row, track)) return onRemoveKey(row.node, track, t);
 
   patchAnimation(row.node, (data) => ({

@@ -91,7 +91,7 @@
 <script setup lang="ts">
 const props = defineProps<{
   keys: { t: number; name?: string; easing?: string }[];
-  current: number;
+  current?: number;
   state?: boolean;
   summary?: boolean;
 }>();
