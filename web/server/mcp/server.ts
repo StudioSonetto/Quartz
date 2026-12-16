@@ -21,13 +21,21 @@ import {
 } from "./edit";
 import { readTree } from "./read";
 import { planStates } from "./states";
-import { deckScope, planVariables, variableNames } from "./variables";
+import {
+  deckScope,
+  planVariables,
+  variableNames,
+  type ConnectorDeck,
+} from "./variables";
 import {
   buildNode,
   componentPatches,
   creatableSentence,
+  enterEntry,
+  hoverEntry,
   optionalSentence,
   readOnlySentence,
+  statePatch,
 } from "./schemas";
 
 class Refusal extends Error {}
@@ -68,6 +76,9 @@ const failure = (error: unknown) => ({
 });
 
 const deckId = z.string().uuid().describe("a deck id from list_decks");
+
+const NULL_REMOVES =
+  "fields you leave out keep their value, and null removes it";
 
 const stateName = z.string().trim().min(1).max(32);
 
@@ -164,7 +175,7 @@ function planOrRefuse(
   tree: BuildNode[],
   paid: (type: NodeType) => boolean,
   at: string,
-  deck: AiDeck,
+  deck: ConnectorDeck,
 ) {
   const plan = planTree(parent, tree, paid, deck);
 
@@ -277,6 +288,7 @@ export function buildServer(event: H3Event, userId: string) {
     creatableSentence(),
     optional,
     "Sizes are px on a 1920×1080 slide.",
+    "Give a node `enter` to make it arrive, and raise `delay` by 80 to 150 ms per node to stagger a list. Give it `hover` to react to the pointer.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -360,7 +372,7 @@ export function buildServer(event: H3Event, userId: string) {
       "Read a deck: its slides as node trees, each node with the fields you may change, any read-only ones, and `canAdd`, the optional components writing to would add, plus `assets`, the only valid core.media src values.",
       readOnlySentence(),
       "A node's `variables` are the values it declares for itself and every node inside it: fill them with set_variables. `bound` lists fields that follow variables, with what they show now; the value in `fields` is hidden while they do.",
-      "`states` are poses a node can take, each listing only what differs from `fields`, its Default look; `timeline` says when it moves between them. Change both with set_states.",
+      "`states` are poses a node can take, each listing only what differs from `fields`, its Default look; `timeline` says when it moves between them. `enter` is the pose it arrives from and `hover` its look under the pointer. Change all four with set_states.",
       "`builtins` are values any `{{ }}` can use: slides.index is the slide's 0-based index, so a slide number is {{ slides.index + 1 }}.",
       "A node with `locked` can't be changed; tell the user why.",
     ]
@@ -610,9 +622,10 @@ export function buildServer(event: H3Event, userId: string) {
     "set_states",
     [
       "Give nodes states and say when they play. A state is a pose that stores only what differs from the node's Default look, so changing Default later still shows through.",
-      "`timeline` moves the node between its poses on the slide's clock, and a pose holds until the next move; sending it replaces the node's whole timeline but leaves its tracks.",
-      "Use states for things that move between a few looks: for an entrance, make a state for the look before it arrives, start in it and move to Default. Use core.animation tracks for spins, loops and counters. A state hides a track on any field it changes.",
-      "To react to a hover or click, add the state here, then a toggleState handler on core.event with set_fields.",
+      "`timeline` moves the node between its poses on the slide's clock, and a pose holds until the next move; sending it replaces the node's whole timeline but leaves its `enter` and its tracks.",
+      "For an entrance use `enter`, not a state: it plays once, before any other move, and a delay per node staggers several. For a look that lasts while the pointer is over a node use `hover`; a hover handler on core.event replaces it.",
+      "Use states for things that move between a few looks, and core.animation tracks only for spins, loops, camera moves and counters. A state hides a track on any field it changes.",
+      "To react to a click, add the state here, then a toggleState handler on core.event with set_fields.",
       "An edit with a problem is left out whole and comes back in `skipped` with a reason to tell the user.",
     ].join(" "),
     {
@@ -621,17 +634,14 @@ export function buildServer(event: H3Event, userId: string) {
         .array(
           z.object({
             node: z.string().uuid(),
+            enter: enterEntry.nullable().optional().describe(NULL_REMOVES),
+            hover: hoverEntry.nullable().optional().describe(NULL_REMOVES),
             set: z
               .array(
                 z.object({
                   name: stateName,
                   easing: easingSchema.optional(),
-                  components: z
-                    .record(z.record(z.unknown()))
-                    .optional()
-                    .describe(
-                      'what the state looks like, with the fields and rules of set_fields, e.g. {"core.transform": {"scale": 1.1}}; merged into what it already changes',
-                    ),
+                  components: statePatch.optional(),
                   reset: z
                     .array(z.string())
                     .optional()

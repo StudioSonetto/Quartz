@@ -10,7 +10,7 @@ export default {
             on: z
               .enum(EVENT_TRIGGERS)
               .describe(
-                "enter fires when the slide opens; hover fires each time the pointer comes in, and nothing fires when it leaves",
+                "enter fires when the slide opens; hover fires each time the pointer comes in, and nothing fires when it leaves, so for a look that ends then, use `hover` in set_states",
               ),
             action: z
               .enum(EVENT_ACTIONS)

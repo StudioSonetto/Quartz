@@ -7,12 +7,24 @@ type Data = Record<string, any>;
 type Move = { state: string; at: number; length: number; easing?: string };
 type Timeline = { start?: string; moves: Move[] };
 
+type Patches = Record<string, Record<string, unknown>>;
+
+export type HoverEntry = {
+  components?: Patches;
+  length?: number;
+  easing?: string;
+};
+
+export type EnterEntry = HoverEntry & { delay?: number };
+
 export type StateEdit = {
   node: string;
+  enter?: EnterEntry | null;
+  hover?: HoverEntry | null;
   set?: {
     name: string;
     easing?: string;
-    components?: Record<string, Record<string, unknown>>;
+    components?: Patches;
     reset?: string[];
   }[];
   remove?: string[];
@@ -24,6 +36,8 @@ const storedName = (name: string) =>
 
 const hasState = (base: Data | undefined, name: string) =>
   !name || Object.hasOwn(base?.states ?? {}, name);
+
+const FADE_IN = { "core.transform": { opacity: 0 } };
 
 const notAState = (name: string) => `"${name}" isn't a state on this node`;
 
@@ -41,9 +55,11 @@ export function readStates(rows: ComponentRow[], node: NodeType) {
   const dataOf = (type: ComponentType) =>
     rows.find((row) => row.type === type)?.data;
   const base = dataOf("core.base");
-  const { start, moves } = readMoves(dataOf("core.animation")?.stateKeys);
+  const { enter, start, moves } = readMoves(
+    dataOf("core.animation")?.stateKeys,
+  );
 
-  const states = stateNames(base).map((name) => {
+  function read(name: string) {
     const { easing, overrides = {} } = base!.states[name];
     const components = Object.entries<Data>(overrides).flatMap(
       ([type, override]) => {
@@ -57,11 +73,15 @@ export function readStates(rows: ComponentRow[], node: NodeType) {
     );
 
     return {
-      name,
       ...(easing && { easing }),
-      components: Object.fromEntries(components),
+      components: Object.fromEntries(components) as Patches,
     };
-  });
+  }
+
+  const names = stateNames(base);
+  const states = names
+    .filter((name) => !isBuiltIn(name))
+    .map((name) => ({ name, ...read(name) }));
 
   const timeline: Timeline = {
     start: stateLabel(start),
@@ -74,6 +94,19 @@ export function readStates(rows: ComponentRow[], node: NodeType) {
   };
 
   return {
+    ...(names.includes(ENTER_STATE) && {
+      enter: {
+        ...read(ENTER_STATE),
+        ...(enter && { delay: enter.delay, length: enter.length }),
+        ...(enter?.easing && { easing: enter.easing }),
+      },
+    }),
+    ...(names.includes(HOVER_STATE) && {
+      hover: {
+        ...read(HOVER_STATE),
+        length: base!.states[HOVER_STATE].length ?? DEFAULT_HOVER_LENGTH,
+      },
+    }),
     ...(states.length ? { states } : {}),
     ...(start || moves.length ? { timeline } : {}),
   };
@@ -139,7 +172,7 @@ export function planStates(
   }
 
   function plan(edit: StateEdit, draft: Map<string, ComponentRow>) {
-    const { set = [], remove = [], timeline } = edit;
+    const { set = [], remove = [], timeline, enter, hover } = edit;
     const node = byId.get(edit.node);
 
     if (!node) return "not in this deck";
@@ -147,7 +180,13 @@ export function planStates(
     const locked = lockReason(node, paid);
 
     if (locked) return locked;
-    if ([...set.map(({ name }) => name), ...remove].includes(DEFAULT_NAME))
+
+    const named = [...set.map(({ name }) => name), ...remove];
+    const timed = timeline?.moves.map(({ state }) => state) ?? [];
+    const builtIn = [...named, timeline?.start ?? "", ...timed].find(isBuiltIn);
+
+    if (builtIn) return `use the ${builtIn.toLowerCase()} field instead`;
+    if (named.includes(DEFAULT_NAME))
       return `"${DEFAULT_NAME}" can't be changed or removed as a state; use set_fields`;
 
     const rowOf = (type: ComponentType, id = node.id) => {
@@ -193,7 +232,25 @@ export function planStates(
     const base = rowOf("core.base") ?? defaultsOf("core.base");
     let data: Data = base.data;
 
-    for (const { name, easing, components = {}, reset = [] } of set) {
+    const poses: NonNullable<StateEdit["set"]> = [...set];
+
+    if (enter) {
+      const isNew = !hasState(data, ENTER_STATE);
+      const components = enter.components ?? (isNew ? FADE_IN : {});
+
+      poses.push({ name: ENTER_STATE, components });
+    }
+
+    if (hover) {
+      const { components, easing } = hover;
+
+      if (!components && !hasState(data, HOVER_STATE))
+        return "hover needs components: what changes under the pointer";
+
+      poses.push({ name: HOVER_STATE, components, easing });
+    }
+
+    for (const { name, easing, components = {}, reset = [] } of poses) {
       const prior = hasState(data, name)
         ? data.states[name]
         : { easing: DEFAULT_STATE_EASING, overrides: {} };
@@ -242,9 +299,18 @@ export function planStates(
       }
     }
 
+    if (hover?.length !== undefined)
+      data = setNested(data, ["states", HOVER_STATE, "length"], hover.length);
+
     if (data !== base.data) put({ ...base, data });
 
-    for (const name of remove) {
+    const gone = [
+      ...remove,
+      ...(enter === null ? [ENTER_STATE] : []),
+      ...(hover === null ? [HOVER_STATE] : []),
+    ];
+
+    for (const name of gone) {
       if (!hasState(rowOf("core.base")?.data, name)) return notAState(name);
 
       const holders = [
@@ -258,18 +324,29 @@ export function planStates(
       for (const row of removeState(holders, name)) put(row);
     }
 
-    if (!timeline) return undefined;
+    if (!timeline && !enter) return undefined;
     if (!aiHolds(node.type, "core.animation"))
       return noComponent(node.type, "core.animation");
 
-    const moves = plannedMoves(timeline);
-    const problem = movesProblem(moves, rowOf("core.base")?.data ?? {});
+    const anim = rowOf("core.animation") ?? defaultsOf("core.animation");
+    const prior = readMoves(anim.data.stateKeys);
+    const next = timeline ? plannedMoves(timeline) : prior;
+    const problem =
+      timeline && movesProblem(next, rowOf("core.base")?.data ?? {});
 
     if (problem) return problem;
 
-    const anim = rowOf("core.animation") ?? defaultsOf("core.animation");
+    const entrance = enter
+      ? { ...NEW_ENTRANCE, ...prior.enter, ...enter }
+      : prior.enter;
+    const arrived = arrivalOf(entrance);
 
-    put({ ...anim, data: { ...anim.data, stateKeys: writeMoves(moves) } });
+    if (next.moves[0] && next.moves[0].from < arrived)
+      return `moves must start after Enter ends (${arrived} ms)`;
+
+    const stateKeys = writeMoves({ ...next, enter: entrance });
+
+    put({ ...anim, data: { ...anim.data, stateKeys } });
   }
 
   for (const edit of edits) {

@@ -16,6 +16,33 @@ export function componentPatches() {
     .describe("component type → the fields to set");
 }
 
+export const statePatch = z
+  .record(z.record(z.unknown()))
+  .describe(
+    'the fields that differ from Default, with the rules of set_fields, e.g. {"core.transform": {"opacity": 0, "offset": {"y": 40}}}; merged into what it already changes',
+  );
+
+const ms = z.number().int().multipleOf(TIME_STEP);
+
+export const enterEntry = z
+  .object({
+    components: statePatch.optional(),
+    delay: ms.min(0).optional().describe("ms after the slide opens; default 0"),
+    length: ms.min(TIME_STEP).optional().describe("ms; default 400"),
+    easing: easingSchema.optional(),
+  })
+  .describe(
+    "how the node arrives: the look it starts in before moving to its Default look, once, when the slide opens; {} fades it in",
+  );
+
+export const hoverEntry = z
+  .object({
+    components: statePatch.optional(),
+    length: ms.min(0).optional().describe("ms each way; default 200"),
+    easing: easingSchema.optional(),
+  })
+  .describe("what changes while the pointer is over the node");
+
 export function buildNode(
   patches: ReturnType<typeof componentPatches>,
 ): z.ZodType<BuildNode> {
@@ -24,6 +51,8 @@ export function buildNode(
       type: z.string().describe("a node type, e.g. core.group or core.text"),
       name: z.string().optional(),
       components: patches.optional(),
+      enter: enterEntry.optional(),
+      hover: hoverEntry.optional(),
       children: z.array(node).optional(),
     }),
   ) as z.ZodType<BuildNode>;

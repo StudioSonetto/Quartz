@@ -1,10 +1,19 @@
 import type { ComponentRow } from "../utils/peers";
-import { handlerProblem } from "./states";
+import {
+  handlerProblem,
+  planStates,
+  type EnterEntry,
+  type HoverEntry,
+  type StateEdit,
+} from "./states";
+import type { ConnectorDeck } from "./variables";
 
 export interface BuildNode {
   type: NodeType;
   name?: string;
   components?: Partial<Record<ComponentType, Record<string, unknown>>>;
+  enter?: EnterEntry;
+  hover?: HoverEntry;
   children?: BuildNode[];
 }
 
@@ -14,10 +23,11 @@ export function planTree(
   parent: Parent & { slides: string; nextOrder: number },
   tree: BuildNode[],
   paid: (type: NodeType) => boolean,
-  deck?: AiDeck,
+  deck?: ConnectorDeck,
 ): { nodes: NodeModel[]; rows: ComponentRow[] } | { error: string } {
   const nodes: NodeModel[] = [];
   const rows: ComponentRow[] = [];
+  const moving: { at: string; edit: StateEdit }[] = [];
 
   function boxlessRefusal(item: BuildNode, mode: unknown, into: Parent) {
     const free = isFreeLayout(mode as string | undefined);
@@ -93,6 +103,10 @@ export function planTree(
     const mode = rows.find(
       (row) => row.node === id && row.type === "core.layout",
     )?.data.mode;
+    const { enter, hover } = item;
+
+    if (enter || hover) moving.push({ at, edit: { node: id, enter, hover } });
+
     const boxless = boxlessRefusal(item, mode, into);
 
     if (boxless) return `${at}: ${boxless}`;
@@ -120,7 +134,37 @@ export function planTree(
     if (error) return { error };
   }
 
-  return { nodes, rows };
+  const above = {
+    id: "parent",
+    slides: parent.slides,
+    type: parent.type,
+    path: parent.path,
+  } as NodeModel;
+  const layout: ComponentRow = {
+    node: above.id,
+    type: "core.layout",
+    data: { mode: parent.grid ? "grid" : "free" },
+  };
+  const { write, skipped } = planStates(
+    [above, ...nodes],
+    [layout, ...rows],
+    moving.map(({ edit }) => edit),
+    paid,
+    deck,
+  );
+  const [problem] = skipped;
+
+  if (problem) {
+    const { at } = moving.find(({ edit }) => edit.node === problem.node)!;
+
+    return { error: `${at}: ${problem.reason}` };
+  }
+
+  const latest = new Map(
+    [...rows, ...write].map((row) => [componentKey(row.node, row.type), row]),
+  );
+
+  return { nodes, rows: [...latest.values()] };
 }
 
 export function linkedRootMode(

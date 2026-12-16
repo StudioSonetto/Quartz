@@ -11,15 +11,15 @@ interface ReadSlide {
   nodes: ReadNode[];
 }
 
-export interface ReadNode {
+type ReadStates = ReturnType<typeof readStates>;
+
+export interface ReadNode extends ReadStates {
   id: string;
   type: NodeType;
   name: string;
   fields: Partial<Record<ComponentType, Record<string, unknown>>>;
   variables?: { name: string; kind: VariableKind; value: string }[];
   bound?: Record<string, Bound>;
-  states?: ReturnType<typeof readStates>["states"];
-  timeline?: ReturnType<typeof readStates>["timeline"];
   locked?: string;
   canAdd?: ComponentType[];
   children: ReadNode[];
