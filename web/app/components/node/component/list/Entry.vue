@@ -43,6 +43,7 @@
 <style scoped lang="postcss">
 .component-list-entry {
   @apply w-full border-solid border border-transparent;
+  @apply transition-colors;
 
   &.component-list-entry-selected {
     @apply border-accent;
@@ -64,7 +65,7 @@
     }
 
     .component-list-entry-name {
-      @apply flex-1 w-0 truncate;
+      @apply flex-1 w-0 truncate transition-colors;
 
       &.component-list-entry-name-active {
         @apply text-accent;

@@ -13,96 +13,8 @@ import {
   spring,
 } from "motion";
 
-export const BASE_STATE = "";
-
-const STATELESS: ComponentType[] = [
-  "core.animation",
-  "core.base",
-  "core.event",
-  "core.path",
-  "core.transition",
-];
-
-export function isStateless(type: ComponentType) {
-  return STATELESS.includes(type);
-}
-
-export function overridesFor(
-  baseData: any,
-  state: string,
-  type: ComponentType,
-): Record<string, any> | undefined {
-  if (!state) return undefined;
-
-  return baseData?.states?.[state]?.overrides?.[type];
-}
-
-export const stateNames = (baseData: any): string[] =>
-  Object.keys(baseData?.states ?? {});
-
-export function stateTiming(baseData: any, state: string): Timing {
-  return { easing: baseData?.states?.[state]?.easing };
-}
-
-export function applyState(
-  base: Record<string, any>,
-  override: Record<string, any> | undefined,
-): Record<string, any> {
-  return override ? deepMerge(base, override) : base;
-}
-
-export function renameState(
-  components: ComponentModel[],
-  from: string,
-  to: string,
-): ComponentModel[] {
-  const changed: ComponentModel[] = [];
-
-  for (const component of components) {
-    const data = component.data;
-
-    if (component.type === "core.base" && data?.states?.[from]) {
-      const states = Object.fromEntries(
-        Object.entries(data.states).map(([name, state]) => [
-          name === from ? to : name,
-          state,
-        ]),
-      );
-
-      changed.push({ ...component, data: { ...data, states } });
-    }
-
-    if (
-      component.type === "core.event" &&
-      data?.handlers?.some((handler: any) => handler.state === from)
-    ) {
-      const handlers = data.handlers.map((handler: any) =>
-        handler.state === from ? { ...handler, state: to } : handler,
-      );
-
-      changed.push({ ...component, data: { ...data, handlers } });
-    }
-
-    if (
-      component.type === "core.animation" &&
-      data?.stateKeys?.some((key: any) => key.name === from)
-    ) {
-      const stateKeys = data.stateKeys.map((key: any) =>
-        key.name === from ? { ...key, name: to } : key,
-      );
-
-      changed.push({ ...component, data: { ...data, stateKeys } });
-    }
-  }
-
-  return changed;
-}
-
-export interface StateKey {
-  t: number;
-  name: string;
-  easing?: string;
-}
+export const stateEasing = (baseData: any, state: string): string | undefined =>
+  baseData?.states?.[state]?.easing;
 
 const EASINGS: Record<
   Exclude<EasingName, "linear" | "spring">,
@@ -218,6 +130,14 @@ export function stateAt(keys: StateKey[] | undefined, time: number) {
   return { from: last.name, to: last.name, t: 1, span: 0 };
 }
 
+// The pose moved to covers the one moved from.
+export function playingPoses(keys: StateKey[] | undefined, time: number) {
+  const playing = stateAt(keys, time);
+  const names = new Set([playing?.to, playing?.from]);
+
+  return [...names].filter((name): name is string => !!name);
+}
+
 export function scheduledData(
   baseData: any,
   keys: StateKey[] | undefined,
@@ -229,22 +149,18 @@ export function scheduledData(
 
   if (!at) return raw;
 
-  const to = applyState(raw, overridesFor(baseData, at.to, type));
+  const to = stateLook(type, raw, overridesFor(baseData, at.to, type));
 
   if (at.from === at.to || at.t >= 1) return to;
 
-  const from = applyState(raw, overridesFor(baseData, at.from, type));
+  const from = stateLook(type, raw, overridesFor(baseData, at.from, type));
 
   if (from === to) return to;
 
   return blendData(
     from,
     to,
-    ease(
-      at.easing ?? stateTiming(baseData, at.to || at.from).easing,
-      at.t,
-      at.span,
-    ),
+    ease(at.easing ?? stateEasing(baseData, at.to || at.from), at.t, at.span),
   );
 }
 

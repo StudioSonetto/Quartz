@@ -43,8 +43,8 @@
             />
           </NodeComponentRow>
           <NodeComponentRow v-if="isStateAction(handler.action)" name="state">
-            <NodeComponentRowFieldDropdown
-              :options="names"
+            <NodeComponentRowFieldSelect
+              :options="stateOptions"
               :value="handler.state"
               @update:value="(state: string) => patch(index, { state })"
             />
@@ -99,14 +99,15 @@ const handlers = computed<EventHandler[]>(() => {
   return Array.isArray(value) ? value : [];
 });
 
-const names = computed(() => {
+const stateOptions = computed(() => {
   const node = component.value?.node;
+  const base = node && getNodeComponent(node, "core.base")?.data;
 
-  return stateNames(node && getNodeComponent(node, "core.base")?.data);
+  return [BASE_STATE, ...stateNames(base)].map((name) => ({
+    value: name,
+    label: stateLabel(name),
+  }));
 });
-
-const isStateAction = (action: string) =>
-  action === "setState" || action === "toggleState";
 
 const title = (handler: EventHandler) =>
   handler.on === "key" ? `key ${handler.key || "?"}` : handler.on;
@@ -117,7 +118,7 @@ function summary(handler: EventHandler) {
     return `seek ${formatSeconds(handler.time ?? 0)}`;
 
   if (isStateAction(handler.action))
-    return `${handler.action} ${handler.state || "base"}`;
+    return `${handler.action} ${stateLabel(handler.state ?? BASE_STATE)}`;
 
   return handler.action;
 }

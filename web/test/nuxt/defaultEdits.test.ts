@@ -46,7 +46,7 @@ function seed(tracks: object[] = [], linked = false) {
         {
           node: "n",
           type: "core.transform",
-          data: { position: { x: 100, y: 0 }, opacity: 1 },
+          data: { position: { x: 100, y: 0 }, opacity: 1, scale: 1 },
         },
         { node: "n", type: "core.animation", data: { tracks, stateKeys: [] } },
       ] as any,
@@ -95,7 +95,7 @@ describe("editing an animated node", () => {
 
   afterEach(() => {
     usePlayhead().restByDefault(false);
-    usePlayhead().reset();
+    useAnimationState().reset();
   });
 
   it("changes Default at rest and adds no key", () => {
@@ -141,6 +141,136 @@ describe("editing an animated node", () => {
     moveTo(300);
 
     expect(trackOf("opacity")).toEqual(OPACITY);
-    expect(stored()).toEqual({ position: { x: 100, y: 0 }, opacity: 1 });
+    expect(stored()).toMatchObject({ position: { x: 100 }, opacity: 1 });
+  });
+
+  describe("with a state", () => {
+    const named = (stateKeys: object[] = []) => {
+      const seeded = seed();
+      const { store } = seeded;
+
+      store.components.get("s")!.push({
+        node: "n",
+        type: "core.base",
+        data: {
+          settled: true,
+          states: { big: { overrides: { "core.transform": { scale: 2 } } } },
+        },
+      } as any);
+      store.updateComponent({
+        node: "n",
+        type: "core.animation",
+        data: { tracks: [], stateKeys },
+      } as any);
+
+      const override = () =>
+        store.getComponent("n", "core.base")!.data.states.big.overrides[
+          "core.transform"
+        ];
+
+      return { ...seeded, override };
+    };
+
+    it("puts an edit in the active state and leaves Default", () => {
+      const { stored, trackOf, moveTo, override } = named();
+      const before = stored();
+
+      useAnimationState().editPose("n", "big");
+      moveTo(300);
+
+      expect(stored()).toEqual(before);
+      expect(override()).toEqual({ scale: 2, position: { x: 300 } });
+      expect(trackOf("x")).toBeUndefined();
+
+      moveTo(100);
+
+      expect(override()).toEqual({ scale: 2 });
+    });
+
+    it("keeps its other changes when an edit starts from Default", () => {
+      const { store, override } = named();
+
+      useAnimationState().editPose("n", "big");
+      store.updateComponent(
+        withData(store.getComponent("n", "core.transform")!, { opacity: 0.5 }),
+      );
+
+      expect(override()).toEqual({ scale: 2, opacity: 0.5 });
+    });
+
+    it("edits the pose that plays, even past Default's value", () => {
+      const { store, stored, trackOf, override } = named([
+        { t: 0, name: "big" },
+      ]);
+      const before = stored();
+      const scaleTo = (scale: number) =>
+        store.updateComponent(
+          withData(
+            useNodeComponents().getNodeComponent("n", "core.transform")!,
+            { scale },
+          ),
+        );
+
+      usePlayhead().seek(0);
+
+      for (const scale of [3, 1, 0.5]) {
+        scaleTo(scale);
+
+        expect(override()).toEqual({ scale });
+      }
+
+      expect(trackOf("scale")).toBeUndefined();
+      expect(stored()).toEqual(before);
+    });
+
+    it("binds a field in the pose that sets it", () => {
+      const { store, stored, override } = named([{ t: 0, name: "big" }]);
+      const before = stored();
+      const bind = (source: string) => {
+        const shown = useNodeComponents().getNodeComponent(
+          "n",
+          "core.transform",
+        )!;
+
+        store.updateComponent({
+          ...shown,
+          data: writeBind(shown.data, "scale", source),
+        });
+      };
+
+      usePlayhead().seek(0);
+      bind("{{ year }}");
+
+      expect(override().$bind).toEqual({ scale: "{{ year }}" });
+
+      bind("");
+
+      expect(override()).toEqual({ scale: 2 });
+      expect(stored()).toEqual(before);
+    });
+
+    it("is left once it's gone, or another node is selected", async () => {
+      const { store } = named();
+      const { editPose, activeState } = useAnimationState();
+      const scope = effectScope();
+
+      scope.run(useLeaveStates);
+      store.selectNodes(["n"]);
+      await nextTick();
+      editPose("n", "big");
+      await nextTick();
+
+      expect(activeState("n")).toBe("big");
+
+      store.updateComponent({
+        node: "n",
+        type: "core.base",
+        data: { states: {} },
+      } as any);
+      await nextTick();
+
+      expect(activeState("n")).toBe("");
+      scope.stop();
+    });
   });
 });

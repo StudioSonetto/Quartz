@@ -491,7 +491,12 @@ describe("normaliseComponents", () => {
 
     normaliseComponents(
       [node("t1", "core.text")],
-      [comp("t1", "core.base", { states: { hot: { overrides: {} } } })],
+      [
+        comp("t1", "core.base", {
+          states: { hot: { overrides: {} } },
+          settled: true,
+        }),
+      ],
       relocated,
     );
 

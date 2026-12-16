@@ -1,18 +1,28 @@
 <template>
-  <div v-if="canPlay" class="mode-label">
-    <span v-if="resting" class="mode-label-default">Default</span>
-    <button
-      v-else
-      class="mode-label-animate"
-      aria-label="Back to Default"
-      @click="reset"
-    >
-      Animate
-      <span class="mode-label-time">
-        {{ overrun ? "looping" : formatSeconds(shownTime) }}
-      </span>
-    </button>
-  </div>
+  <Transition name="fade-fast">
+    <div v-if="canPlay || shownState" class="mode-label">
+      <Transition name="mode-label-swap" mode="out-in">
+        <span v-if="resting && !shownState" class="mode-label-default">
+          {{ DEFAULT_NAME }}
+        </span>
+        <button
+          v-else
+          :key="shownState"
+          class="mode-label-animate"
+          aria-label="Back to Default"
+          @click="toDefault"
+        >
+          <template v-if="shownState">{{ shownState }}</template>
+          <template v-else>
+            Animate
+            <span class="mode-label-time">
+              {{ overrun ? "looping" : formatSeconds(shownTime) }}
+            </span>
+          </template>
+        </button>
+      </Transition>
+    </div>
+  </Transition>
 </template>
 
 <style scoped lang="postcss">
@@ -32,12 +42,22 @@
   .mode-label-time {
     @apply tabular-nums;
   }
+
+  .mode-label-swap-enter-active,
+  .mode-label-swap-leave-active {
+    @apply transition-opacity duration-100;
+  }
+
+  .mode-label-swap-enter-from,
+  .mode-label-swap-leave-to {
+    @apply opacity-0!;
+  }
 }
 </style>
 
 <script setup lang="ts">
 const { resting, canPlay } = usePlayhead();
-const { reset } = useAnimationState();
+const { toDefault, shownState } = useAnimationState();
 const rows = useDopesheetRows();
 const { shownTime, overrun } = usePlayheadDisplay(() => rows.value);
 </script>

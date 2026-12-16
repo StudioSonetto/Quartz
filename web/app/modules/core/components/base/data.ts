@@ -1,6 +1,6 @@
 export default {
   type: "core.base",
-  defaultData: () => ({}),
+  defaultData: () => ({ settled: true }),
   fonts: (data) =>
     ((data.variables ?? []) as VariableDef[])
       .filter(

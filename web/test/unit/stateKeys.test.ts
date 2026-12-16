@@ -157,7 +157,8 @@ describe("layer order", () => {
       { padding: 0, gap: 0 },
     );
 
-    const out = applyState(
+    const out = stateLook(
+      "core.layout" as any,
       scheduled,
       overridesFor(base, "hover", "core.layout" as any),
     );

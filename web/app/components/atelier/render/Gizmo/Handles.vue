@@ -140,6 +140,7 @@ const { soleSelected } = storeToRefs(deck);
 const { updateComponent, updateWithContent } = deck;
 const snapping = inject(snappingKey)!;
 const { getNodeComponent, renderData } = useNodeComponents();
+const { setState } = useAnimationState();
 const { scale } = useCanvasScale();
 
 const { rects, measure: computeBox } = inject(nodeRectsKey)!;
@@ -247,6 +248,10 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
     }
   }
 
+  const contents = handles.value?.scaleContents?.(node);
+
+  if (contents) setState(node.id, BASE_STATE);
+
   const transform = transformOf(node);
 
   if (!transform) return;
@@ -265,11 +270,11 @@ function startResize(h: { dx: number; dy: number }, e: PointerEvent) {
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
 
-  const contents = handles.value?.scaleContents?.(node);
   const write = contents ? updateWithContent : updateComponent;
 
-  const startW = el.offsetWidth;
-  const startH = el.offsetHeight;
+  const { width, height } = drawn.size;
+  const startW = contents && width !== "auto" ? width : el.offsetWidth;
+  const startH = contents && height !== "auto" ? height : el.offsetHeight;
   const startX = e.clientX;
   const startY = e.clientY;
 

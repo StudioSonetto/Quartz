@@ -125,42 +125,6 @@ describe("sampleTracks", () => {
   });
 });
 
-describe("states composed over tracks", () => {
-  // The rule the whole design rests on: sample first, then apply the state, so
-  // a hover tint still works on a node that is mid-move. Both halves are pure,
-  // so this asserts the ordering without a store.
-  const tracks: Track[] = [
-    {
-      type: "core.transform",
-      path: ["position", "x"],
-      keys: [
-        { t: 0, value: 0 },
-        { t: 1000, value: 200 },
-      ],
-    },
-  ];
-
-  it("lets a state override win for the field it names", () => {
-    const sampled = sampleTracks(tracks, 500, "core.transform", {
-      position: { x: 0, y: 0 },
-    });
-
-    expect(applyState(sampled, { position: { x: 999 } }).position.x).toBe(999);
-  });
-
-  it("leaves the sampled value in place for fields the state does not name", () => {
-    const sampled = sampleTracks(tracks, 500, "core.transform", {
-      position: { x: 0, y: 0 },
-      rotation: 0,
-    });
-
-    const out = applyState(sampled, { rotation: 90 });
-
-    expect(out.position.x).toBe(100);
-    expect(out.rotation).toBe(90);
-  });
-});
-
 describe("upsertKey", () => {
   it("creates the track when the field has none yet", () => {
     const out = upsertKey(

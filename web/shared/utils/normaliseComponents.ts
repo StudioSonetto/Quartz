@@ -80,7 +80,7 @@ function relocateStateTiming(
 
   const handlers = events.data.handlers.map((handler: any) =>
     handler.duration === undefined &&
-    (handler.action === "setState" || handler.action === "toggleState") &&
+    isStateAction(handler.action) &&
     timings.has(handler.state)
       ? { ...handler, duration: timings.get(handler.state) }
       : handler,
@@ -99,24 +99,6 @@ const isOpacityTrack = (track: any, types: ComponentType[]) =>
   types.includes(track?.type) &&
   track.path?.length === 1 &&
   track.path[0] === "opacity";
-
-function withoutKey(data: Record<string, any>, key: string) {
-  const { [key]: _gone, ...rest } = data;
-
-  return rest;
-}
-
-function withoutOpacity(data: Record<string, any>) {
-  const rest = withoutKey(data, "opacity");
-
-  if (!rest.$bind) return rest;
-
-  const bind = withoutKey(rest.$bind, "opacity");
-
-  return Object.keys(bind).length
-    ? { ...rest, $bind: bind }
-    : withoutKey(rest, "$bind");
-}
 
 function withOpacityOf(
   target: Record<string, any>,
@@ -148,7 +130,7 @@ function relocateOpacityValue(
     if (!found) kept.push(transform);
 
     if (Object.hasOwn(transform.data, "opacity")) {
-      source.data = withoutOpacity(source.data);
+      source.data = withoutField(source.data, "opacity") ?? {};
       relocated?.push(source);
     } else {
       transform.data = withOpacityOf(transform.data, source.data);
@@ -198,15 +180,14 @@ function relocateOpacityStates(
       const copy = overrides[type];
 
       if (!isPlainObject(copy) || !Object.hasOwn(copy, "opacity")) continue;
-      if (!isPlainObject(overrides["core.transform"])) continue;
 
       const next = { ...states[name].overrides };
-      const transform = next["core.transform"];
+      const transform = next["core.transform"] ?? {};
 
       if (!Object.hasOwn(transform, "opacity"))
         next["core.transform"] = withOpacityOf(transform, copy);
 
-      next[type] = withoutOpacity(copy);
+      next[type] = withoutField(copy, "opacity") ?? {};
       states[name] = { ...state, overrides: next };
       changed = true;
     }
@@ -265,6 +246,117 @@ function settleAnimated(
   }
 
   if (tracks.length) relocated?.push(anim);
+}
+
+const hasOldStates = (node: NodeModel, kept: ComponentModel[]) =>
+  !!nodeData(node.type) &&
+  kept.some(
+    ({ type, data }) =>
+      type === "core.base" && !data?.settled && stateNames(data).length > 0,
+  );
+
+function diffStates(
+  node: NodeModel,
+  rows: ComponentModel[],
+  relocated?: ComponentModel[],
+) {
+  const base = rows.find((c) => c.type === "core.base")!;
+  const anim = rows.find((c) => c.type === "core.animation")?.data;
+  const tracks = ((anim?.tracks ?? []) as Track[]).filter(
+    (track) => track.keys?.length,
+  );
+  const states = Object.entries<any>(base.data.states);
+  const types = states.flatMap(([, state]) =>
+    Object.keys(state?.overrides ?? {}),
+  ) as ComponentType[];
+
+  // Its units are unknown until the module is attached.
+  if (types.some((type) => !componentData(type))) {
+    base.data = withoutField(base.data, "settled")!;
+
+    return;
+  }
+
+  const scheduled = new Set(
+    ((anim?.stateKeys ?? []) as StateKey[]).map((key) => key.name),
+  );
+  const dataOf = (type: ComponentType) =>
+    rows.find((c) => c.type === type)?.data ??
+    effectiveDefaults(node.type, type);
+
+  // A copy used to show Default's variables, so it takes them before the diff.
+  const boundLike = (data: Record<string, any>, copy: Record<string, any>) =>
+    Object.keys(bindsOf(data))
+      .filter((path) => !isBound(copy, path))
+      .reduce((out, path) => withFieldOf(out, data, path), copy);
+
+  function scheduledFields(type: ComponentType) {
+    const data = dataOf(type);
+
+    return [...scheduled].flatMap((name) => {
+      const copy = overridesFor(base.data, name, type);
+
+      return copy
+        ? changedFields(type, stateChanges(type, data, boundLike(data, copy)))
+        : [];
+    });
+  }
+
+  // Copies share their states, so they must all keep the same fields.
+  const unshared = (type: ComponentType, field: string) =>
+    !!node.reference &&
+    (!syncs(node, "core.animation") ||
+      !syncs(node, channelOf(type, field.split(".")[0]!)));
+
+  const tracked = (type: ComponentType, copy: any, field: string) =>
+    tracks.some(
+      (track) =>
+        track.type === type &&
+        isSelfOrDescendantPath(track.path.join("."), field) &&
+        (!!anim?.loop || at(copy, track.path) !== track.keys.at(-1)!.value),
+    );
+
+  const posed = new Map(types.map((type) => [type, scheduledFields(type)]));
+
+  function changesOf(type: ComponentType, own: any) {
+    const data = dataOf(type);
+    const copy = boundLike(data, own);
+    const changes = stateChanges(type, data, copy) ?? {};
+    const held = changedFields(type, changes);
+
+    return changedFields(type, copy)
+      .filter(
+        (field) =>
+          !held.includes(field) &&
+          (unshared(type, field) ||
+            tracked(type, copy, field) ||
+            anySets(posed.get(type)!, field)),
+      )
+      .reduce((out, field) => withFieldOf(out, copy, field), changes);
+  }
+
+  base.data = {
+    ...base.data,
+    states: Object.fromEntries(
+      states.map(([name, state]) => {
+        const overrides = Object.entries<any>(state?.overrides ?? {}).flatMap(
+          ([key, copy]) => {
+            const type = key as ComponentType;
+            const changes =
+              isStateless(type) || !isPlainObject(copy)
+                ? {}
+                : changesOf(type, copy);
+
+            return Object.keys(changes).length ? [[type, changes]] : [];
+          },
+        );
+
+        return [name, { ...state, overrides: Object.fromEntries(overrides) }];
+      }),
+    ),
+  };
+
+  if (!relocated?.includes(base)) relocated?.push(base);
 }
 
 function completeRows(node: NodeModel, kept: ComponentModel[]) {
@@ -356,9 +448,11 @@ export function normaliseComponents(
     relocateOpacityStates(kept, relocated);
 
     const unsettled = isUnsettled(node, kept);
+    const oldStates = hasOldStates(node, kept);
     const rows = completeRows(node, kept);
 
     if (unsettled) settleAnimated(node, rows, relocated);
+    if (oldStates) diffStates(node, rows, relocated);
 
     result.push(...rows);
   }

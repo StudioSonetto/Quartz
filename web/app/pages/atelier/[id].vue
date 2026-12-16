@@ -50,6 +50,8 @@ const { reset } = useAnimationState();
 
 if (import.meta.client) playhead.restByDefault(true);
 
+useLeaveStates();
+
 let deckRC: RealtimeChannel, slidesRC: RealtimeChannel;
 let remote: ReturnType<typeof useRemoteChanges> | undefined;
 

@@ -43,7 +43,7 @@
   @apply flex flex-col w-full ui-text-3;
 
   .component-list-entries {
-    @apply flex flex-col gap-3;
+    @apply flex flex-col gap-3 [--unfold-gap:-0.75rem];
   }
 
   .component-list-empty {

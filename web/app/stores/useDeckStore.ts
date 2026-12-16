@@ -122,6 +122,7 @@ export const useDeckStore = defineStore("deck", () => {
   });
 
   const animationVersion = ref(0);
+  const baseVersion = ref(0);
 
   const animatedComponents = computed(() => {
     animationVersion.value;
@@ -129,6 +130,17 @@ export const useDeckStore = defineStore("deck", () => {
     // Keyless ones count too: without the dopesheet there is no way off t=0.
     return toRaw(currentComponents.value ?? []).filter(
       (component) => component.type === "core.animation",
+    );
+  });
+
+  const baseData = computed(() => {
+    animationVersion.value;
+    baseVersion.value;
+
+    return new Map(
+      toRaw(currentComponents.value ?? [])
+        .filter((component) => component.type === "core.base")
+        .map((component) => [component.node, component.data]),
     );
   });
 
@@ -151,6 +163,11 @@ export const useDeckStore = defineStore("deck", () => {
     const b = spanOf(after);
 
     return a?.end !== b?.end || a?.loops !== b?.loops;
+  }
+
+  function trackChange(before?: ComponentModel, after?: ComponentModel) {
+    if ((before ?? after)?.type === "core.base") baseVersion.value++;
+    else if (movesClock(before, after)) animationVersion.value++;
   }
 
   const clockSpans = computed(() => {
@@ -1812,7 +1829,7 @@ export const useDeckStore = defineStore("deck", () => {
     if (index !== -1) slideComponents[index] = component;
     else slideComponents.push(component);
 
-    if (movesClock(before, component)) animationVersion.value++;
+    trackChange(before, component);
 
     sync.enqueueComponent(component.node, component.type);
   }
@@ -1824,52 +1841,71 @@ export const useDeckStore = defineStore("deck", () => {
   ) {
     if (isNodeLocked(located?.node)) return;
 
-    const stateless = isStateless(component.type);
+    const { node, type } = component;
+    const own = (type: ComponentType) =>
+      located
+        ? componentAt(located.slideIndex, node, type)
+        : getComponent(node, type);
 
-    const state = stateless
-      ? BASE_STATE
-      : useAnimationState().activeState(component.node);
+    // A component being added has no prior data, and must not key its defaults.
+    const stored = isStateless(type) ? undefined : own(type)?.data;
 
-    const base = state ? getComponent(component.node, "core.base") : null;
+    if (!stored) return updateStored(component, located);
 
-    if (base && overridesFor(base.data, state, component.type)) {
-      return updateComponent(
-        {
-          ...base,
-          data: setNested(
-            base.data,
-            ["states", state, "overrides", component.type],
-            component.data,
-          ),
-        },
+    const base = own("core.base");
+    const state = useAnimationState().activeState(node);
+    const before = shown ?? stored;
+
+    if (base?.data.states?.[state]) {
+      const look = editedFields(type, before, component.data).reduce(
+        (data, field) => withFieldOf(data, component.data, field),
+        stateLook(type, stored, overridesFor(base.data, state, type)),
+      );
+      const changes = stateChanges(type, stored, look);
+
+      return updateStored(
+        { ...base, data: withOverride(base.data, state, type, changes) },
         located,
       );
     }
 
-    const animated = stateless
-      ? undefined
-      : getComponent(component.node, "core.animation");
+    const animated = own("core.animation");
+    const { keyTime, nodeTime, sampleAt } = usePlayhead();
+    const t = animated && keyTime(animated.data);
 
-    // A component being added has no prior data, and must not key its defaults.
-    const existing = animated && getComponent(component.node, component.type);
-    const t = animated && usePlayhead().keyTime(animated.data);
+    if (t === undefined) return updateStored(component, located);
 
-    if (!existing || t === undefined) return updateStored(component, located);
+    const anim = animated!.data;
+    const posed = splitPoses({
+      type,
+      base: base?.data,
+      names: playingPoses(anim.stateKeys, nodeTime(anim)),
+      sampled: sampleAt(anim, type, stored),
+      before,
+      after: component.data,
+      whole,
+    });
+    const inPose = posed.base !== base?.data;
 
-    const keyed: Track[] = animated.data.tracks ?? [];
+    if (inPose) updateStored({ ...base!, data: posed.base! }, located);
+
+    const keyed: Track[] = anim.tracks ?? [];
     const { tracks, data } = splitEdit({
       tracks: keyed,
-      type: component.type,
-      stored: existing.data,
-      before: shown ?? existing.data,
-      after: component.data,
+      type,
+      stored,
+      before: posed.before,
+      after: posed.after,
       t,
       whole,
     });
 
-    if (tracks !== keyed) updateStored(withData(animated, { tracks }), located);
+    if (tracks !== keyed)
+      updateStored(withData(animated!, { tracks }), located);
 
-    if (tracks === keyed || !deepEqual(data, existing.data))
+    const untouched = tracks === keyed && !inPose;
+
+    if (untouched || !deepEqual(data, stored))
       updateStored({ ...component, data }, located);
   }
 
@@ -1943,7 +1979,7 @@ export const useDeckStore = defineStore("deck", () => {
     );
     const [removed] = index !== -1 ? slideComponents.splice(index, 1) : [];
 
-    if (movesClock(removed)) animationVersion.value++;
+    trackChange(removed);
 
     sync.enqueueComponentDelete(nodeId, type);
   }
@@ -2119,6 +2155,7 @@ export const useDeckStore = defineStore("deck", () => {
     addComponent,
     patchAnimation,
     animatedComponents,
+    baseData,
     componentIndex,
     removeComponent,
     applyRemote,

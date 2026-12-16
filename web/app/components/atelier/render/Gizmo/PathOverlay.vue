@@ -348,6 +348,8 @@ function commitContours(
 ) {
   if (!node) return;
 
+  useAnimationState().setState(node.id, BASE_STATE);
+
   const path = getNodeComponent(node.id, "core.path");
   const transform = getNodeComponent(node.id, "core.transform");
 

@@ -146,18 +146,21 @@ describe("opacity migration", () => {
 
     expect(of("t", "core.base").states.hover.overrides).toEqual({
       "core.typography": { size: 40 },
-      "core.transform": { position, opacity: 0.2 },
+      "core.transform": { position: { x: 1, y: 2 }, opacity: 0.2 },
     });
   });
 
-  it("never creates a partial transform copy in a state", () => {
+  it("gives a state with no transform copy just the opacity", () => {
     const overrides = { "core.typography": { opacity: 0.2, size: 40 } };
     const { of } = load(
       [text],
       [comp("t", "core.base", { states: { hover: { overrides } } })],
     );
 
-    expect(of("t", "core.base").states.hover.overrides).toEqual(overrides);
+    expect(of("t", "core.base").states.hover.overrides).toEqual({
+      "core.typography": { size: 40 },
+      "core.transform": { opacity: 0.2 },
+    });
   });
 
   it("leaves run-mark opacity alone", () => {
