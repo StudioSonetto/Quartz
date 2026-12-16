@@ -8,10 +8,17 @@ import { db } from "~~/server/db";
 import { components, decks, nodes, slides } from "~~/server/db/schema";
 import { APP_URI, registerDeckApp } from "./app";
 import { linkedRootMode, planTree, type BuildNode } from "./build";
-import { loadDeck, ownedDeck } from "./deck";
+import { loadDeck, loadForEdit, ownedDeck } from "./deck";
 import { clearChildren, withPeers } from "./derived";
 import { outline, planText } from "./deckText";
-import { aiDeck, asEdits, editedFields, planFields, type Edit } from "./edit";
+import {
+  aiDeck,
+  asEdits,
+  convertedFor,
+  editedFields,
+  planFields,
+  type Edit,
+} from "./edit";
 import { readTree } from "./read";
 import { deckScope, planVariables, variableNames } from "./variables";
 import {
@@ -75,6 +82,7 @@ async function writeFields(
   edits: Edit[],
   write: ComponentRow[],
   cleared: string[],
+  converted: ComponentRow[] = [],
 ) {
   const written = new Set(write.map((row) => componentKey(row.node, row.type)));
   const roots = new Set(
@@ -97,9 +105,11 @@ async function writeFields(
 
   const peers = await lookupPeers(
     tx,
-    write.map((row) => row.node),
+    [...converted, ...write].map((row) => row.node),
   );
 
+  // Apart, or a copy's converted row would keep the edit from reaching it.
+  await writeWithPeers(tx, converted, peers);
   await writeWithPeers(tx, write, peers);
 
   if (!cleared.length) return;
@@ -115,15 +125,17 @@ async function writeFields(
 }
 
 async function saveFields(
-  loaded: { deck: { id: string }; nodes: NodeModel[] },
+  loaded: Awaited<ReturnType<typeof loadForEdit>>,
   write: ComponentRow[],
   edits: Edit[] = [],
   cleared: string[] = [],
 ) {
   if (!write.length) return;
 
+  const converted = convertedFor(write, loaded.nodes, loaded.relocated);
+
   await db.transaction(async (tx) => {
-    await writeFields(tx, loaded.nodes, edits, write, cleared);
+    await writeFields(tx, loaded.nodes, edits, write, cleared, converted);
     await touch(tx, loaded.deck.id);
   });
 }
@@ -571,14 +583,14 @@ export function buildServer(event: H3Event, userId: string) {
         .min(1),
     },
     async ({ deck, edits }) => {
-      const loaded = await loadDeck(userId, deck);
+      const loaded = await loadForEdit(userId, deck);
       const paid = await lockedTypes(userId, typesOf(loaded.nodes));
       const flat = edits.flatMap((edit) =>
         asEdits(edit.node, edit.components, edit.bind),
       );
       const { write, skipped, cleared } = planFields(
         loaded.nodes,
-        normaliseComponents(loaded.nodes, loaded.rows),
+        loaded.rows,
         flat,
         paid,
         aiDeck(loaded),
@@ -600,8 +612,8 @@ export function buildServer(event: H3Event, userId: string) {
         .min(1),
     },
     async ({ deck, edits }) => {
-      const loaded = await loadDeck(userId, deck);
-      const rows = normaliseComponents(loaded.nodes, loaded.rows);
+      const loaded = await loadForEdit(userId, deck);
+      const { rows } = loaded;
       const text = planText(loaded.nodes, rows, edits, deckScope(loaded));
       const plain = new Map(edits.map((edit) => [edit.node, edit.text]));
       const runs = new Map(
@@ -650,11 +662,11 @@ export function buildServer(event: H3Event, userId: string) {
         .min(1),
     },
     async ({ deck, edits }) => {
-      const loaded = await loadDeck(userId, deck);
+      const loaded = await loadForEdit(userId, deck);
       const paid = await lockedTypes(userId, typesOf(loaded.nodes));
       const { write, skipped } = planVariables(
         loaded.nodes,
-        normaliseComponents(loaded.nodes, loaded.rows),
+        loaded.rows,
         edits,
         aiDeck(loaded),
         paid,

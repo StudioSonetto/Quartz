@@ -110,22 +110,25 @@ function hiddenReason(
   row: ComponentRow,
   field: string,
   base?: ComponentRow,
-  anim?: ComponentRow,
 ): string | undefined {
-  const tracks: { type?: ComponentType; path?: unknown[] }[] =
-    anim?.data.tracks ?? [];
-  const animated = tracks.some(
-    (track) => track.type === row.type && track.path?.[0] === field,
-  );
-
-  if (animated) return "animated — change its track";
-
   const overridden = stateCopies(base, row.type).some(
     ({ copy }) =>
       Object.hasOwn(copy, field) && !deepEqual(copy[field], row.data[field]),
   );
 
   if (overridden) return "overridden by a state — change it in Quartz";
+}
+
+function trackedReason(
+  type: ComponentType,
+  field: string,
+  anim?: ComponentRow,
+) {
+  const tracks: { type?: ComponentType; path?: unknown[] }[] =
+    anim?.data.tracks ?? [];
+
+  if (tracks.some((track) => track.type === type && track.path?.[0] === field))
+    return "animated — remove its track before binding it";
 }
 
 function boundReason(
@@ -186,6 +189,30 @@ const movesRoot = (component: ComponentType, patch: Record<string, unknown>) =>
   (component === "core.animation" &&
     Array.isArray(patch.tracks) &&
     patch.tracks.some((track) => track?.type === "core.transform"));
+
+// Linked copies receive the edited node's `settled`, so they convert with it.
+export function convertedFor(
+  write: ComponentRow[],
+  nodes: NodeModel[],
+  relocated: ComponentRow[],
+) {
+  const written = new Set(write.map((row) => row.node));
+  const references = new Set(
+    nodes.flatMap(({ id, reference }) =>
+      written.has(id) && reference ? [reference] : [],
+    ),
+  );
+  const touched = new Set(
+    nodes
+      .filter(
+        ({ id, reference }) =>
+          written.has(id) || (!!reference && references.has(reference)),
+      )
+      .map((node) => node.id),
+  );
+
+  return relocated.filter((row) => touched.has(row.node));
+}
 
 export function planFields(
   nodes: NodeModel[],
@@ -263,7 +290,7 @@ export function planFields(
     const anim = rowFor(id, "core.animation");
     const visible: Record<string, unknown> = {};
     const box = component === "core.transform" ? boxless(node) : undefined;
-    const hiddenBy = (field: string) => hiddenReason(source, field, base, anim);
+    const hiddenBy = (field: string) => hiddenReason(source, field, base);
     const boxedBy = (field: string) =>
       box && boxlessReason(field, box.free, box.inGrid);
     let bound = data;
@@ -281,7 +308,10 @@ export function planFields(
 
     for (const [path, expression] of Object.entries(bind)) {
       const field = topOf(path);
-      const hidden = (expression && hiddenBy(field)) || boxedBy(field);
+      const hidden =
+        (expression &&
+          (trackedReason(component, field, anim) ?? hiddenBy(field))) ||
+        boxedBy(field);
       const checked = hidden
         ? { problem: `${component}.${path}: ${hidden}` }
         : checkBind(node, source, path, expression, deck);

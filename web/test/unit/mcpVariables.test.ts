@@ -348,7 +348,7 @@ describe("binding fields", () => {
     });
 
     expect(reason("a", bind, {}, [animated])).toContain(
-      "animated — change its track",
+      "animated — remove its track before binding it",
     );
     expect(reason("a", bind, {}, [state])).toContain("overridden by a state");
     expect(
