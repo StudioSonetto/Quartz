@@ -5,7 +5,8 @@
     :data-node="props.node.id"
     :style="layerStyle"
     @click="onClick"
-    @mouseenter="onHover"
+    @mouseenter="enter(props.node)"
+    @mouseleave="leave(props.node)"
   >
     <div
       v-if="!presenting"
@@ -65,7 +66,7 @@ const { setIsDragging, setHovered } = atelier;
 const { hoveredNodeId } = storeToRefs(atelier);
 
 const presenting = inject(presentingKey, ref(false));
-const { fire } = useEventDispatch();
+const { fire, enter, leave } = useEventDispatch();
 
 const { canvasRect, renderRoot, scale } = useCanvasScale();
 const { begin, apply } = inject(snappingKey)!;
@@ -293,10 +294,6 @@ function onClick(event: MouseEvent) {
   if (!presenting.value) return;
 
   if (fire(props.node, "click")) event.stopPropagation();
-}
-
-function onHover() {
-  if (presenting.value) fire(props.node, "hover");
 }
 
 function onMouseOver(event: MouseEvent) {

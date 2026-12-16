@@ -157,10 +157,12 @@ export function scheduledData(
 
   if (from === to) return to;
 
+  const eased = at.from === ENTER_STATE ? at.from : at.to || at.from;
+
   return blendData(
     from,
     to,
-    ease(at.easing ?? stateEasing(baseData, at.to || at.from), at.t, at.span),
+    ease(at.easing ?? stateEasing(baseData, eased), at.t, at.span),
   );
 }
 
@@ -186,7 +188,9 @@ export function keyRange(data: any): KeyRange {
   if (!data) return undefined;
   if (ranges.has(data)) return ranges.get(data);
 
-  const times = keyTimes(data);
+  const { enter, ...rest } = readMoves(data.stateKeys);
+  const looped = enter ? { ...data, stateKeys: writeMoves(rest) } : data;
+  const times = keyTimes(looped);
   const first = Math.min(...times);
   const last = Math.max(...times);
   const range = last > first ? { first, last, span: last - first } : undefined;
@@ -194,6 +198,19 @@ export function keyRange(data: any): KeyRange {
   ranges.set(data, range);
 
   return range;
+}
+
+// An entrance plays once: later rounds of a loop hold where it arrived.
+export function poseClock(
+  keys: StateKey[] | undefined,
+  time: number,
+  looped: number,
+) {
+  if (looped === time) return time;
+
+  const arrived = arrivalOf(readMoves(keys).enter);
+
+  return time <= arrived ? time : Math.max(looped, arrived);
 }
 
 export function loopTime(data: any, time: number): number {

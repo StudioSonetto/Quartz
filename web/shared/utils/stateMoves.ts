@@ -12,6 +12,7 @@ export type StateMove = {
 };
 
 export type StatePlan = {
+  enter?: Entrance;
   start: string;
   moves: StateMove[];
   lead?: number;
@@ -32,18 +33,19 @@ export function readMoves(keys: StateKey[] = []): StatePlan {
   const leads = first && moves[0] && first.t < moves[0].from;
   const holds = last && last.t > (moves.at(-1)?.to ?? 0);
 
-  return {
+  return splitEnter({
     start: first?.name ?? BASE_STATE,
     moves,
     ...(leads && { lead: first.t }),
     ...(holds && { end: last.t }),
-  };
+  });
 }
 
 const effective = ({ start, moves }: StatePlan) =>
   moves.filter(({ name }, i) => name !== (moves[i - 1]?.name ?? start));
 
-export function writeMoves(plan: StatePlan): StateKey[] {
+export function writeMoves(given: StatePlan): StateKey[] {
+  const plan = joinEnter(given);
   const { start, lead, end } = plan;
   const moves = effective(plan);
   const keys: StateKey[] = [];
@@ -78,11 +80,12 @@ export function poseAt({ start, moves }: StatePlan, t: number) {
 }
 
 export function placeMove(plan: StatePlan, name: string, t: number): StatePlan {
-  const { moves } = plan;
+  const { moves, enter } = plan;
+  const at = Math.max(t, arrivalOf(enter));
 
-  if (poseAt(plan, t) === name) return plan;
+  if (poseAt(plan, at) === name) return plan;
 
-  let from = roundTime(t);
+  let from = roundTime(at);
   let index = 0;
 
   for (; index < moves.length; index++) {

@@ -133,6 +133,9 @@ function restByDefault(on: boolean) {
 const nodeTime = (anim?: any) =>
   playing.value || held.value ? loopTime(anim, time.value) : time.value;
 
+const poseTime = (anim?: any) =>
+  poseClock(anim?.stateKeys, time.value, nodeTime(anim));
+
 const sampleAt = (anim: any, type: ComponentType, data: Record<string, any>) =>
   !resting.value && anim?.tracks?.some((track: Track) => track.type === type)
     ? sampleTracks(anim.tracks, nodeTime(anim), type, data)
@@ -172,6 +175,7 @@ export function usePlayhead() {
     canPlay,
     playable,
     nodeTime,
+    poseTime,
     keyTime,
     sampleAt,
     setLength,

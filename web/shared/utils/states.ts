@@ -3,7 +3,12 @@ type Data = Record<string, any>;
 export const BASE_STATE = "";
 export const DEFAULT_NAME = "Default";
 
-export const stateLabel = (name: string) => name || DEFAULT_NAME;
+export function stateLabel(name: string) {
+  if (name === ENTER_STATE) return "Enter";
+  if (name === HOVER_STATE) return "Hover";
+
+  return name || DEFAULT_NAME;
+}
 
 const STATELESS: ComponentType[] = [
   "core.animation",
@@ -283,6 +288,7 @@ export const removeState = <C extends Holder>(components: C[], name: string) =>
 
       return writeMoves({
         ...plan,
+        enter: name === ENTER_STATE ? undefined : plan.enter,
         start: plan.start === name ? BASE_STATE : plan.start,
         moves: plan.moves.filter((move) => move.name !== name),
       });

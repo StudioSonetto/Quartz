@@ -249,6 +249,7 @@ const {
   zoom,
   pan,
   nodeTime,
+  poseTime,
   keyTime,
 } = usePlayhead();
 const { shownTime, overrun } = usePlayheadDisplay(() => props.rows);
@@ -281,7 +282,7 @@ const summaryKeys = (row: DopesheetRow) =>
 function stateName(row: DopesheetRow) {
   if (resting.value) return;
 
-  const state = stateAt(row.stateKeys, nodeTime(row));
+  const state = stateAt(row.stateKeys, poseTime(row));
 
   return stateLabel(
     (state && (state.t >= 1 ? state.to : state.from)) ?? BASE_STATE,
@@ -289,7 +290,7 @@ function stateName(row: DopesheetRow) {
 }
 
 const poseOver = (row: DopesheetRow, { type, path }: Track) =>
-  playingPoses(row.stateKeys, nodeTime(row)).find((name) =>
+  playingPoses(row.stateKeys, poseTime(row)).find((name) =>
     anySets(
       changedFields(type, overridesFor(row.base, name, type)),
       path.join("."),
@@ -301,7 +302,7 @@ function shownValue(row: DopesheetRow, track: Track) {
 
   const pose = poseOver(row, track);
 
-  if (pose) return `set by ${pose}`;
+  if (pose) return `set by ${stateLabel(pose)}`;
 
   const value = valueAt(track.keys, nodeTime(row));
 

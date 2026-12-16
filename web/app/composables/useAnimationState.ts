@@ -57,19 +57,21 @@ export function useAnimationState() {
       "core.base",
     )?.data;
     const easing = stateEasing(base, next || from);
+    const before = transition(nodeId);
+    const start = before?.from === next ? 1 - before.t : 0;
 
     setState(nodeId, next);
 
-    if (ms <= 0) return;
+    if (ms <= 0 || start >= 1) return;
 
-    transitions.set(nodeId, { from, to: next, t: 0 });
+    transitions.set(nodeId, { from, to: next, t: start });
 
     const entry = transitions.get(nodeId)!;
 
     running.set(
       nodeId,
-      animate(0, 1, {
-        duration: ms / 1000,
+      animate(start, 1, {
+        duration: (ms * (1 - start)) / 1000,
         ease: (p: number) => ease(easing, p, ms),
         onUpdate: (t) => (entry.t = t),
         onComplete: () => halt(nodeId),

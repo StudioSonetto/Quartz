@@ -1870,7 +1870,7 @@ export const useDeckStore = defineStore("deck", () => {
     }
 
     const animated = own("core.animation");
-    const { keyTime, nodeTime, sampleAt } = usePlayhead();
+    const { keyTime, poseTime, sampleAt } = usePlayhead();
     const t = animated && keyTime(animated.data);
 
     if (t === undefined) return updateStored(component, located);
@@ -1879,7 +1879,7 @@ export const useDeckStore = defineStore("deck", () => {
     const posed = splitPoses({
       type,
       base: base?.data,
-      names: playingPoses(anim.stateKeys, nodeTime(anim)),
+      names: playingPoses(anim.stateKeys, poseTime(anim)),
       sampled: sampleAt(anim, type, stored),
       before,
       after: component.data,

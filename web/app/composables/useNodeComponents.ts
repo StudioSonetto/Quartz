@@ -2,7 +2,7 @@ export function useNodeComponents() {
   const { currentComponents, componentIndex } = storeToRefs(useDeckStore());
   const { scopeFor } = useVariableScope();
   const { activeState, transition } = useAnimationState();
-  const { nodeTime, resting, sampleAt } = usePlayhead();
+  const { poseTime, resting, sampleAt } = usePlayhead();
 
   function getStoredComponent(node: string, type: ComponentType) {
     return componentIndex.value.get(componentKey(node, type));
@@ -34,7 +34,7 @@ export function useNodeComponents() {
 
     return resting.value || !anim?.stateKeys?.length
       ? sampled
-      : scheduledData(base, anim.stateKeys, nodeTime(anim), type, sampled);
+      : scheduledData(base, anim.stateKeys, poseTime(anim), type, sampled);
   }
 
   // Current slide only: code resuming after an await should use the deck's getComponent.
