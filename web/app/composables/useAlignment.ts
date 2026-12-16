@@ -30,7 +30,6 @@ export function useAlignment() {
   const { selectedNodes } = storeToRefs(deck);
   const { canvasSize } = storeToRefs(useAtelierStore());
   const comps = useNodeComponents();
-  const { scale } = useCanvasScale();
 
   function layerOffset(node: Tree) {
     let x = 0;
@@ -53,21 +52,20 @@ export function useAlignment() {
   }
 
   function measure(nodes: Tree[]) {
-    const s = scale();
     const offsets: Offsets = new Map();
 
     const rects = nodes.map((n): AlignRect => {
       const data = comps.renderData(n, "core.transform");
-      const measured = document.getElementById(n.id)?.getBoundingClientRect();
+      const el = document.getElementById(n.id);
       const size = {
         width:
           typeof data.size?.width === "number"
             ? data.size.width
-            : ((measured?.width ?? 0) * s.x) / data.scale,
+            : (el?.offsetWidth ?? 0),
         height:
           typeof data.size?.height === "number"
             ? data.size.height
-            : ((measured?.height ?? 0) * s.y) / data.scale,
+            : (el?.offsetHeight ?? 0),
       };
       const group = comps.groupOffset(n);
       const layer = layerOffset(n);
