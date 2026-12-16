@@ -30,8 +30,8 @@ export const channelOf = (type: ComponentType, field: string): SyncChannel =>
   fieldChannelsOf(type).includes(field) ? `${type}.${field}` : type;
 
 const boundPaths = (data: Record<string, any> | undefined, field: string) =>
-  Object.keys(data?.[BIND_KEY] ?? {}).filter(
-    (path) => path === field || path.startsWith(`${field}.`),
+  Object.keys(bindsOf(data)).filter((path) =>
+    isSelfOrDescendantPath(path, field),
   );
 
 // A slide links or unlinks its own fields; other toggles reach every copy.
@@ -74,7 +74,7 @@ export function adoptedData(
 
     for (const path of boundPaths(out, field)) out = writeBind(out, path, "");
     for (const path of boundPaths(source, field))
-      out = writeBind(out, path, source![BIND_KEY][path]);
+      out = writeBind(out, path, bindsOf(source)[path]!);
 
     shared ||= !!linked.length && (!!holder || Object.hasOwn(own, field));
   }
