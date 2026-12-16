@@ -2,10 +2,15 @@ import { fitWithin } from "./size";
 
 export async function applyMediaAsset(nodeIds: string[], name: string) {
   const { getComponent, updateWithContent } = useDeckStore();
+  const { getNodeComponent } = useNodeComponents();
+  const { activeState } = useAnimationState();
   const { canvasSize } = storeToRefs(useAtelierStore());
 
   const targets = nodeIds
-    .map((id) => getComponent(id, "core.media"))
+    .map(
+      (id) =>
+        getNodeComponent(id, "core.media") ?? getComponent(id, "core.media"),
+    )
     .filter(
       (media): media is ComponentModel => !!media && media.data.src !== name,
     );
@@ -15,7 +20,15 @@ export async function applyMediaAsset(nodeIds: string[], name: string) {
   const started = targets.flatMap((media) => {
     const transform = getComponent(media.node, "core.transform");
 
-    return transform ? [{ transform, size: { ...transform.data.size } }] : [];
+    return transform
+      ? [
+          {
+            transform,
+            size: { ...transform.data.size },
+            state: activeState(media.node),
+          },
+        ]
+      : [];
   });
 
   const natural = await applyMedia(targets, "src", name);
@@ -29,10 +42,11 @@ export async function applyMediaAsset(nodeIds: string[], name: string) {
     canvasSize.value.height,
   );
 
-  for (const { transform, size: before } of started) {
+  for (const { transform, size: before, state } of started) {
     const latest = getComponent(transform.node, "core.transform") ?? transform;
 
     if (
+      activeState(transform.node) !== state ||
       latest.data.size.width !== before.width ||
       latest.data.size.height !== before.height
     )

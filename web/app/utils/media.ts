@@ -75,11 +75,21 @@ export function applyMedia(
 }
 
 export function saveMediaLength(node: string, type: ComponentType, ms: number) {
-  const component = useNodeComponents().getStoredComponent(node, type);
+  const { getNodeComponent, getStoredComponent } = useNodeComponents();
+  const { updateComponent, updateStored } = useDeckStore();
+  const stored = getStoredComponent(node, type);
+  const shown = getNodeComponent(node, type);
 
-  if (!component || component.data.duration === ms) return;
+  if (!stored || !shown || shown.data.duration === ms) return;
+
+  const changes = stateChanges(type, stored.data, shown.data) ?? {};
+  const isOwn =
+    "duration" in changes ||
+    Object.values(changes).some((v) => assetKind(String(v)) === "video");
 
   useHistoryStore().untracked(() =>
-    useDeckStore().updateComponent(withData(component, { duration: ms })),
+    isOwn
+      ? updateComponent(withData(shown, { duration: ms }))
+      : updateStored(withData(stored, { duration: ms })),
   );
 }
