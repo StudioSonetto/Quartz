@@ -169,24 +169,6 @@ describe("layer order", () => {
   });
 });
 
-describe("upsertStateKey", () => {
-  it("replaces the key at the same time and keeps the list sorted", () => {
-    const out = upsertStateKey(
-      [
-        { t: 1000, name: "hot" },
-        { t: 0, name: "" },
-      ],
-      1000,
-      "cold",
-    );
-
-    expect(out).toEqual([
-      { t: 0, name: "" },
-      { t: 1000, name: "cold" },
-    ]);
-  });
-});
-
 describe("animationDuration", () => {
   it("is zero when nothing is keyed, so an unanimated slide has an inert playhead", () => {
     expect(animationDuration(undefined)).toBe(0);

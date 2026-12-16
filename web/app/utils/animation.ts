@@ -164,19 +164,6 @@ export function scheduledData(
   );
 }
 
-export function upsertStateKey(
-  keys: StateKey[] | undefined,
-  t: number,
-  name: string,
-): StateKey[] {
-  const prior = keys?.find((key) => key.t === t);
-
-  return placeKey(keys, { ...prior, t, name });
-}
-
-export const removeStateKey = (keys: StateKey[] | undefined, t: number) =>
-  (keys ?? []).filter((key) => key.t !== t);
-
 export function animationDuration(data: any): number {
   return Math.max(0, ...keyTimes(data));
 }

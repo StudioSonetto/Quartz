@@ -6,6 +6,8 @@
   >
     <div
       class="component-list-entry-header"
+      :draggable="props.movable"
+      @dragstart="emit('drag', $event)"
       @dblclick="expandable && list?.toggle(props.index)"
     >
       <div
@@ -100,7 +102,10 @@ const props = defineProps<{
   issue?: string;
   swatch?: string;
   active?: boolean;
+  movable?: boolean;
 }>();
+
+const emit = defineEmits<{ drag: [event: DragEvent] }>();
 
 const list = useComponentList();
 

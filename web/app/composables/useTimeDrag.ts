@@ -8,6 +8,7 @@ export const SNAP_TARGETS: InjectionKey<() => number[]> = Symbol("snap");
 export function useTimeDrag() {
   const { start } = usePointerDrag();
   const { view, pan } = usePlayhead();
+  const { release } = useHistoryStore();
   const targets = inject(SNAP_TARGETS, () => []);
 
   return function startTimeDrag(
@@ -18,12 +19,20 @@ export function useTimeDrag() {
       label,
       onEnd,
       skip,
-    }: { label?: string; onEnd?: () => void; skip?: () => number[] } = {},
+      grab = 0,
+    }: {
+      label?: string;
+      onEnd?: () => void;
+      skip?: () => number[];
+      grab?: number;
+    } = {},
   ) {
     let x = event.clientX;
 
+    if (!label) release();
+
     const update = () => {
-      const t = timeAtPointer(box, x, view);
+      const t = timeAtPointer(box, x, view) - grab;
       const skipped = skip?.() ?? [];
       const near = targets().filter((target) => !skipped.includes(target));
 

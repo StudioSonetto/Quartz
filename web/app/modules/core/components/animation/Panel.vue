@@ -23,7 +23,7 @@
             <div class="i-carbon-chevron-left"></div>
           </UIButton>
           <span class="animation-time">{{
-            now === undefined ? "Default" : formatSeconds(now)
+            now === undefined ? DEFAULT_NAME : formatSeconds(now)
           }}</span>
           <UIButton
             variant="icon"
@@ -34,13 +34,6 @@
             <div class="i-carbon-chevron-right"></div>
           </UIButton>
         </div>
-      </NodeComponentRow>
-      <NodeComponentRow v-if="names.length" name="state">
-        <NodeComponentRowFieldSelect
-          :options="stateOptions"
-          :value="stateKeyValue"
-          @update:value="setStateKey"
-        />
       </NodeComponentRow>
       <NodeComponentRow v-for="row in rows" :key="row.id" :name="row.label">
         <p v-if="row.from === undefined" class="animation-muted">first key</p>
@@ -100,8 +93,8 @@ const props = defineProps<{
 }>();
 
 const { patchAnimation } = useDeckStore();
+const { easeKey } = useStatePlan();
 const { keyTime, seek } = usePlayhead();
-const { getStoredComponent } = useNodeComponents();
 
 const component = computed(() =>
   props.components.length === 1 ? props.components[0] : undefined,
@@ -109,52 +102,11 @@ const component = computed(() =>
 
 const now = computed(() => keyTime(component.value?.data));
 
-const names = computed(() => {
-  const node = component.value?.node;
-
-  return stateNames(node && getStoredComponent(node, "core.base")?.data);
-});
-
-const stateKey = computed(() =>
-  (component.value?.data.stateKeys as StateKey[] | undefined)?.find(
-    (k) => k.t === now.value,
-  ),
-);
-
-const stateOptions = computed(() => [
-  { value: "", label: "no key" },
-  { value: "key:", label: "base" },
-  ...names.value.map((name) => ({ value: `key:${name}`, label: name })),
-]);
-
-const stateKeyValue = computed(() =>
-  stateKey.value ? `key:${stateKey.value.name}` : "",
-);
-
-function setStateKey(value: string) {
-  const target = component.value;
-  const t = now.value ?? 0;
-
-  if (!target) return;
-  if (now.value === undefined) seek(t);
-
-  patchAnimation(target.node, (data) => ({
-    stateKeys: value
-      ? upsertStateKey(data.stateKeys, t, value.slice("key:".length))
-      : removeStateKey(data.stateKeys, t),
-  }));
-}
-
 function setLoop(loop: string) {
   const target = component.value;
 
   if (target) patchAnimation(target.node, () => ({ loop: loop || undefined }));
 }
-
-const STATE_EASING_NAMES = [
-  { value: "", label: "state's easing" },
-  ...EASING_NAMES,
-];
 
 const lastBefore = (times: number[], t: number) =>
   times.filter((time) => time < t).at(-1);
@@ -171,7 +123,7 @@ const rows = computed(() => {
   if (!target || t === undefined) return [];
 
   const stateKeys: StateKey[] = target.data.stateKeys ?? [];
-  const state = stateKey.value;
+  const state = stateKeys.find((k) => k.t === t);
 
   const stateRows = state
     ? [
@@ -183,11 +135,8 @@ const rows = computed(() => {
             t,
           ),
           easing: state.easing ?? "",
-          options: STATE_EASING_NAMES,
-          set: (easing: string) =>
-            patchAnimation(target.node, (data) => ({
-              stateKeys: setEasingAt(data.stateKeys, t, easing || undefined),
-            })),
+          options: STATE_EASINGS,
+          set: (easing: string) => easeKey(target.node, t, easing),
         },
       ]
     : [];
