@@ -48,14 +48,8 @@ const client = useSupabaseClient();
 type RealtimeChannel = ReturnType<typeof client.channel>;
 
 const { fetchDeck, fetchAllSlides, openDeck, enterSlide } = useDeckStore();
-const {
-  slides,
-  currentSlidesIndex,
-  deckTitle,
-  openedDeck,
-  visitor,
-  isDeckPublic,
-} = storeToRefs(useDeckStore());
+const { slides, currentSlidesIndex, deckTitle, openedDeck, visitor } =
+  storeToRefs(useDeckStore());
 const { fetchAssets } = useAssetsStore();
 const { reset } = useAnimationState();
 
@@ -107,14 +101,6 @@ const { status } = await useAsyncData(
     lazy: mine.value,
   },
 );
-
-const shared = computed(() => isDeckPublic.value && !pass);
-const cover = withSiteUrl(`/api/public/decks/${id}/cover`);
-
-useSeoMeta({
-  ogTitle: () => (shared.value ? deckTitle.value : undefined),
-  ogImage: () => (shared.value ? cover.value : undefined),
-});
 
 onMounted(async () => {
   const done = () => (morphing.value = false);
