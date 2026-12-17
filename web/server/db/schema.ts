@@ -29,6 +29,7 @@ export const nodeType = pgEnum("node_type", [
   "webgl.canvas",
   "webgl.object",
   "webgl.part",
+  "webgl.particles",
 ]);
 
 export const componentType = pgEnum("component_type", [
@@ -46,6 +47,7 @@ export const componentType = pgEnum("component_type", [
   "webgl.camera",
   "webgl.model",
   "webgl.part",
+  "webgl.particles",
   "webgl.scene",
   "webgl.shader",
   "webgl.transform",
