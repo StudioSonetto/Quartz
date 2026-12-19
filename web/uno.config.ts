@@ -38,12 +38,14 @@ export default defineConfig({
     },
   },
   shortcuts: {
-    "ui-gutter": "px-6 sm:px-10 lg:px-20 xl:px-40 2xl:px-60 3xl:px-80",
-    "ui-section": "ui-gutter py-20 lg:py-40",
+    "ui-gutter": "px-6 sm:px-10 lg:px-[max(5rem,50%_-_37.5rem)]",
+    "ui-section": "ui-gutter py-16 lg:py-30",
     "ui-text-3": "text-2.5 3xl:text-3",
     "ui-text-4": "text-3.5 3xl:text-4",
     "ui-text-5": "text-4.5 3xl:text-5",
     "ui-text-6": "text-5.5 3xl:text-6",
+    "ui-text-7": "text-6.5 3xl:text-7",
+    "ui-text-8": "text-4xl lg:text-5xl",
     "ui-muted": "ui-text-3 text-light-200/60",
   },
 });

@@ -9,7 +9,7 @@
   @apply max-w-3xl mx-auto ui-text-4 leading-relaxed;
 
   :deep(h1) {
-    @apply text-5xl font-100 uppercase mb-6;
+    @apply ui-text-8 font-100 uppercase mb-6;
   }
 
   :deep(h2) {

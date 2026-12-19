@@ -17,7 +17,7 @@
             <span class="roadmap-number">{{
               String(i + 1).padStart(2, "0")
             }}</span>
-            <div :class="stage.icon" class="text-5xl mb-3" />
+            <div :class="stage.icon" class="roadmap-icon" />
             <p>{{ stage.label }}</p>
             <span class="roadmap-status">{{ stage.status }}</span>
           </li>
@@ -38,36 +38,40 @@
   .roadmap-grid {
     @apply flex gap-3 w-max list-none;
   }
-}
 
-.roadmap-tile {
-  @apply relative flex flex-col items-center justify-center gap-3;
-  @apply flex-shrink-0 aspect-square p-6;
-  @apply w-[min(15rem,45dvh)] sm:w-[min(25rem,45dvh)];
-  @apply border-rd bg-light-200/4 select-none;
+  .roadmap-tile {
+    @apply relative flex flex-col items-center justify-center gap-3;
+    @apply flex-shrink-0 aspect-square p-6;
+    @apply w-[min(15rem,45dvh)] sm:w-[min(25rem,45dvh)];
+    @apply border-rd bg-light-200/4 select-none;
 
-  &.roadmap-tile--now {
-    @apply bg-accent/40;
-  }
+    &.roadmap-tile--now {
+      @apply bg-accent/40;
+    }
 
-  &.roadmap-tile--polish {
-    @apply bg-accent/20;
-  }
+    &.roadmap-tile--polish {
+      @apply bg-accent/20;
+    }
 
-  &.roadmap-tile--next {
-    @apply opacity-60;
-  }
+    &.roadmap-tile--next {
+      @apply opacity-60;
+    }
 
-  p {
-    @apply ui-text-3 text-center;
-  }
+    .roadmap-icon {
+      @apply mb-3 text-5xl;
+    }
 
-  .roadmap-number {
-    @apply absolute top-6 left-6 ui-muted;
-  }
+    p {
+      @apply ui-text-4 text-center;
+    }
 
-  .roadmap-status {
-    @apply absolute bottom-6 ui-muted uppercase;
+    .roadmap-number {
+      @apply absolute top-6 left-6 ui-muted;
+    }
+
+    .roadmap-status {
+      @apply absolute bottom-6 ui-muted uppercase;
+    }
   }
 }
 </style>

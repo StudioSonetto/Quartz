@@ -15,14 +15,14 @@ section {
   @apply ui-section;
 
   .info {
-    @apply mb-12;
+    @apply mb-10 lg:mb-16;
 
     .title {
       @apply uppercase font-300 ui-text-6;
     }
 
     .description {
-      @apply mt-6 text-light-200/60 ui-text-4;
+      @apply mt-4 text-light-200/60 ui-text-4 leading-relaxed;
 
       :slotted(a) {
         @apply underline underline-offset-4 transition-colors;

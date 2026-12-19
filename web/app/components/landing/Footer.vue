@@ -1,5 +1,5 @@
 <template>
-  <footer ref="root">
+  <footer ref="root" class="landing-footer">
     <div class="footer-about">
       <NuxtLink to="/" data-reveal class="footer-brand">quartz</NuxtLink>
       <p data-reveal>{{ TAGLINE }}</p>
@@ -23,38 +23,38 @@
 </template>
 
 <style scoped lang="postcss">
-footer {
-  @apply ui-section lg:py-30 select-none bg-dark-800;
+.landing-footer {
+  @apply ui-section select-none bg-dark-800;
   @apply border-solid border-0 border-t-2 border-dark-200;
   @apply flex flex-col gap-12 md:flex-row md:justify-between;
-}
 
-.footer-about {
-  @apply flex flex-col gap-8 max-w-xs ui-text-4;
+  .footer-about {
+    @apply flex flex-col gap-8 max-w-xs ui-text-4;
 
-  .footer-brand {
-    @apply w-fit ui-text-6 font-medium;
+    .footer-brand {
+      @apply w-fit ui-text-6 font-medium;
+    }
+
+    .footer-copyright {
+      @apply ui-text-3 text-light-200/40;
+    }
   }
 
-  .footer-copyright {
-    @apply ui-text-3 text-light-200/40;
-  }
-}
+  .footer-links {
+    @apply flex gap-12 sm:gap-20;
 
-.footer-links {
-  @apply flex gap-12 sm:gap-20;
+    p {
+      @apply mb-4 ui-text-4 font-400 text-light-200/40;
+    }
 
-  p {
-    @apply mb-4 ui-text-3 font-400 text-light-200/40;
-  }
+    ul {
+      @apply flex flex-col gap-3 list-none;
+    }
 
-  ul {
-    @apply flex flex-col gap-3 list-none;
-  }
-
-  a {
-    @apply ui-text-3 text-light-200/70 transition-colors;
-    @apply hover:text-light-200 focus-visible:text-light-200 focus-visible:underline;
+    a {
+      @apply ui-text-3 text-light-200/70 transition-colors;
+      @apply hover:text-light-200 focus-visible:text-light-200 focus-visible:underline;
+    }
   }
 }
 </style>

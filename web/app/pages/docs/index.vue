@@ -19,7 +19,7 @@
   @apply p-12;
 
   h1 {
-    @apply uppercase font-100 text-5xl mt-0 mb-10;
+    @apply uppercase font-100 ui-text-8 mt-0 mb-10;
   }
 
   ul {

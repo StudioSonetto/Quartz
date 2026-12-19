@@ -1,109 +1,97 @@
 <template>
-  <LandingSection id="pricing" title="Pricing">
+  <LandingSection id="pricing" title="Pricing" class="landing-pricing">
     <template #description>
       Upgrade to Pro when you want
-      <span class="tracking-[0.5em]">more</span> "depth".
+      <span class="pricing-depth">more</span> "depth".
     </template>
-    <table>
-      <colgroup>
-        <col class="w-1.5/4" />
-        <col class="w-1.25/4" />
-        <col class="w-1.25/4" />
-      </colgroup>
-      <thead>
-        <tr data-reveal>
-          <th></th>
-          <th>
-            <h3>Basic</h3>
-            <p>Free forever.</p>
-          </th>
-          <th>
-            <h3>Pro</h3>
-            <p>${{ PRO_PRICE }} / month, 7 days free trial.</p>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.label" data-reveal>
-          <td class="feature">{{ row.label }}</td>
-          <td v-for="(cell, i) in [row.free, row.paid]" :key="i" class="value">
-            <div v-if="cell === true" class="text-xl i-carbon-checkmark"></div>
-            <template v-else>{{ cell || "—" }}</template>
-          </td>
-        </tr>
-        <tr data-reveal class="actions">
-          <td class="feature"></td>
-          <td>
-            <UIButton to="/auth">Start free</UIButton>
-          </td>
-          <td>
-            <UIButton variant="solid" to="/api/billing/checkout" external>
-              Select plan
-            </UIButton>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="pricing-plans">
+      <div data-reveal class="pricing-plan">
+        <h3 class="pricing-name">Basic</h3>
+        <p class="pricing-price">Free</p>
+        <ul class="pricing-features">
+          <li>Animations, events and scripting</li>
+          <li>10 decks</li>
+          <li>10 MB of assets</li>
+        </ul>
+        <UIButton to="/atelier" class="pricing-action pricing-action-basic">
+          Start free
+        </UIButton>
+      </div>
+      <div data-reveal class="pricing-plan pricing-plan-pro">
+        <h3 class="pricing-name">Pro</h3>
+        <p class="pricing-price">
+          ${{ PRO_PRICE }}
+          <span class="pricing-period">USD / month</span>
+        </p>
+        <ul class="pricing-features">
+          <li>Everything in Basic</li>
+          <li>Full 3D: import models, animate them, shaders</li>
+          <li>Unlimited decks</li>
+          <li>100 MB of assets</li>
+        </ul>
+        <UIButton
+          variant="solid"
+          to="/api/billing/checkout"
+          external
+          class="pricing-action"
+        >
+          Try Pro free for 7 days
+        </UIButton>
+      </div>
+    </div>
   </LandingSection>
 </template>
 
 <style scoped lang="postcss">
-table {
-  @apply w-full table-fixed border-collapse;
-  @apply border-solid border-1 border-dark-200;
-}
-
-th,
-td {
-  @apply text-left align-middle p-6;
-  @apply border-solid border-0 border-b-1 border-l-1 border-dark-200;
-}
-
-th:first-child,
-td:first-child {
-  @apply border-l-0;
-}
-
-tbody tr:last-child td {
-  @apply border-b-0;
-}
-
-thead th {
-  @apply py-8;
-
-  h3 {
-    @apply uppercase font-400 text-3xl m-0;
+.landing-pricing {
+  .pricing-depth {
+    @apply tracking-[0.5em];
   }
 
-  p {
-    @apply ui-muted mt-3;
+  .pricing-plans {
+    @apply grid md:grid-cols-2 gap-6;
+
+    .pricing-plan {
+      @apply flex flex-col p-6 sm:p-8 lg:p-10 border-rd bg-light-200/4;
+
+      &.pricing-plan-pro {
+        @apply bg-accent/40;
+
+        .pricing-action {
+          @apply font-500;
+        }
+      }
+
+      .pricing-name {
+        @apply ui-text-4 font-500;
+      }
+
+      .pricing-price {
+        @apply flex items-baseline gap-4 mt-6;
+        @apply ui-text-7 tracking-tight;
+
+        .pricing-period {
+          @apply ui-text-4 leading-none tracking-normal text-light-200/60;
+        }
+      }
+
+      .pricing-features {
+        @apply flex-1 flex flex-col gap-3 mt-10 mb-12 pl-5;
+        @apply ui-text-3 text-light-200/80;
+
+        li::marker {
+          @apply text-light-200/40;
+        }
+      }
+
+      .pricing-action {
+        @apply h-12.5 px-0 ui-text-4 whitespace-nowrap;
+
+        &.pricing-action-basic {
+          @apply border-transparent bg-light-200/10 hover:bg-light-200;
+        }
+      }
+    }
   }
-}
-
-.feature {
-  @apply ui-muted;
-}
-
-.value {
-  @apply ui-text-3 font-500 text-light-200;
-}
-
-.actions td {
-  @apply py-8;
 }
 </style>
-
-<script setup lang="ts">
-interface PricingRow {
-  label: string;
-  free: string | boolean;
-  paid: string | boolean;
-}
-
-const rows: PricingRow[] = [
-  { label: "3D nodes and rendering", free: false, paid: true },
-  { label: "Animations, events and scripting", free: true, paid: true },
-  { label: "Decks", free: "10", paid: "Unlimited" },
-  { label: "Asset storage", free: "10 MB", paid: "100 MB" },
-];
-</script>

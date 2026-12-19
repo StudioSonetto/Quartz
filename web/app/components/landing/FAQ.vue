@@ -12,7 +12,11 @@
             {{ item.q }}
             <div class="faq-icon i-carbon-add" />
           </button>
-          <div :inert="!opened.has(item.q)" class="faq-answer">
+          <div
+            :inert="!opened.has(item.q)"
+            class="faq-answer"
+            @click="closeUnlessSelecting(item.q)"
+          >
             <div>
               <p>{{ item.a }}</p>
             </div>
@@ -25,48 +29,49 @@
 
 <style scoped lang="postcss">
 .faq-grid {
-  @apply flex flex-col md:flex-row gap-6;
-}
+  @apply flex flex-col md:flex-row gap-3 md:gap-6;
 
-.faq-column {
-  @apply flex flex-col gap-6 w-full;
-}
-
-.faq-item {
-  @apply border-solid border-1 border-dark-200 border-rd;
-  @apply transition-colors hover:bg-light-200/6 duration-100;
-
-  button {
-    @apply flex justify-between items-center gap-6 w-full p-5;
-    @apply ui-text-3 text-left text-inherit bg-transparent border-0;
-    @apply cursor-pointer;
+  .faq-column {
+    @apply flex flex-col gap-3 w-full;
   }
 
-  p {
-    @apply px-5 pb-5 ui-muted;
+  .faq-item {
+    @apply border-solid border-1 border-dark-200 border-rd;
+    @apply transition-colors hover:bg-light-200/6 duration-100;
+
+    button {
+      @apply flex justify-between items-center gap-6 w-full p-5;
+      @apply ui-text-3 text-left text-inherit bg-transparent border-0;
+      @apply cursor-pointer;
+    }
+
+    p {
+      @apply px-5 pb-5 ui-muted leading-relaxed;
+    }
+
+    .faq-icon {
+      @apply flex-shrink-0 ui-text-5 transition-transform;
+    }
+
+    .faq-answer {
+      @apply cursor-pointer;
+      @apply grid grid-rows-[0fr] transition-[grid-template-rows] duration-200;
+
+      & > div {
+        @apply overflow-hidden min-h-0;
+      }
+    }
+
+    [aria-expanded="true"] {
+      .faq-icon {
+        @apply rotate-45;
+      }
+
+      & + .faq-answer {
+        @apply grid-rows-[1fr];
+      }
+    }
   }
-}
-
-.faq-answer {
-  @apply grid grid-rows-[0fr] transition-[grid-template-rows] duration-200;
-
-  & > div {
-    @apply overflow-hidden min-h-0;
-  }
-}
-
-[aria-expanded="true"] {
-  .faq-icon {
-    @apply rotate-45;
-  }
-
-  & + .faq-answer {
-    @apply grid-rows-[1fr];
-  }
-}
-
-.faq-icon {
-  @apply flex-shrink-0 ui-text-5 transition-transform;
 }
 </style>
 
@@ -102,6 +107,10 @@ const opened = reactive(new Set<string>());
 
 function toggle(q: string) {
   if (!opened.delete(q)) opened.add(q);
+}
+
+function closeUnlessSelecting(q: string) {
+  if (getSelection()?.isCollapsed) opened.delete(q);
 }
 
 const half = Math.ceil(items.length / 2);

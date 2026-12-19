@@ -2,7 +2,7 @@
   <LandingSection
     id="product"
     title="Product"
-    description="Why switch to Quartz when other presentation apps already exist?"
+    description="Everything you need, all in one browser tab."
   >
     <div class="product-grid">
       <div v-for="feature in features" :key="feature.title">
@@ -44,7 +44,7 @@
 
 <style scoped lang="postcss">
 .product-grid {
-  @apply grid md:grid-cols-2 gap-x-8 gap-y-16;
+  @apply grid md:grid-cols-2 gap-x-6 gap-y-14;
 
   .product-media {
     @apply block w-full aspect-video p-0 border-none;
@@ -64,11 +64,11 @@
   }
 
   h3 {
-    @apply mt-6 ui-text-4 font-500;
+    @apply mt-5 ui-text-4 leading-normal font-500;
   }
 
   p {
-    @apply mt-3 ui-muted;
+    @apply mt-1 ui-muted leading-relaxed;
   }
 }
 </style>

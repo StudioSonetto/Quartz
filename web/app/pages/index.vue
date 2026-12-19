@@ -6,16 +6,32 @@
     <LandingRoadmap />
     <LandingFAQ />
     <LandingSection title="cta">
-      <div class="flex flex-col items-center gap-8 text-center">
-        <p data-reveal class="ui-text-6">Pitch ambitiously.</p>
+      <div class="landing-cta">
+        <p data-reveal class="cta-title">Pitch ambitiously.</p>
         <div data-reveal>
-          <UIButton variant="solid" to="/auth">Start free</UIButton>
+          <UIButton variant="solid" to="/atelier" class="cta-action">
+            Start free
+          </UIButton>
         </div>
       </div>
     </LandingSection>
   </LandingHero>
   <LandingFooter />
 </template>
+
+<style scoped lang="postcss">
+.landing-cta {
+  @apply flex flex-col items-center gap-8 text-center;
+
+  .cta-title {
+    @apply ui-text-6;
+  }
+
+  .cta-action {
+    @apply h-12.5 px-8 ui-text-4;
+  }
+}
+</style>
 
 <script setup lang="ts">
 import Lenis from "lenis";
