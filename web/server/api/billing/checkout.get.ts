@@ -2,9 +2,18 @@ import { serverSupabaseUser } from "#supabase/server";
 
 export default defineEventHandler(async (event) => {
   const polar = usePolar();
-  const user = await serverSupabaseUser(event);
+  const user = await serverSupabaseUser(event).catch(() => null);
 
-  if (!user) return sendRedirect(event, "/auth");
+  if (!user) {
+    const { cookiePrefix } = useRuntimeConfig().public.supabase;
+
+    // useAuthStore reads this after sign-in.
+    setCookie(event, `${cookiePrefix}-redirect-path`, event.path, {
+      maxAge: 60 * 60,
+    });
+
+    return sendRedirect(event, "/auth");
+  }
 
   const product = useRuntimeConfig().polarProProductId;
 

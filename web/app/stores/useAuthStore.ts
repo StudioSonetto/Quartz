@@ -12,7 +12,9 @@ export const useAuthStore = defineStore("auth", () => {
     user.value = session?.user || null;
 
     if (event === "SIGNED_IN" && route.path.startsWith("/auth")) {
-      navigateTo(redirect.pluck() || "/atelier", { replace: true });
+      const path = redirect.pluck() || "/atelier";
+
+      navigateTo(path, { replace: true, external: path.startsWith("/api/") });
     } else if (event === "SIGNED_OUT") {
       navigateTo("/auth", { replace: true });
     }
