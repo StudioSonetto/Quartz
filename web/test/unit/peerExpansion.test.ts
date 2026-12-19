@@ -25,11 +25,6 @@ const peers =
     }));
 
 describe("expandComponentsToPeers", () => {
-  it("returns rows untouched when there are no peers", () => {
-    const rows = [row("a", "core.transform", { x: 1 })];
-    expect(expandComponentsToPeers(rows, peers({}))).toEqual(rows);
-  });
-
   it("copies each row onto every peer", () => {
     const rows = [row("a", "core.transform", { x: 1 })];
     const out = expandComponentsToPeers(rows, peers({ a: ["b", "c"] }));

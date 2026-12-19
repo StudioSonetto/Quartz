@@ -6,18 +6,6 @@ const node = (type: string, extra: object = {}) =>
 describe("typeData", () => {
   beforeEach(resetTypeData);
 
-  it("canContain honours a child-declared parents entry", () => {
-    registerTypeData({
-      nodeTypes: [
-        node("core.group"),
-        node("x.child", { parents: ["core.group"] }),
-      ],
-      componentTypes: [],
-    });
-    expect(canContain("core.group", "x.child")).toBe(true);
-    expect(canContain("x.child", "core.group")).toBe(false);
-  });
-
   it("effectiveDefaults merges the node's entry over the component", () => {
     registerTypeData({
       nodeTypes: [

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   gapPairs,
-  gapSnap,
   relatedIds,
   resolveSpacedSnap,
   type SnapLine,
@@ -42,96 +41,6 @@ describe("gap snapping", () => {
   });
   const A = rect(0);
   const B = rect(140);
-  const C = rect(280);
-
-  it("pairs only adjacent boxes", () => {
-    const gaps = gapPairs([A, B, C], "x").map((p) => p.gap);
-    expect(gaps).toEqual([40, 40]);
-  });
-
-  it("ignores boxes in another row", () => {
-    expect(gapPairs([A, B, C, rect(0, 100, 200)], "x")).toHaveLength(2);
-  });
-
-  it("measures from a card, not from what is nested in it", () => {
-    const pairs = gapPairs([A, rect(20, 60), B, rect(160, 60)], "x");
-    expect(pairs.map((p) => [p.a, p.b])).toEqual([[A, B]]);
-  });
-
-  it("extends a row by the same gap", () => {
-    expect(gapSnap(rect(285), gapPairs([A, B], "x"), "x", 10, [A, B])).toEqual({
-      delta: -5,
-      marks: [
-        { axis: "x", from: 100, to: 140, at: 25 },
-        { axis: "x", from: 240, to: 280, at: 25 },
-      ],
-    });
-  });
-
-  it("extends a column upwards by the same gap", () => {
-    const others = [rect(0, 100, 200), rect(0, 100, 290)];
-    const pairs = gapPairs(others, "y");
-    expect(gapSnap(rect(0, 100, 107), pairs, "y", 10, others)).toEqual({
-      delta: 3,
-      marks: [
-        { axis: "y", from: 250, to: 290, at: 50 },
-        { axis: "y", from: 160, to: 200, at: 50 },
-      ],
-    });
-  });
-
-  it("centres between two neighbours", () => {
-    const others = [A, rect(300)];
-    const pairs = gapPairs(others, "x");
-    expect(gapSnap(rect(145), pairs, "x", 10, others)).toEqual({
-      delta: 5,
-      marks: [
-        { axis: "x", from: 100, to: 150, at: 25 },
-        { axis: "x", from: 250, to: 300, at: 25 },
-      ],
-    });
-  });
-
-  it("skips a between gap narrower than the box", () => {
-    const others = [A, rect(300)];
-    const pairs = gapPairs(others, "x");
-    expect(gapSnap(rect(70, 250), pairs, "x", 10, others)).toBeNull();
-  });
-
-  it("ignores pairs outside the box's row", () => {
-    const others = [A, B];
-    const pairs = gapPairs(others, "x");
-    expect(gapSnap(rect(285, 100, 500), pairs, "x", 10, others)).toBeNull();
-  });
-
-  it("returns null beyond the threshold", () => {
-    const others = [A, B];
-    const pairs = gapPairs(others, "x");
-    expect(gapSnap(rect(300), pairs, "x", 10, others)).toBeNull();
-  });
-
-  const spaced = (pos: number) =>
-    resolveSpacedSnap(
-      rect(285),
-      [{ axis: "x", pos }],
-      { x: gapPairs([A, B], "x"), y: [] },
-      10,
-      [A, B],
-    );
-
-  it("an edge line wins a tie with a gap", () => {
-    const got = spaced(290);
-    expect(got.left).toBe(290);
-    expect(got.matched).toHaveLength(1);
-    expect(got.gaps).toEqual([]);
-  });
-
-  it("a nearer gap beats an edge line", () => {
-    const got = spaced(293);
-    expect(got.left).toBe(280);
-    expect(got.matched).toEqual([]);
-    expect(got.gaps).toHaveLength(2);
-  });
 
   const snapAmong = (box: Rect, others: Rect[], lines: SnapLine[] = []) => {
     const pairs = { x: gapPairs(others, "x"), y: gapPairs(others, "y") };

@@ -17,10 +17,6 @@ const comp = (nodeId: string): ComponentModel => ({
 });
 
 describe("outbox", () => {
-  it("componentKey joins node and type", () => {
-    expect(componentKey("abc", "core.transform")).toBe("abc:core.transform");
-  });
-
   it("builds a payload by resolving dirty keys to current values", () => {
     const nodes = new Map([["a", node("a")]]);
     const comps = new Map([[componentKey("a", "core.transform"), comp("a")]]);

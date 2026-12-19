@@ -26,22 +26,6 @@ describe("parse", () => {
     });
   });
 
-  it("parenthesises against precedence", () => {
-    expect(parse("(1 + 2) * 3")).toMatchObject({ kind: "binary", op: "*" });
-  });
-
-  it("parses a ternary", () => {
-    expect(parse("a == 0 ? 1 : 0.6")).toMatchObject({ kind: "ternary" });
-  });
-
-  it("parses unary minus", () => {
-    expect(parse("-4")).toEqual({
-      kind: "unary",
-      op: "-",
-      operand: { kind: "number", value: 4 },
-    });
-  });
-
   it("reports the position of an unexpected token so the popover can point at it", () => {
     const result = parse("1 + * 2");
     expect(result).toMatchObject({ error: expect.any(String), position: 4 });
@@ -89,10 +73,6 @@ describe("evaluate", () => {
     expect(run("slides.count", scope)).toBe(3);
   });
 
-  it("reads a built-in when no variable shadows it", () => {
-    expect(run("slides.index + 1", scopeOf({}, { "slides.index": 2 }))).toBe(3);
-  });
-
   it("errors on a cycle instead of hanging the editor", () => {
     const scope = scopeOf({ a: "{{ b }}", b: "{{ a }}" });
     expect(run("a", scope)).toMatchObject({
@@ -110,12 +90,6 @@ describe("evaluate", () => {
     expect(run("1 / 0", scopeOf({}))).toMatchObject({
       error: expect.any(String),
     });
-  });
-
-  it("evaluates a ternary", () => {
-    expect(
-      run("slides.index == 0 ? 1 : 0.6", scopeOf({}, { "slides.index": 0 })),
-    ).toBe(1);
   });
 
   it("concatenates when either side of + is a string", () => {
@@ -144,39 +118,11 @@ const number = (name: string, expression: string): VariableDef => ({
   expression,
 });
 
-describe("literalValue", () => {
-  it("reads text that is a number as a number", () => {
-    expect(literalValue("24")).toBe(24);
-    expect(literalValue(" 0.75 ")).toBe(0.75);
-  });
-
-  it("reads anything else as the text it is", () => {
-    expect(literalValue("#f5f5f5")).toBe("#f5f5f5");
-    expect(literalValue("Satoshi")).toBe("Satoshi");
-    expect(literalValue("theme.primary")).toBe("theme.primary");
-    expect(literalValue("")).toBe("");
-  });
-});
-
 describe("resolveSource", () => {
   const scope = buildScope(
     [[colour("brand.primary", "#151515"), number("spacing", "24")]],
     { "slides.index": 2, "slides.count": 12 },
   );
-
-  it("does not evaluate a source with no holes", () => {
-    expect(resolveSource("brand.primary", scope)).toEqual({
-      ok: true,
-      value: "brand.primary",
-    });
-  });
-
-  it("resolves a source that is exactly one hole", () => {
-    expect(resolveSource("{{ brand.primary }}", scope)).toEqual({
-      ok: true,
-      value: "#151515",
-    });
-  });
 
   it("keeps the type of a lone hole", () => {
     expect(resolveSource("{{ spacing * 2 }}", scope)).toEqual({

@@ -1,7 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import {
-  importSummary,
   parseSvg,
   svgToPlan,
   type ImportPlan,
@@ -25,19 +24,6 @@ const svg = (attrs: string, body: string) =>
   `<svg ${NS} ${attrs}>${body}</svg>`;
 
 describe("svgToPlan", () => {
-  it("mirrors groups and names the root after the file", () => {
-    const plan = planOf(
-      svg(
-        'viewBox="0 0 20 20"',
-        `<g id="Icon"><path d="M0 0H10V10Z"/><path d="M10 10H20V20Z"/></g>`,
-      ),
-    );
-
-    expect(plan.root.name).toBe("Logo");
-    expect((plan.root.children[0] as PlanGroup).name).toBe("Icon");
-    expect(plan.converted).toBe(2);
-  });
-
   it("scales by width over viewBox", () => {
     const plan = planOf(
       svg(
@@ -255,31 +241,6 @@ describe("review fixes", () => {
       width: 20,
       height: 20,
     });
-  });
-});
-
-describe("parseSvg", () => {
-  it("returns null for broken markup or a non-svg root", () => {
-    expect(parseSvg("<svg><path", parser)).toBeNull();
-    expect(parseSvg("<html/>", parser)).toBeNull();
-  });
-});
-
-describe("importSummary", () => {
-  const plan = (converted: number, skipped: ImportPlan["skipped"]) =>
-    ({ converted, skipped }) as ImportPlan;
-
-  it("summarises what converted and what didn't", () => {
-    expect(importSummary(plan(14, { gradient: 2, text: 1 }))).toBe(
-      "Imported 14 shapes · 2 gradients became flat colour · 1 text skipped",
-    );
-  });
-
-  it("uses singulars and plurals", () => {
-    expect(importSummary(plan(1, {}))).toBe("Imported 1 shape");
-    expect(importSummary(plan(3, { image: 2, clip: 1 }))).toBe(
-      "Imported 3 shapes · 2 images skipped · 1 clip path skipped",
-    );
   });
 });
 

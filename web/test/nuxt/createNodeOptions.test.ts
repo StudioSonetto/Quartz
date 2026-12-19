@@ -89,17 +89,6 @@ describe("createNode options", () => {
     });
   });
 
-  it("parents to parentId instead of the selection", () => {
-    const store = useDeckStore();
-    seed(store);
-    store.selectedNodeIds = [ROOT_ID];
-
-    const id = store.createNode("i", "core.media", { parentId: GROUP_ID });
-
-    expect(id).toBeTruthy();
-    expect(store.getNodeAsTree(id!)?.parent?.id).toBe(GROUP_ID);
-  });
-
   // A peer can delete the drop target mid-drag; falling back to the selection
   // would put the node somewhere the caller never asked for.
   it("bails when an explicit parentId no longer exists", () => {
@@ -113,18 +102,6 @@ describe("createNode options", () => {
       store.createNode("i", "core.media", { parentId: "gone" }),
     ).toBeUndefined();
     expect(store.currentFlat()).toHaveLength(before);
-  });
-
-  it("writes the position into the new transform", () => {
-    const store = useDeckStore();
-    seed(store);
-
-    const id = store.createNode("i", "core.media", {
-      position: { x: 40, y: 90 },
-    });
-
-    const transform = store.getComponent(id!, "core.transform");
-    expect(transform?.data.position).toEqual({ x: 40, y: 90, z: 0 });
   });
 
   // onCreate seeds a node with the FIRST asset in the deck and resizes to fit

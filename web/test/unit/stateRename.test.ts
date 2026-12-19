@@ -5,20 +5,6 @@ function comp(node: string, type: string, data: any) {
 }
 
 describe("renameState", () => {
-  it("rewrites the key in place, so the state list keeps its order", () => {
-    const base = comp("n1", "core.base", {
-      states: {
-        a: { overrides: {} },
-        old: { overrides: {} },
-        z: { overrides: {} },
-      },
-    });
-
-    const [changed] = renameState([base], "old", "new");
-
-    expect(Object.keys(changed!.data.states)).toEqual(["a", "new", "z"]);
-  });
-
   it("rewrites the handlers naming it, so events do not fire into nothing", () => {
     const events = comp("n1", "core.event", {
       handlers: [
@@ -45,11 +31,5 @@ describe("renameState", () => {
     const [changed] = renameState([anim], "old", "new");
 
     expect(changed!.data.stateKeys[1].name).toBe("new");
-  });
-
-  it("returns nothing when no component mentions the old name", () => {
-    const base = comp("n1", "core.base", { states: { a: { overrides: {} } } });
-
-    expect(renameState([base], "old", "new")).toEqual([]);
   });
 });

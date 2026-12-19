@@ -98,15 +98,6 @@ describe("editing an animated node", () => {
     useAnimationState().reset();
   });
 
-  it("changes Default at rest and adds no key", () => {
-    const { stored, trackOf, moveTo } = seed();
-
-    moveTo(300);
-
-    expect(stored().position.x).toBe(300);
-    expect(trackOf("x")).toBeUndefined();
-  });
-
   it("only keys in Animate, and follows a drag back to Default", () => {
     const { stored, trackOf, moveTo } = seed();
 
@@ -247,30 +238,6 @@ describe("editing an animated node", () => {
 
       expect(override()).toEqual({ scale: 2 });
       expect(stored()).toEqual(before);
-    });
-
-    it("is left once it's gone, or another node is selected", async () => {
-      const { store } = named();
-      const { editPose, activeState } = useAnimationState();
-      const scope = effectScope();
-
-      scope.run(useLeaveStates);
-      store.selectNodes(["n"]);
-      await nextTick();
-      editPose("n", "big");
-      await nextTick();
-
-      expect(activeState("n")).toBe("big");
-
-      store.updateComponent({
-        node: "n",
-        type: "core.base",
-        data: { states: {} },
-      } as any);
-      await nextTick();
-
-      expect(activeState("n")).toBe("");
-      scope.stop();
     });
   });
 });

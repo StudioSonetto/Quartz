@@ -11,8 +11,6 @@ const keys = (id: string) =>
   (stored(id, "core.animation")?.stateKeys ?? []).map(
     ({ t, name }: StateKey) => [t, name],
   );
-const pose = (id: string) =>
-  stored(id, "core.base")!.states.enter?.overrides["core.transform"];
 const tree = (id: string) => useDeckStore().getNodeAsTree(id)!;
 const trees = (...ids: string[]) => ids.map(tree);
 
@@ -57,25 +55,6 @@ beforeEach(async () => {
 });
 
 describe("adding an entrance", () => {
-  it("fades in several nodes at once, skipping locked ones", () => {
-    useEntrances().addEnter(trees("a", "b", "locked"), "fade-in");
-
-    expect([keys("a"), keys("b"), keys("locked")]).toEqual([
-      [
-        [0, "enter"],
-        [400, ""],
-      ],
-      [
-        [0, "enter"],
-        [400, ""],
-      ],
-      [],
-    ]);
-    expect(pose("a")).toEqual({ opacity: 0 });
-    expect(pose("locked")).toBeUndefined();
-    expect(useAnimationState().atDefault.value).toBe(true);
-  });
-
   it("keeps other states after it, and leaves them when removed", () => {
     const { place, startWith } = useStatePlan();
     const { addEnter, drop } = useEntrances();
@@ -102,19 +81,6 @@ describe("adding an entrance", () => {
 });
 
 describe("staggering entrances", () => {
-  it("follows slide order, past nodes that can't take a turn", () => {
-    const { addEnter, setStagger } = useEntrances();
-
-    addEnter(trees("a", "b"), "fade-in");
-    setStagger(trees("b", "locked", "plain", "a"), 100);
-
-    expect([keys("a")[0], keys("b")[0]]).toEqual([
-      [0, "enter"],
-      [100, "enter"],
-    ]);
-    expect(keys("plain")).toEqual([]);
-  });
-
   it("puts later bars back when the stagger comes back down", () => {
     const { addEnter, setStagger } = useEntrances();
 

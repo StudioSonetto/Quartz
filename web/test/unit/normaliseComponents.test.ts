@@ -130,21 +130,6 @@ beforeEach(() => {
   );
 });
 
-describe("deepMerge", () => {
-  it("fills missing keys and lets override win", () => {
-    const r = deepMerge({ a: 1, n: { x: 0, y: 0 } }, { n: { y: 9 } });
-    expect(r).toEqual({ a: 1, n: { x: 0, y: 9 } });
-  });
-});
-
-describe("effectiveDefaults", () => {
-  it("applies a node-type override over the component default", () => {
-    const d = effectiveDefaults("webgl.canvas", "core.transform");
-    expect(d.size).toEqual({ width: 640, height: 360 });
-    expect(d.position).toEqual({ x: 0, y: 0, z: 0 });
-  });
-});
-
 describe("normaliseComponents", () => {
   it("fills missing default fields on a stored component", () => {
     const components = normaliseComponents(

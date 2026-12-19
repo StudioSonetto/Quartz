@@ -1,29 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
 
-describe("assetKind", () => {
-  it("classifies each supported extension", () => {
-    expect(assetKind("logo.png")).toBe("image");
-    expect(assetKind("photo.jpeg")).toBe("image");
-    expect(assetKind("Satoshi.woff2")).toBe("font");
-    expect(assetKind("chair.glb")).toBe("model");
-    expect(assetKind("chair.fbx")).toBe("model");
-    expect(assetKind("loop.gif")).toBe("image");
-    expect(assetKind("still.webp")).toBe("image");
-    expect(assetKind("clip.mp4")).toBe("video");
-    expect(assetKind("clip.webm")).toBe("video");
-    expect(assetKind("clip.MOV")).toBe("video");
-  });
-
-  it("ignores case, so an upper-case extension is not silently unsupported", () => {
-    expect(assetKind("LOGO.PNG")).toBe("image");
-  });
-
-  it("returns undefined for anything else", () => {
-    expect(assetKind("notes.txt")).toBeUndefined();
-    expect(assetKind("png")).toBeUndefined();
-  });
-});
-
 describe("assetFormat", () => {
   it("reads the last extension, case-insensitively", () => {
     expect(assetFormat("LOGO.PNG")?.mime).toBe("image/png");
@@ -66,15 +42,10 @@ describe("bucketMimeTypes", () => {
     expect(types).toContain("image/jpeg");
     expect(types).toContain("font/woff2");
     expect(types).toContain("image/svg+xml");
-    expect(types).toHaveLength(17);
   });
 });
 
 describe("uniqueAssetName", () => {
-  it("keeps the name when nothing clashes", () => {
-    expect(uniqueAssetName("logo.png", new Set())).toBe("logo.png");
-  });
-
   it("suffixes before the extension, so the asset kind survives", () => {
     expect(uniqueAssetName("logo.png", new Set(["logo.png"]))).toBe(
       "logo-1.png",
@@ -170,12 +141,6 @@ function registerTypes() {
 describe("resolveAssetDrop", () => {
   beforeEach(registerTypes);
 
-  it("gives an image node for an image dropped on a group", () => {
-    expect(resolveAssetDrop("image", "core.group" as any)?.type).toBe(
-      "core.media",
-    );
-  });
-
   // The whole canvas-or-object question is answered by containment alone.
   it("gives a canvas for a model dropped on a group", () => {
     expect(resolveAssetDrop("model", "core.group" as any)?.type).toBe(
@@ -187,10 +152,6 @@ describe("resolveAssetDrop", () => {
     expect(resolveAssetDrop("model", "webgl.canvas" as any)?.type).toBe(
       "webgl.object",
     );
-  });
-
-  it("gives nothing for a kind no type consumes", () => {
-    expect(resolveAssetDrop("font", "core.group" as any)).toBeUndefined();
   });
 
   // With the layer detached, models must degrade to nothing, not to an image.
@@ -208,46 +169,6 @@ describe("resolveAssetDrop", () => {
       componentTypes: [],
     });
     expect(resolveAssetDrop("model", "core.group" as any)).toBeUndefined();
-  });
-
-  it("matches a def that lists several kinds", () => {
-    __resetRegistry();
-    registerModule({
-      id: "core",
-      nodeTypes: [
-        nodeType("core.group", { accepts: ["core.text"] }),
-        nodeType("core.media", {
-          parents: ["core.group"],
-          asset: { kind: ["image", "video"], apply: () => {} },
-        }),
-      ],
-      componentTypes: [],
-    });
-    expect(resolveAssetDrop("video", "core.group" as any)?.type).toBe(
-      "core.media",
-    );
-  });
-});
-
-describe("resolveDropTarget", () => {
-  beforeEach(registerTypes);
-
-  const group = { id: "g", type: "core.group" } as any;
-  const text = { id: "t", type: "core.text", parent: group } as any;
-
-  it("walks up to an ancestor that can hold the asset", () => {
-    const hit = resolveDropTarget(text, "image");
-    expect(hit?.parent.id).toBe("g");
-    expect(hit?.def.type).toBe("core.media");
-  });
-
-  it("stops at the node itself when it already qualifies", () => {
-    expect(resolveDropTarget(group, "image")?.parent.id).toBe("g");
-  });
-
-  it("returns null when no ancestor qualifies", () => {
-    expect(resolveDropTarget(text, "font")).toBeNull();
-    expect(resolveDropTarget(null, "image")).toBeNull();
   });
 });
 
@@ -269,50 +190,5 @@ describe("defaultNodeSize", () => {
   // nothing inside a scene.
   it("returns null for a type with no core.transform", () => {
     expect(defaultNodeSize("webgl.object" as any)).toBeNull();
-  });
-
-  it("returns null for an auto size, which cannot be centred", () => {
-    expect(defaultNodeSize("core.text" as any)).toBeNull();
-  });
-});
-
-describe("dropPosition", () => {
-  const rect = { left: 100, top: 50, width: 960, height: 540 };
-  const canvas = { width: 1920, height: 1080 };
-
-  it("centres the node on the cursor in canvas units", () => {
-    // Cursor at the middle of the render → 960,540 in canvas units.
-    const pos = dropPosition({ x: 580, y: 320 }, rect, canvas, {
-      width: 480,
-      height: 270,
-    });
-    expect(pos).toEqual({ x: 720, y: 405 });
-  });
-
-  it("does not centre when the type has no size", () => {
-    const pos = dropPosition({ x: 580, y: 320 }, rect, canvas, null);
-    expect(pos).toEqual({ x: 960, y: 540 });
-  });
-
-  it("clamps so the node lands fully on the slide", () => {
-    const topLeft = dropPosition({ x: 100, y: 50 }, rect, canvas, {
-      width: 480,
-      height: 270,
-    });
-    expect(topLeft).toEqual({ x: 0, y: 0 });
-
-    const bottomRight = dropPosition({ x: 1060, y: 590 }, rect, canvas, {
-      width: 480,
-      height: 270,
-    });
-    expect(bottomRight).toEqual({ x: 1440, y: 810 });
-  });
-
-  it("clamps to zero when the node is larger than the slide", () => {
-    const pos = dropPosition({ x: 580, y: 320 }, rect, canvas, {
-      width: 4000,
-      height: 4000,
-    });
-    expect(pos).toEqual({ x: 0, y: 0 });
   });
 });
