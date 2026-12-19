@@ -16,13 +16,15 @@ import {
   asEdits,
   convertedFor,
   editedFields,
+  merged,
   planFields,
   type Edit,
 } from "./edit";
 import { readTree } from "./read";
-import { planStates } from "./states";
+import { planStagger, planStates } from "./states";
 import {
   deckScope,
+  planNames,
   planVariables,
   variableNames,
   type ConnectorDeck,
@@ -33,6 +35,7 @@ import {
   creatableSentence,
   enterEntry,
   hoverEntry,
+  ms,
   optionalSentence,
   readOnlySentence,
   statePatch,
@@ -623,7 +626,7 @@ export function buildServer(event: H3Event, userId: string) {
     [
       "Give nodes states and say when they play. A state is a pose that stores only what differs from the node's Default look, so changing Default later still shows through.",
       "`timeline` moves the node between its poses on the slide's clock, and a pose holds until the next move; sending it replaces the node's whole timeline but leaves its `enter` and its tracks.",
-      "For an entrance use `enter`, not a state: it plays once, before any other move, and a delay per node staggers several. For a look that lasts while the pointer is over a node use `hover`; a hover handler on core.event replaces it.",
+      "For an entrance use `enter`, not a state: it plays once, before any other move, and `stagger` makes several arrive one after another. For a look that lasts while the pointer is over a node use `hover`; a hover handler on core.event replaces it.",
       "Use states for things that move between a few looks, and core.animation tracks only for spins, loops, camera moves and counters. A state hides a track on any field it changes.",
       "To react to a click, add the state here, then a toggleState handler on core.event with set_fields.",
       "An edit with a problem is left out whole and comes back in `skipped` with a reason to tell the user.",
@@ -684,22 +687,48 @@ export function buildServer(event: H3Event, userId: string) {
               .optional(),
           }),
         )
-        .min(1),
+        .default([]),
+      stagger: z
+        .object({
+          nodes: z
+            .array(z.string().uuid())
+            .min(2)
+            .describe("nodes with an `enter`, in the order they arrive"),
+          step: ms
+            .min(0)
+            .describe("ms between one and the next; 80 to 150 suits a list"),
+        })
+        .optional()
+        .describe(
+          "spaces entrances out from the first node's delay, after `edits`, pushing later moves back to fit; each slide starts its own count",
+        ),
     },
-    async ({ deck, edits }) => {
+    async ({ deck, edits, stagger }) => {
       const loaded = await loadForEdit(userId, deck);
       const paid = await lockedTypes(userId, typesOf(loaded.nodes));
-      const { write, skipped } = planStates(
+      const states = planStates(
         loaded.nodes,
         loaded.rows,
         edits,
         paid,
         aiDeck(loaded),
       );
+      const spaced = stagger
+        ? planStagger(
+            loaded.nodes,
+            merged(loaded.rows, states.write),
+            stagger,
+            paid,
+          )
+        : { write: [], skipped: [] };
 
-      await saveFields(loaded, write);
+      await saveFields(loaded, merged(states.write, spaced.write));
 
-      return { written: edits.length - skipped.length, skipped };
+      return {
+        written: edits.length - states.skipped.length,
+        ...(stagger && { staggered: spaced.write.length }),
+        skipped: [...states.skipped, ...spaced.skipped],
+      };
     },
   );
 
@@ -743,9 +772,10 @@ export function buildServer(event: H3Event, userId: string) {
   deckTool(
     "set_variables",
     [
-      "Change the values of variables that read_deck lists under `variables`.",
+      "Change the values of variables that read_deck lists under `variables`, or make new ones by giving a `kind`. `rename` and `remove` run first.",
       "Every field bound to a variable follows it, so this is how to fill a template: set its variables rather than rewriting the bound boxes.",
       "Set a variable on the node that declares it.",
+      "Make one on the node whose children should use it, then point fields at it with `bind` in set_fields. Make one when several fields should change together, such as an accent colour.",
       "Linked copies of that node change too, so a variable on a slide root usually reaches every slide.",
       "Values that can't be set come back in `skipped` with a reason to tell the user.",
     ].join(" "),
@@ -755,7 +785,11 @@ export function buildServer(event: H3Event, userId: string) {
         .array(
           z.object({
             node: z.string().uuid().describe("the node declaring it"),
-            name: z.string(),
+            name: z.string().describe("e.g. accent or brand.primary"),
+            kind: z
+              .enum(VARIABLE_KINDS)
+              .optional()
+              .describe("needed to make a variable; its kind can't be changed"),
             value: z
               .union([z.string(), z.number()])
               .describe(
@@ -763,22 +797,42 @@ export function buildServer(event: H3Event, userId: string) {
               ),
           }),
         )
-        .min(1),
+        .default([]),
+      rename: z
+        .array(
+          z.object({
+            node: z.string().uuid(),
+            name: z.string(),
+            to: z.string(),
+          }),
+        )
+        .default([])
+        .describe("every field that follows the variable keeps following it"),
+      remove: z
+        .array(z.object({ node: z.string().uuid(), name: z.string() }))
+        .default([])
+        .describe(
+          "variables to delete; one still in use is skipped, so unbind its fields with set_fields first",
+        ),
     },
-    async ({ deck, edits }) => {
+    async ({ deck, edits, rename, remove }) => {
       const loaded = await loadForEdit(userId, deck);
       const paid = await lockedTypes(userId, typesOf(loaded.nodes));
-      const { write, skipped } = planVariables(
+      const names = planNames(loaded, [...rename, ...remove], paid);
+      const { rows } = names;
+      const values = planVariables(
         loaded.nodes,
-        loaded.rows,
+        rows,
         edits,
-        aiDeck(loaded),
+        aiDeck({ ...loaded, rows }),
         paid,
       );
+      const skipped = [...names.skipped, ...values.skipped];
+      const asked = edits.length + rename.length + remove.length;
 
-      await saveFields(loaded, write);
+      await saveFields(loaded, merged(names.write, values.write));
 
-      return { written: edits.length - skipped.length, skipped };
+      return { written: asked - skipped.length, skipped };
     },
   );
 

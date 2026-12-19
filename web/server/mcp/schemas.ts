@@ -22,7 +22,7 @@ export const statePatch = z
     'the fields that differ from Default, with the rules of set_fields, e.g. {"core.transform": {"opacity": 0, "offset": {"y": 40}}}; merged into what it already changes',
   );
 
-const ms = z.number().int().multipleOf(TIME_STEP);
+export const ms = z.number().int().multipleOf(TIME_STEP);
 
 export const enterEntry = z
   .object({

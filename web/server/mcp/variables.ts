@@ -26,33 +26,8 @@ export function deckScope({
   nodes,
   rows,
 }: LoadedDeck): DeckScope {
-  const at = (slide: string, path: string) => `${slide}:${path}`;
-  const byPath = new Map(
-    nodes.map((node) => [at(node.slides, node.path), node]),
-  );
+  const { chain, declaring } = declarationsIn(nodes, rows);
   const index = new Map(slides.map((slide) => [slide.id, slide.index]));
-  const declared = new Map<string, VariableDef[]>();
-
-  for (const row of rows)
-    if (row.type === "core.base" && Array.isArray(row.data.variables))
-      declared.set(row.node, row.data.variables);
-
-  function lineage(node: NodeModel) {
-    const line: NodeModel[] = [];
-
-    for (
-      let current: NodeModel | undefined = node;
-      current;
-      current = byPath.get(at(current.slides, parentPath(current.path)))
-    )
-      line.push(current);
-
-    return line;
-  }
-
-  const chain = (node: NodeModel) =>
-    lineage(node).map(({ id }) => declared.get(id) ?? []);
-
   const builtins = (slide: string) => ({
     "slides.index": index.get(slide) ?? 0,
     "slides.count": slides.length,
@@ -64,10 +39,7 @@ export function deckScope({
     builtins,
     chain,
     scope: (node) => buildScope(chain(node), builtins(node.slides)),
-    declaring: (node, name) =>
-      lineage(node).find(({ id }) =>
-        declared.get(id)?.some((entry) => entry.name === name),
-      ),
+    declaring,
   };
 }
 
@@ -95,7 +67,71 @@ export function variableReason(
   return "bound to a variable";
 }
 
-type VariableEdit = { node: string; name: string; value: string | number };
+type VariableEdit = {
+  node: string;
+  name: string;
+  value: string | number;
+  kind?: VariableKind;
+};
+
+type NameEdit = { node: string; name: string; to?: string };
+
+export function planNames(
+  loaded: LoadedDeck,
+  edits: NameEdit[],
+  paid: (type: NodeType) => boolean = () => false,
+) {
+  const { nodes } = loaded;
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const rows = new Map(
+    loaded.rows.map((row) => [componentKey(row.node, row.type), row]),
+  );
+  const write = new Map<string, ComponentRow>();
+  const skipped: { node: string; reason: string }[] = [];
+
+  function apply({ node: id, name, to }: NameEdit) {
+    const node = byId.get(id);
+
+    if (!node) return "not in this deck";
+
+    const locked = lockReason(node, paid);
+
+    if (locked) return locked;
+
+    const current = [...rows.values()];
+    const home = declarationsIn(nodes, current).declaring(node, name);
+
+    if (!home) return `no variable ${name} here`;
+    if (home.id !== id)
+      return `${name} is declared on node ${home.id}; change it there`;
+
+    const plan = planName(
+      nodes,
+      current,
+      node,
+      name,
+      to,
+      (entry) => `node ${entry.id}`,
+    );
+
+    if (typeof plan === "string") return plan;
+
+    for (const row of plan) {
+      const key = componentKey(row.node, row.type);
+
+      rows.set(key, row);
+      write.set(key, row);
+    }
+  }
+
+  for (const edit of edits) {
+    const reason = apply(edit);
+
+    if (reason) skipped.push({ node: edit.node, reason });
+  }
+
+  return { rows: [...rows.values()], write: [...write.values()], skipped };
+}
 
 export function planVariables(
   nodes: NodeModel[],
@@ -139,7 +175,7 @@ export function planVariables(
       : kindProblem(value, kind);
   }
 
-  function apply({ node: id, name, value }: VariableEdit) {
+  function apply({ node: id, name, value, kind }: VariableEdit) {
     const node = byId.get(id);
 
     if (!node) return "not in this deck";
@@ -150,27 +186,39 @@ export function planVariables(
     if (Object.hasOwn(scope.builtins(node.slides), name))
       return `${name} is a built-in, so it can't be set`;
 
-    const base = write.get(id) ?? bases.get(id);
-    const list: VariableDef[] = base?.data.variables ?? [];
-    const index = list.findIndex((entry) => entry.name === name);
+    const base = write.get(id) ??
+      bases.get(id) ?? {
+        node: id,
+        type: "core.base" as const,
+        data: effectiveDefaults(node.type, "core.base"),
+      };
+    const list: VariableDef[] = base.data.variables ?? [];
+    const found = list.findIndex((entry) => entry.name === name);
+    const known = list[found];
 
-    if (!base || index < 0) {
+    if (!known) {
       const home = scope.declaring(node, name);
 
-      return home
-        ? `${name} is declared on node ${home.id}; set it there`
-        : `no variable ${name} here`;
-    }
+      if (home) return `${name} is declared on node ${home.id}; set it there`;
+      if (!kind) return `no variable ${name} here; give a kind to make it`;
+    } else if (kind && kind !== known.kind)
+      return `${name} is already a ${known.kind} variable`;
 
-    const next = list.with(index, {
-      ...list[index]!,
+    const index = known ? found : list.length;
+    const next = list.toSpliced(index, 1, {
+      name,
+      kind: known?.kind ?? kind!,
       expression: String(value),
     });
     const problem = valueProblem(node, next, index);
 
     if (problem) return `${name}: ${problem}`;
 
-    write.set(id, { ...base, data: { ...base.data, variables: next } });
+    const data = { ...base.data, variables: next };
+
+    // Copies already in the save aren't filled in from this row.
+    for (const { id: home } of [node, ...baseCopies(nodes, node)])
+      write.set(home, { ...base, node: home, data });
   }
 
   for (const edit of edits) {

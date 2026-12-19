@@ -11,7 +11,7 @@
       :key="index"
       :index="index"
       :entry="entry"
-      :problem="problems.get(index)"
+      :problem="index === refusal?.index ? refusal.reason : problems.get(index)"
       :scope="scope"
       @rename="(to) => renameVariable(index, to)"
       @patch="(changes) => patch(index, changes)"
@@ -47,6 +47,13 @@ const ownerNode = computed(() => {
   return target ? deck.getNodeAsTree(target.node) : undefined;
 });
 
+const refusal = ref<{ index: number; reason: string }>();
+
+watch(
+  [() => component.value?.node, list, () => deck.allSlidesLoaded],
+  () => (refusal.value = undefined),
+);
+
 const problems = computed(() =>
   variableProblems(
     list.value,
@@ -76,31 +83,15 @@ function patch(index: number, changes: Partial<VariableDef>) {
 
 function renameVariable(index: number, to: string) {
   const from = list.value[index]?.name;
-  const owner = component.value;
+  const sameName = list.value.filter((entry) => entry.name === from);
 
-  patch(index, { name: to });
+  // Fields follow the name, so one of two namesakes is renamed on its own.
+  if (!component.value || !from || sameName.length > 1)
+    return patch(index, { name: to });
 
-  if (!from || !to || from === to || !owner) return;
+  const reason = deck.renameVariable(component.value.node, from, to);
 
-  const subtree = deck.getNodeAsTree(owner.node);
-
-  if (!subtree) return;
-
-  const byNode = new Map<string, ComponentModel[]>();
-
-  for (const c of deck.currentComponents ?? []) {
-    const bucket = byNode.get(c.node);
-
-    if (bucket) bucket.push(c);
-    else byNode.set(c.node, [c]);
-  }
-
-  const scoped = flattenTree(subtree).flatMap(
-    (node) => byNode.get(node.id) ?? [],
-  );
-
-  for (const updated of renameAcross(scoped, from, to))
-    deck.updateStored(updated);
+  refusal.value = reason ? { index, reason } : undefined;
 }
 
 function remove(index: number) {

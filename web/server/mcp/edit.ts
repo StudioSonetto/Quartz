@@ -141,6 +141,12 @@ export function boxOf(
   };
 }
 
+export const merged = (...lists: ComponentRow[][]) => [
+  ...new Map(
+    lists.flat().map((row) => [componentKey(row.node, row.type), row]),
+  ).values(),
+];
+
 export const aiDeck = (loaded: LoadedDeck): ConnectorDeck => ({
   fonts: new Set(fontsIn(loaded.rows)),
   scope: deckScope(loaded),

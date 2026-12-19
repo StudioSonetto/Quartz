@@ -91,6 +91,11 @@ export function anyBound(
   return paths.some((path) => isBound(data, path));
 }
 
+const unusable = (name: string) =>
+  `"${name}" can't be a name; use letters, digits, _ and dots`;
+
+const isUsableName = (name: string) => variablesIn(`{{ ${name} }}`)[0] === name;
+
 function reaches(
   from: string,
   target: string,
@@ -136,6 +141,12 @@ export function variableProblems(
 
     if (BUILTINS.has(entry.name)) {
       problems.set(index, `"${entry.name}" is a built-in`);
+
+      return;
+    }
+
+    if (!isUsableName(entry.name)) {
+      problems.set(index, unusable(entry.name));
 
       return;
     }
@@ -302,12 +313,12 @@ const renameInStates = (
     ),
   }));
 
-export function renameAcross(
-  components: ComponentModel[],
+export function renameAcross<R extends DataRow>(
+  components: R[],
   from: string,
   to: string,
-): ComponentModel[] {
-  const changed: ComponentModel[] = [];
+): R[] {
+  const changed: R[] = [];
 
   for (const component of components) {
     let data = renameBinds(component.data, from, to);
@@ -346,4 +357,135 @@ export function variablesIn(source: string): string[] {
 
 export function usesVariable(source: string, name: string): boolean {
   return variablesIn(source).includes(name);
+}
+
+type DataRow = Pick<ComponentModel, "node" | "type" | "data">;
+
+export function declarationsIn(nodes: NodeModel[], rows: DataRow[]) {
+  const at = (slide: string, path: string) => `${slide}:${path}`;
+  const byPath = new Map(
+    nodes.map((node) => [at(node.slides, node.path), node]),
+  );
+  const declared = new Map<string, VariableDef[]>();
+
+  for (const row of rows)
+    if (row.type === "core.base" && Array.isArray(row.data.variables))
+      declared.set(row.node, row.data.variables);
+
+  function lineage(node: NodeModel) {
+    const line: NodeModel[] = [];
+
+    for (
+      let current: NodeModel | undefined = node;
+      current;
+      current = byPath.get(at(current.slides, parentPath(current.path)))
+    )
+      line.push(current);
+
+    return line;
+  }
+
+  return {
+    // Variables by level: the node's own, then each ancestor's.
+    chain: (node: NodeModel) =>
+      lineage(node).map(({ id }) => declared.get(id) ?? []),
+    declaring: (node: NodeModel, name: string) =>
+      lineage(node).find(({ id }) =>
+        declared.get(id)?.some((entry) => entry.name === name),
+      ),
+  };
+}
+
+const copiesOf = (nodes: NodeModel[], node: NodeModel) =>
+  node.reference
+    ? nodes.filter(
+        (other) =>
+          other.slides !== node.slides &&
+          other.reference === node.reference &&
+          other.type === node.type,
+      )
+    : [];
+
+export const baseCopies = (nodes: NodeModel[], node: NodeModel) =>
+  syncs(node, "core.base")
+    ? copiesOf(nodes, node).filter((other) => syncs(other, "core.base"))
+    : [];
+
+// Renames a variable declared on `node` and everything that follows it; with
+// no `to`, deletes it. Returns the changed rows, or why it can't.
+export function planName<R extends DataRow>(
+  nodes: NodeModel[],
+  rows: R[],
+  node: NodeModel,
+  name: string,
+  to: string | undefined,
+  label: (node: NodeModel) => string,
+): string | R[] {
+  const { declaring } = declarationsIn(nodes, rows);
+  const byId = new Map(nodes.map((entry) => [entry.id, entry]));
+  const homes = new Set(
+    [node, ...baseCopies(nodes, node)].map((entry) => entry.id),
+  );
+  const inside = nodes.filter((entry) =>
+    homes.has(declaring(entry, name)?.id ?? ""),
+  );
+  const ids = new Set(inside.map((entry) => entry.id));
+
+  if (to !== undefined) {
+    if (!isUsableName(to)) return unusable(to);
+    if (BUILTINS.has(to)) return `"${to}" is a built-in`;
+
+    const taken = inside
+      .map((entry) => declaring(entry, to))
+      .find((entry) => !!entry);
+
+    if (taken) return `${to} is already declared on ${label(taken)}`;
+  }
+
+  const edited = (list: VariableDef[] = []) =>
+    to === undefined
+      ? list.filter((entry) => entry.name !== name)
+      : list.map((entry) =>
+          entry.name === name ? { ...entry, name: to } : entry,
+        );
+  const own = rows.filter((row) => ids.has(row.node));
+  const next = own.map((row) =>
+    row.type === "core.base" && homes.has(row.node)
+      ? {
+          ...row,
+          data: { ...row.data, variables: edited(row.data.variables) },
+        }
+      : row,
+  );
+  const users = renameAcross(next, name, to ?? "");
+
+  if (to === undefined && users.length) {
+    const on = [...new Set(users.map((row) => row.node))];
+    const more = on.length > 10 ? ` and ${on.length - 10} more` : "";
+
+    return `${name} is still used on ${on.slice(0, 10).join(", ")}${more}; unbind those fields first`;
+  }
+
+  // A linked copy takes the new `{{ }}`, so it can't follow another variable.
+  const stray = users
+    .flatMap(({ node: user, type, data }) => {
+      const from = byId.get(user)!;
+
+      return copiesOf(nodes, from).filter(
+        (copy) => !ids.has(copy.id) && linkedData(type, from, copy, data),
+      );
+    })
+    .find((copy) => declaring(copy, name));
+
+  if (stray)
+    return `${label(stray)} is a linked copy that follows a different ${name}, so renaming this one would break it`;
+
+  const changed = new Map(
+    [...next.filter((row, i) => row !== own[i]), ...users].map((row) => [
+      componentKey(row.node, row.type),
+      row,
+    ]),
+  );
+
+  return [...changed.values()];
 }

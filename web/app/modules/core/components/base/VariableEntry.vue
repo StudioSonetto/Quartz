@@ -15,7 +15,7 @@
     </NodeComponentRow>
     <NodeComponentRow name="kind">
       <NodeComponentRowFieldSelect
-        :options="KINDS"
+        :options="VARIABLE_KINDS"
         :value="props.entry.kind"
         @update:value="
           (v: string) => emit('patch', { kind: v as VariableKind })
@@ -52,8 +52,6 @@
 </style>
 
 <script setup lang="ts">
-const KINDS: VariableKind[] = ["colour", "number", "string", "font"];
-
 const props = defineProps<{
   index: number;
   entry: VariableDef;

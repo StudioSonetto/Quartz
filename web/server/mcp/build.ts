@@ -1,4 +1,5 @@
 import type { ComponentRow } from "../utils/peers";
+import { merged } from "./edit";
 import {
   handlerProblem,
   planStates,
@@ -160,11 +161,7 @@ export function planTree(
     return { error: `${at}: ${problem.reason}` };
   }
 
-  const latest = new Map(
-    [...rows, ...write].map((row) => [componentKey(row.node, row.type), row]),
-  );
-
-  return { nodes, rows: [...latest.values()] };
+  return { nodes, rows: merged(rows, write) };
 }
 
 export function linkedRootMode(

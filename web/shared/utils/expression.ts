@@ -300,7 +300,7 @@ function parseSource(source: string): Ast | ParseError {
 
 export type Value = string | number | boolean;
 
-export type VariableKind = "colour" | "number" | "string" | "font";
+export type VariableKind = (typeof VARIABLE_KINDS)[number];
 
 export interface VariableDef {
   name: string;

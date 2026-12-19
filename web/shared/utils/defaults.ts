@@ -75,6 +75,8 @@ export const SLIDE_TRANSITION_KINDS = [
   "none",
 ] as const;
 
+export const VARIABLE_KINDS = ["colour", "number", "string", "font"] as const;
+
 export const SHAPE_KINDS = ["rect", "ellipse", "line", "polygon"] as const;
 
 export const CORNERS = ["tl", "tr", "br", "bl"] as const;

@@ -1,7 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ComponentRow } from "~~/server/utils/peers";
 import { planTree, type BuildNode } from "~~/server/mcp/build";
-import { planStates, readStates, type StateEdit } from "~~/server/mcp/states";
+import {
+  planStagger,
+  planStates,
+  readStates,
+  type StateEdit,
+} from "~~/server/mcp/states";
 import { node, registerCore } from "./coreTypes";
 
 const T = "core.transform";
@@ -82,6 +87,42 @@ describe("enter and hover from Claude", () => {
 
     expect(skipped[0]!.reason).toContain(reason);
     expect(write).toEqual([]);
+  });
+
+  it("staggers per slide, pushing later moves, and skips what can't", () => {
+    const all = [
+      ...nodes,
+      node("second", { type: "core.shape" }),
+      node("other", { type: "core.shape", slides: "s2" }),
+      node("plain", { type: "core.shape" }),
+      node("shut", { type: "core.shape", locked: true }),
+    ];
+    const stored = normaliseComponents(all, []);
+    const { write } = planStates(all, stored, [
+      { node: "card", enter: { delay: 200 } },
+      { node: "second", enter: {}, set: [big], timeline: moveAt(400) },
+      { node: "other", enter: {} },
+    ]);
+    const ids = ["card", "plain", "shut", "second", "other"];
+    const spaced = planStagger(all, [...stored, ...write], {
+      nodes: ids,
+      step: 100,
+    });
+
+    expect(
+      spaced.write.map(({ node, data }) => [
+        node,
+        data.stateKeys.map(({ t }: StateKey) => t),
+      ]),
+    ).toEqual([
+      ["card", [200, 600]],
+      ["second", [300, 700, 1100]],
+      ["other", [0, 400]],
+    ]);
+    expect(spaced.skipped).toEqual([
+      { node: "plain", reason: "has no enter to stagger" },
+      { node: "shut", reason: "locked in Quartz" },
+    ]);
   });
 
   const build = (item: BuildNode, grid = false) =>

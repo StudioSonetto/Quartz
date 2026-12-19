@@ -159,18 +159,6 @@ export function planStates(
   const write = new Map<string, ComponentRow>();
   const skipped: { node: string; reason: string }[] = [];
 
-  function copiesOf(node: NodeModel) {
-    if (!node.reference || !syncs(node, "core.base")) return [];
-
-    return nodes.filter(
-      (other) =>
-        other.slides !== node.slides &&
-        other.reference === node.reference &&
-        other.type === node.type &&
-        syncs(other, "core.base"),
-    );
-  }
-
   function plan(edit: StateEdit, draft: Map<string, ComponentRow>) {
     const { set = [], remove = [], timeline, enter, hover } = edit;
     const node = byId.get(edit.node);
@@ -315,7 +303,7 @@ export function planStates(
 
       const holders = [
         rowOf("core.base"),
-        ...[node, ...copiesOf(node)].flatMap(({ id }) => [
+        ...[node, ...baseCopies(nodes, node)].flatMap(({ id }) => [
           rowOf("core.event", id),
           rowOf("core.animation", id),
         ]),
@@ -358,4 +346,49 @@ export function planStates(
   }
 
   return { write: [...write.values()], skipped };
+}
+
+export function planStagger(
+  nodes: NodeModel[],
+  rows: ComponentRow[],
+  { nodes: ids, step }: { nodes: string[]; step: number },
+  paid: (type: NodeType) => boolean = () => false,
+) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const anims = new Map(
+    rows
+      .filter((row) => row.type === "core.animation")
+      .map((row) => [row.node, row]),
+  );
+  const skipped: { node: string; reason: string }[] = [];
+
+  const entering = [...new Set(ids)].flatMap((id) => {
+    const node = byId.get(id);
+    const row = anims.get(id);
+    const plan = readMoves(row?.data.stateKeys);
+    const reason = node ? lockReason(node, paid) : "not in this deck";
+
+    if (node && row && plan.enter && !reason)
+      return [{ slide: node.slides, row, plan, enter: plan.enter }];
+
+    skipped.push({ node: id, reason: reason ?? "has no enter to stagger" });
+
+    return [];
+  });
+
+  const groups = Map.groupBy(entering, ({ slide }) => slide);
+  const write = [...groups.values()].flatMap((group) => {
+    const enters = staggered(
+      group.map(({ enter }) => enter),
+      step,
+    );
+
+    return group.map(({ row, plan }, i): ComponentRow => {
+      const stateKeys = writeMoves(withEnter(plan, enters[i]!));
+
+      return { ...row, data: { ...row.data, stateKeys } };
+    });
+  });
+
+  return { write, skipped };
 }

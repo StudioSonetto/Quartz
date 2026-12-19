@@ -1916,8 +1916,10 @@ export const useDeckStore = defineStore("deck", () => {
     component: ComponentModel,
     located = locateNode(component.node),
   ) {
-    if (isNodeLocked(located?.node)) return;
+    if (!isNodeLocked(located?.node)) writeStored(component, located);
+  }
 
+  function writeStored(component: ComponentModel, located: Located | null) {
     writeComponentAt(
       located?.slideIndex ?? currentSlidesIndex.value,
       component,
@@ -1937,6 +1939,30 @@ export const useDeckStore = defineStore("deck", () => {
       if (data)
         writeComponentAt(slideIndex, { ...component, node: node.id, data });
     }
+  }
+
+  // Reaches locked nodes too: their look stays the same. Returns why it can't.
+  function renameVariable(id: string, from: string, to: string) {
+    const node = locateNode(id)?.node;
+
+    if (!node || isNodeLocked(node) || from === to) return;
+    if (node.reference && !allSlidesLoaded.value)
+      return "Still loading the deck — try again in a moment.";
+
+    const plan = planName(
+      [...trees.value.values()].flatMap((tree) => flattenTree(tree)),
+      [...components.value.values()].flat(),
+      node,
+      from,
+      to,
+      (entry) => entry.name,
+    );
+
+    if (typeof plan === "string") return plan;
+
+    history.transact("Rename variable", () => {
+      for (const row of plan) writeStored(row, locateNode(row.node));
+    });
   }
 
   function patchAnimation(
@@ -2152,6 +2178,7 @@ export const useDeckStore = defineStore("deck", () => {
     updateComponent,
     updateWithContent,
     updateStored,
+    renameVariable,
     addComponent,
     patchAnimation,
     animatedComponents,
