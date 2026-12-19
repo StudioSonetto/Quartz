@@ -73,4 +73,4 @@ These terms are governed by the laws of Australia. Disputes go to the courts of 
 
 ## Contact
 
-Questions about these terms: [yyc@soentto.com.au](mailto:yyc@soentto.com.au).
+Questions about these terms: [yyc@sonetto.com.au](mailto:yyc@sonetto.com.au).

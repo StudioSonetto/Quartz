@@ -82,4 +82,4 @@ If we make significant changes to this policy, we will tell you by email or in t
 
 ## Contact
 
-Privacy questions or requests: [yyc@soentto.com.au](mailto:yyc@soentto.com.au).
+Privacy questions or requests: [yyc@sonetto.com.au](mailto:yyc@sonetto.com.au).
