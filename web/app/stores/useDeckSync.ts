@@ -171,8 +171,16 @@ export const useDeckSync = defineStore("deck-sync", () => {
     flushing.value = true;
     status.value = "saving";
 
+    const unsent = splitPayload(
+      payload,
+      (id) => !!useDeckStore().getNodeById(id)?.reference,
+    );
+
     try {
-      await apiFetch("/api/nodes/save", { method: "POST", body: payload });
+      while (unsent.length) {
+        await apiFetch("/api/nodes/save", { method: "POST", body: unsent[0] });
+        unsent.shift();
+      }
 
       backoff = 0;
 
@@ -190,12 +198,15 @@ export const useDeckSync = defineStore("deck-sync", () => {
       if (!retryable) {
         status.value = "error";
 
+        restoreSnapshot(payloadKeys(unsent.slice(1)));
+        useAtelierStore().showNotice("Some changes couldn't be saved");
+
         if (hasPending.value) scheduleFlush();
 
         return;
       }
 
-      restoreSnapshot(snapshot);
+      restoreSnapshot(payloadKeys(unsent));
 
       status.value =
         typeof navigator !== "undefined" && navigator.onLine === false
@@ -223,19 +234,18 @@ export const useDeckSync = defineStore("deck-sync", () => {
     return true;
   }
 
-  function flushBeacon() {
-    if (typeof navigator === "undefined" || !navigator.sendBeacon) return;
-    if (!hasPending.value) return;
+  function flushBeacon(): boolean {
+    if (!hasPending.value) return true;
 
     const payload = buildPayloadFor(currentSnapshot());
 
-    if (isEmptyPayload(payload)) return;
+    if (isEmptyPayload(payload)) return true;
 
     const blob = new Blob([JSON.stringify(payload)], {
       type: "application/json",
     });
 
-    navigator.sendBeacon("/api/nodes/save", blob);
+    return navigator.sendBeacon("/api/nodes/save", blob);
   }
 
   function clearFlushed(snapshot: OutboxSnapshot) {
@@ -269,6 +279,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
   return {
     readOnly,
     status,
+    flushing,
     hasPending,
     isBusy,
     isOwnEcho: echoes.take,

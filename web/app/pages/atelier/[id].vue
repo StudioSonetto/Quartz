@@ -61,6 +61,9 @@ const flushOnHide = () => {
   if (document.visibilityState === "hidden") sync.flushBeacon();
 };
 const flushOnPageHide = () => sync.flushBeacon();
+const warnOnUnload = (event: BeforeUnloadEvent) => {
+  if (!sync.flushBeacon() || sync.flushing) event.preventDefault();
+};
 
 const id = useRoute().params.id as string;
 
@@ -104,6 +107,7 @@ onMounted(async () => {
 
   document.addEventListener("visibilitychange", flushOnHide);
   window.addEventListener("pagehide", flushOnPageHide);
+  window.addEventListener("beforeunload", warnOnUnload);
 
   deckRC = client
     .channel(`atelier:${id}:decks`, { config: { private: true } })
@@ -161,6 +165,7 @@ onUnmounted(() => {
 
   document.removeEventListener("visibilitychange", flushOnHide);
   window.removeEventListener("pagehide", flushOnPageHide);
+  window.removeEventListener("beforeunload", warnOnUnload);
 
   for (const rc of [deckRC, slidesRC]) if (rc) client.removeChannel(rc);
 

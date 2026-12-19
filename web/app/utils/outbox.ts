@@ -25,6 +25,70 @@ export function isEmptyPayload(payload: SavePayload): boolean {
   );
 }
 
+// Vercel refuses bodies over 4.5 MB; a character is at most 3 bytes.
+const MAX_CHARS = 1_000_000;
+
+const noChanges = (): SavePayload => ({
+  nodesToUpsert: [],
+  nodesToDelete: [],
+  componentsToUpsert: [],
+  componentsToDelete: [],
+});
+
+export function splitPayload(
+  payload: SavePayload,
+  isLinked: (node: string) => boolean,
+): SavePayload[] {
+  if (JSON.stringify(payload).length <= MAX_CHARS) return [payload];
+
+  const groups = new Map<string, ComponentModel[]>();
+
+  for (const component of payload.componentsToUpsert) {
+    const group = groups.get(component.node);
+
+    if (group) group.push(component);
+    else groups.set(component.node, [component]);
+  }
+
+  // A new linked node sent without its components pushes stale data to copies.
+  const linked = [...groups.keys()].filter(isLinked);
+  const first = {
+    ...payload,
+    componentsToUpsert: linked.flatMap((node) => groups.get(node)!),
+  };
+
+  for (const node of linked) groups.delete(node);
+
+  const parts = [first];
+  let size = JSON.stringify(first).length;
+
+  for (const group of groups.values()) {
+    const length = JSON.stringify(group).length;
+
+    if (size + length > MAX_CHARS && !isEmptyPayload(parts.at(-1)!)) {
+      parts.push(noChanges());
+      size = 0;
+    }
+
+    parts.at(-1)!.componentsToUpsert.push(...group);
+    size += length;
+  }
+
+  return parts;
+}
+
+export function payloadKeys(payloads: SavePayload[]): OutboxSnapshot {
+  const keys = (list: DeleteComponent[]) =>
+    list.map(({ node, type }) => componentKey(node, type));
+
+  return {
+    dirtyNodes: payloads.flatMap((p) => p.nodesToUpsert.map(({ id }) => id)),
+    deletedNodes: payloads.flatMap((p) => p.nodesToDelete),
+    dirtyComponents: payloads.flatMap((p) => keys(p.componentsToUpsert)),
+    deletedComponents: payloads.flatMap((p) => keys(p.componentsToDelete)),
+  };
+}
+
 export function buildSavePayload(
   snapshot: OutboxSnapshot,
   resolveNode: (id: string) => NodeModel | undefined,
