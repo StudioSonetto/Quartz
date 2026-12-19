@@ -89,6 +89,16 @@ describe("cleanSvg", () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
+  it("stays fast on input made to slow the checks down", async () => {
+    const spaces = " ".repeat(500_000);
+    const started = performance.now();
+
+    expect(await cleanSvg("<a".repeat(500_000))).toBeNull();
+    await cleanSvg(svg(`<style>url(${spaces}</style>`));
+
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
   it("empties css that hides urls behind escapes or image-set", async () => {
     const out = (await cleanSvg(
       svg(

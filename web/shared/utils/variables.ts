@@ -230,7 +230,7 @@ function printAst(ast: Ast, rename: (name: string) => string): string {
     case "number":
       return String(ast.value);
     case "string":
-      return `'${ast.value}'`;
+      return ast.value.includes("'") ? `"${ast.value}"` : `'${ast.value}'`;
     case "colour":
       return ast.value;
     case "name":

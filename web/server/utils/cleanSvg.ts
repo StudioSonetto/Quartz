@@ -21,11 +21,9 @@ function withinLimits(text: string) {
   let depth = 0;
   let elements = 0;
 
-  for (const [, close, , selfClose] of text.matchAll(
-    /<(\/?)([a-zA-Z][^\s/>]*)[^>]*?(\/?)>/g,
-  )) {
+  for (const [tag, close] of text.matchAll(/<(\/?)[a-zA-Z][^<>]*>/g)) {
     if (close) depth--;
-    else if (!selfClose) depth++;
+    else if (!tag.endsWith("/>")) depth++;
     if (!close && ++elements > MAX_ELEMENTS) return false;
     if (depth > MAX_DEPTH) return false;
   }
@@ -38,7 +36,9 @@ const cleanCss = (css: string) =>
     ? ""
     : css
         .replace(/@import[^;]*;?/gi, "")
-        .replace(/url\(\s*(?!['"]?\s*#)[^)]*\)/gi, "none");
+        .replace(/url\(([^)]*)\)?/gi, (url, target: string) =>
+          /^['"]?\s*#/.test(target.trim()) ? url : "none",
+        );
 
 const INERT_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,/i;
 
