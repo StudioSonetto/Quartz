@@ -100,28 +100,20 @@ export const useDeckStore = defineStore("deck", () => {
     componentsAt(currentSlidesIndex.value),
   );
 
-  const slideOfNode = computed(() => {
-    const index = new Map<string, string>();
+  const nodeIndex = computed(() => {
+    const index = new Map<string, Tree>();
 
-    for (const [slideId, tree] of trees.value) {
+    for (const tree of trees.value.values()) {
       if (tree?.id)
-        for (const node of flattenTree(tree)) index.set(node.id, slideId);
+        for (const node of flattenTree(tree)) index.set(node.id, node);
     }
 
     return index;
   });
 
-  const componentIndex = computed(() => {
-    const index = new Map<string, ComponentModel>();
-
-    for (const component of currentComponents.value ?? []) {
-      const key = componentKey(component.node, component.type);
-
-      if (!index.has(key)) index.set(key, component);
-    }
-
-    return index;
-  });
+  const componentIndex = computed(() =>
+    indexComponents(currentComponents.value ?? []),
+  );
 
   const animationVersion = ref(0);
   const baseVersion = ref(0);
@@ -419,15 +411,13 @@ export const useDeckStore = defineStore("deck", () => {
   // `parallelLoad` resolves out of order, so mid-load these maps hold gaps.
 
   function getNodeById(id: string): NodeModel | undefined {
-    for (const tree of trees.value.values()) {
-      if (!tree?.id) continue;
-      const found = flattenTree(tree).find((n) => n.id === id);
-      if (found) {
-        const { children, parent, ...node } = found;
-        return node;
-      }
-    }
-    return undefined;
+    const found = nodeIndex.value.get(id);
+
+    if (!found) return;
+
+    const { children, parent, ...node } = found;
+
+    return node;
   }
 
   function getComponent(
@@ -1093,12 +1083,9 @@ export const useDeckStore = defineStore("deck", () => {
           !trees.value.get(id)?.id &&
           !slidesInLoading.value.has(id),
       );
-    const batches = [];
-
-    while (ids.length) batches.push(ids.splice(0, SLIDES_PER_LOAD));
 
     await Promise.all(
-      batches.map(async (batch) => {
+      chunked(ids, SLIDES_PER_LOAD).map(async (batch) => {
         for (const id of batch) slidesInLoading.value.add(id);
 
         try {
@@ -1214,59 +1201,82 @@ export const useDeckStore = defineStore("deck", () => {
     at: { x: number; y: number },
     parentId = currentTree.value?.id,
   ): string | undefined {
-    if (!parentId) return;
+    const parent = parentId && getNodeAsTree(parentId);
 
-    const end = history.begin("Import SVG");
+    if (!parent || !canContain(parent.type, "core.group")) return;
 
-    const shapeAt = (item: PlanShape, parent: string) => {
-      const id = createNode(item.name, "core.shape", {
-        parentId: parent,
-        position: { x: at.x + item.box.x, y: at.y + item.box.y },
-        seed: true,
-      });
+    const nodes: NodeModel[] = [];
+    const rows: ComponentModel[] = [];
 
-      if (!id) return;
-
-      const size = {
-        width: Math.max(1, item.box.width),
-        height: Math.max(1, item.box.height),
+    const add = (
+      item: PlanGroup | PlanShape,
+      path: string,
+      sort_order: number,
+    ): string => {
+      const id = crypto.randomUUID();
+      const type = item.kind === "group" ? "core.group" : "core.shape";
+      const node: NodeModel = {
+        id,
+        slides: parent.slides,
+        name: item.name,
+        path: childPath(path, id),
+        type,
+        reference: null,
+        unsynced: null,
+        locked: false,
+        sort_order,
       };
-      const placed = getComponent(id, "core.transform");
-      const look = getComponent(id, "core.shape");
+      const defaults = buildDefaultComponents(id, type);
 
-      if (placed)
-        updateComponent(withData(placed, { size, opacity: item.opacity }));
-      if (look) updateComponent(withData(look, item.shape));
+      nodes.push(node);
+
+      if (item.kind === "group") {
+        rows.push(...defaults);
+        item.children.forEach((child, i) => add(child, node.path, i));
+
+        return id;
+      }
+
+      const { box, opacity, shape } = item;
+
+      for (const row of defaults) {
+        if (row.type === "core.transform")
+          Object.assign(row.data, {
+            position: {
+              ...row.data.position,
+              x: at.x + box.x,
+              y: at.y + box.y,
+            },
+            size: {
+              width: Math.max(1, box.width),
+              height: Math.max(1, box.height),
+            },
+            opacity,
+          });
+        else if (row.type === "core.shape") Object.assign(row.data, shape);
+      }
+
+      rows.push(...defaults);
+
       if (item.path)
-        updateComponent({
+        rows.push({
           node: id,
           type: "core.path",
           data: item.path,
         } as ComponentModel);
-    };
-
-    const groupAt = (group: PlanGroup, parent: string) => {
-      const id = createNode(group.name, "core.group", {
-        parentId: parent,
-        position: { x: 0, y: 0 },
-        seed: true,
-      });
-
-      if (!id) return;
-
-      for (const child of group.children)
-        if (child.kind === "group") groupAt(child, id);
-        else shapeAt(child, id);
 
       return id;
     };
+
+    const end = history.begin("Import SVG");
 
     try {
-      const id = groupAt(plan.root, parentId);
+      const rootId = add(plan.root, ROOT_PATH, 0);
 
-      if (id) selectedNodeIds.value = [id];
+      insertClone({ nodes, components: rows, rootId }, parent.path);
+      selectNodes([rootId]);
 
-      return id;
+      return rootId;
     } finally {
       end();
     }
@@ -2174,7 +2184,7 @@ export const useDeckStore = defineStore("deck", () => {
     componentIndex,
     removeComponent,
     applyRemote,
-    slideOfNode,
+    nodeIndex,
     nextSlides,
     prevSlides,
   };

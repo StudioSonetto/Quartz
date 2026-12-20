@@ -170,10 +170,10 @@ export default defineEventHandler(async (event) => {
       return stored && stored.locked !== node.locked;
     });
 
-    if (nodesToUpsert.length) {
+    for (const batch of chunked(nodesToUpsert, ROWS_PER_INSERT)) {
       const written = await tx
         .insert(nodes)
-        .values(nodesToUpsert)
+        .values(batch)
         .onConflictDoUpdate({
           target: nodes.id,
           set: {
@@ -190,12 +190,12 @@ export default defineEventHandler(async (event) => {
         })
         .returning({ id: nodes.id });
 
-      if (written.length !== nodesToUpsert.length)
+      if (written.length !== batch.length)
         throw createError({ statusCode: 403 });
-
-      if (lockedModules.length)
-        await requireAllowance(tx, deckIds, lockedModules);
     }
+
+    if (lockedModules.length)
+      await requireAllowance(tx, deckIds, lockedModules);
 
     for (const node of nodesToDelete) {
       await tx

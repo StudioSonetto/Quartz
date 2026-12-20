@@ -60,9 +60,9 @@ export async function copyDeck(
         })),
       );
 
-    if (sourceNodes.length)
+    for (const batch of chunked(sourceNodes, ROWS_PER_INSERT))
       await tx.insert(nodes).values(
-        sourceNodes.map((n) => ({
+        batch.map((n) => ({
           ...n,
           id: nodeIds.get(n.id)!,
           slides: slideIds.get(n.slides)!,
@@ -70,12 +70,10 @@ export async function copyDeck(
         })),
       );
 
-    if (sourceComponents.length)
+    for (const batch of chunked(sourceComponents, ROWS_PER_INSERT))
       await tx
         .insert(components)
-        .values(
-          sourceComponents.map((c) => ({ ...c, node: nodeIds.get(c.node)! })),
-        );
+        .values(batch.map((c) => ({ ...c, node: nodeIds.get(c.node)! })));
 
     return deck;
   });

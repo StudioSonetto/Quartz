@@ -89,6 +89,18 @@ export function payloadKeys(payloads: SavePayload[]): OutboxSnapshot {
   };
 }
 
+export function indexComponents(components: ComponentModel[]) {
+  const index = new Map<string, ComponentModel>();
+
+  for (const component of components) {
+    const key = componentKey(component.node, component.type);
+
+    if (!index.has(key)) index.set(key, component);
+  }
+
+  return index;
+}
+
 export function buildSavePayload(
   snapshot: OutboxSnapshot,
   resolveNode: (id: string) => NodeModel | undefined,

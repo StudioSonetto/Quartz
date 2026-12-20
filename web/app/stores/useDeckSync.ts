@@ -40,7 +40,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
   }
 
   function staleSlideOf(node: string) {
-    const slide = useDeckStore().slideOfNode.get(node);
+    const slide = useDeckStore().nodeIndex.get(node)?.slides;
 
     if (slide) useStaleSnapshots().slides.add(slide);
   }
@@ -123,14 +123,12 @@ export const useDeckSync = defineStore("deck-sync", () => {
 
   function buildPayloadFor(snapshot: OutboxSnapshot) {
     const store = useDeckStore();
+    const rows = indexComponents([...store.components.values()].flat());
 
     return buildSavePayload(
       snapshot,
       (id) => store.getNodeById(id),
-      (key) => {
-        const { node, type } = parseComponentKey(key);
-        return store.getComponent(node, type);
-      },
+      (key) => rows.get(key),
     );
   }
 
@@ -173,7 +171,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
 
     const unsent = splitPayload(
       payload,
-      (id) => !!useDeckStore().getNodeById(id)?.reference,
+      (id) => !!useDeckStore().nodeIndex.get(id)?.reference,
     );
 
     try {

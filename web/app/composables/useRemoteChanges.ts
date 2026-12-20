@@ -20,7 +20,7 @@ export function useRemoteChanges(deckId: string) {
     }
 
     const known = (node: string) =>
-      store.slideOfNode.get(node) ?? inserted.get(node);
+      store.nodeIndex.get(node)?.slides ?? inserted.get(node);
     const picked = pickRemote(
       rows,
       known,
