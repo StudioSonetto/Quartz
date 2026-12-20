@@ -2,6 +2,8 @@ import type { FetchError } from "ofetch";
 
 // Too big but don't know really how to split it up cleanly lmao.
 
+const SLIDES_PER_LOAD = 10;
+
 const TODAY = new Date().toISOString().slice(0, 10);
 
 export const useDeckStore = defineStore("deck", () => {
@@ -672,10 +674,6 @@ export const useDeckStore = defineStore("deck", () => {
     }
   }
 
-  async function fetchSlides(deck: string, index: number) {
-    return apiFetch<SlidesModel>("/api/slides", { query: { deck, index } });
-  }
-
   type CreatedSlide = SlidesModel & { root?: string };
 
   const pendingCreates = new Map<string, Promise<unknown>>();
@@ -1001,16 +999,11 @@ export const useDeckStore = defineStore("deck", () => {
   let loads = 0;
   let converted: ComponentModel[] = [];
 
-  // Saving a converted node marks its linked copies converted too, so every
-  // slide being loaded has to arrive first.
-  async function fetchAllNodes(
-    index: number = currentSlidesIndex.value,
-    deck?: string,
-  ) {
+  async function loadSlides(ids: string[]) {
     loads++;
 
     try {
-      return await loadNodes(index, deck);
+      await loadRows(ids);
     } finally {
       if (!--loads) {
         for (const c of converted) sync.enqueueComponent(c.node, c.type);
@@ -1020,50 +1013,59 @@ export const useDeckStore = defineStore("deck", () => {
     }
   }
 
-  async function loadNodes(index: number, deck?: string) {
-    const id = deck
-      ? (await fetchSlides(deck, index))?.id
-      : slides.value?.[index]?.id;
+  async function fetchAllNodes(index = currentSlidesIndex.value) {
+    const slide = slides.value[index];
 
-    if (!id) return [];
+    if (slide) await loadSlides([slide.id]);
+  }
 
-    await pendingCreates.get(id)?.catch(() => {});
+  async function loadRows(ids: string[]) {
+    await Promise.all(ids.map((id) => pendingCreates.get(id)?.catch(() => {})));
 
-    if (!slides.value.some((s) => s.id === id)) return [];
+    const wanted = slides.value.filter((s) => ids.includes(s.id));
 
-    const [data, fetchedComponents] = await Promise.all([
-      apiFetch<NodeModel[]>("/api/nodes", { query: { slides: id } }),
-      apiFetch<ComponentModel[]>("/api/components", { query: { slides: id } }),
-    ]);
+    if (!wanted.length) return;
 
-    if (data) {
-      if (!slides.value.some((s) => s.id === id)) return [];
+    const { nodes, rows } = await apiFetch(
+      `/api/decks/${wanted[0]!.deck}/rows`,
+      { query: { slide: wanted.map((s) => s.id) } },
+    );
+    const missing = slides.value.filter(
+      (s) => ids.includes(s.id) && !trees.value.get(s.id)?.id,
+    );
 
-      const { tree, relocated } = storeSlide(id, data, fetchedComponents ?? []);
+    converted.push(...storeSlides(missing, nodes, rows));
+  }
 
-      // Nothing else rewrites a migrated row, so an unsaved migration is lost
-      // on the next load.
-      converted.push(...relocated);
+  function storeSlides(
+    stored: SlidesModel[],
+    nodes: NodeModel[],
+    rows: (ComponentModel & { slide: string })[],
+  ) {
+    const nodesBySlide = Map.groupBy(nodes, (n) => n.slides);
+    const rowsBySlide = Map.groupBy(rows, (row) => row.slide);
 
-      return tree.children;
-    }
-    return [];
+    return stored.flatMap(({ id }) =>
+      storeSlide(
+        id,
+        nodesBySlide.get(id) ?? [],
+        rowsBySlide.get(id)?.map(({ slide: _, ...row }) => row) ?? [],
+      ),
+    );
   }
 
   function storeSlide(id: string, data: NodeModel[], raw: ComponentModel[]) {
     const relocated: ComponentModel[] = [];
     const slideComponents = normaliseComponents(data, raw, relocated);
-    const tree = buildTree(data);
 
     components.value.set(id, slideComponents);
-    trees.value.set(id, tree);
+    trees.value.set(id, buildTree(data));
 
     ensureFonts(fontsInComponents(slideComponents));
 
-    return { tree, relocated };
+    return relocated;
   }
 
-  // Visitors can't save, so nothing is queued.
   async function loadPublicDeck(id: string, pass?: string) {
     const deck = await apiFetch(`/api/public/decks/${id}`, {
       headers: pass ? { Authorization: `Bearer ${pass}` } : undefined,
@@ -1071,19 +1073,10 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (openedDeck.value !== id) return;
 
-    const nodesBySlide = Map.groupBy(deck.nodes, (n) => n.slides);
-    const componentsBySlide = Map.groupBy(deck.components, (c) => c.slide);
-
     visitor.value = true;
 
     setSlides(deck.slides);
-
-    for (const { id: slide } of deck.slides)
-      storeSlide(
-        slide,
-        nodesBySlide.get(slide) ?? [],
-        componentsBySlide.get(slide) ?? [],
-      );
+    storeSlides(deck.slides, deck.nodes, deck.components);
 
     deckTitle.value = deck.title;
     isDeckPublic.value = true;
@@ -1091,30 +1084,27 @@ export const useDeckStore = defineStore("deck", () => {
     await useAssetsStore().setSignedUrls(id, deck.assets);
   }
 
-  async function fetchNodeComponents(node: string) {
-    return apiFetch<ComponentModel[]>(`/api/components/${node}`);
-  }
-
   async function parallelLoad() {
-    if (slidesInLoading.value.size >= slides.value.length) return;
-    const slidesToLoad = slides.value
-      .map((_, index) => index)
+    const ids = slides.value
+      .map((s) => s.id)
       .filter(
-        (index) =>
-          index !== currentSlidesIndex.value &&
-          !trees.value.get(slides.value[index]!.id)?.id &&
-          !slidesInLoading.value.has(slides.value[index]!.id),
+        (id) =>
+          id !== currentSlides.value?.id &&
+          !trees.value.get(id)?.id &&
+          !slidesInLoading.value.has(id),
       );
-    await Promise.all(
-      slidesToLoad.map(async (index) => {
-        const id = slides.value[index]?.id;
-        if (!id) return;
+    const batches = [];
 
-        slidesInLoading.value.add(id);
+    while (ids.length) batches.push(ids.splice(0, SLIDES_PER_LOAD));
+
+    await Promise.all(
+      batches.map(async (batch) => {
+        for (const id of batch) slidesInLoading.value.add(id);
+
         try {
-          await fetchAllNodes(index);
+          await loadSlides(batch);
         } finally {
-          slidesInLoading.value.delete(id);
+          for (const id of batch) slidesInLoading.value.delete(id);
         }
       }),
     );
@@ -2151,7 +2141,6 @@ export const useDeckStore = defineStore("deck", () => {
     deleteDeck,
     updateDeckTitle,
     fetchAllSlides,
-    fetchSlides,
     insertNewSlides,
     applySlideOrder,
     deleteSlides,
@@ -2160,7 +2149,6 @@ export const useDeckStore = defineStore("deck", () => {
     pasteSlide,
     reorderSlides,
     fetchAllNodes,
-    fetchNodeComponents,
     createNode,
     importPlan,
     updateNode,

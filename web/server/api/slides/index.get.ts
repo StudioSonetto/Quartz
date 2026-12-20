@@ -1,22 +1,11 @@
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "~~/server/db";
 import { slides } from "~~/server/db/schema";
 
 export default defineEventHandler(async (event) => {
-  const query = getQuery(event);
-  const deck = query.deck as string;
-  const index = query.index !== undefined ? Number(query.index) : undefined;
+  const { deck } = getQuery(event) as { deck: string };
 
   await requireDeckReader(event, () => deckTarget(deck));
-
-  if (index !== undefined) {
-    const [slide] = await db
-      .select()
-      .from(slides)
-      .where(and(eq(slides.deck, deck), eq(slides.index, index)));
-    if (!slide) throw createError({ statusCode: 404 });
-    return slide;
-  }
 
   return db
     .select()

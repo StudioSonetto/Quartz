@@ -144,7 +144,13 @@ onMounted(async () => {
         schema: "public",
         table: "slides",
       },
-      () => fetchAllSlides(id),
+      (payload) => {
+        const gone = (payload.old as { id?: string })?.id;
+
+        if (gone && !slides.value.some((s) => s.id === gone)) return;
+
+        fetchAllSlides(id);
+      },
     )
     .subscribe();
 });

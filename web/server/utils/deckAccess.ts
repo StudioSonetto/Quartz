@@ -2,7 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { H3Event } from "h3";
 import { db } from "~~/server/db";
-import { decks, nodes, slides } from "~~/server/db/schema";
+import { decks, slides } from "~~/server/db/schema";
 
 type Target = { deck: string; owner: string };
 
@@ -21,15 +21,6 @@ export const slideTarget = (id: string) =>
     .from(slides)
     .innerJoin(decks, eq(slides.deck, decks.id))
     .where(eq(slides.id, id))
-    .then(([row]) => row);
-
-export const nodeTarget = (id: string) =>
-  db
-    .select(deckOwnerColumns)
-    .from(nodes)
-    .innerJoin(slides, eq(nodes.slides, slides.id))
-    .innerJoin(decks, eq(slides.deck, decks.id))
-    .where(eq(nodes.id, id))
     .then(([row]) => row);
 
 // 404, not 403: don't reveal that other users' decks exist.

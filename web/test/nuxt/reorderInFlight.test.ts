@@ -6,7 +6,7 @@ const hoisted = vi.hoisted(() => {
   const calls: Array<{ url: string; body: any; resolve: () => void }> = [];
   const fetchMock = (url: string, opts: any) => {
     let resolve!: () => void;
-    const p = new Promise<void>((r) => (resolve = () => r()));
+    const p = new Promise((r) => (resolve = () => r({ nodes: [], rows: [] })));
     calls.push({ url, body: opts?.body, resolve });
     return p;
   };
