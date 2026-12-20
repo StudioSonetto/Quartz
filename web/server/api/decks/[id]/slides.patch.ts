@@ -15,27 +15,34 @@ export default defineEventHandler(async (event) => {
 
   await requireDeckOwner(deck, user.id);
 
-  const existing = await db.select().from(slides).where(eq(slides.deck, deck));
+  const existing = await db.transaction(async (tx) => {
+    await lockDeck(tx, deck);
 
-  const check = checkSlideOrder(
-    existing.map((s) => s.id),
-    order,
-  );
+    const existing = await tx
+      .select()
+      .from(slides)
+      .where(eq(slides.deck, deck));
 
-  if (!check.ok) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: `Invalid slide order (${check.reason})`,
-    });
-  }
+    const check = checkSlideOrder(
+      existing.map((s) => s.id),
+      order,
+    );
 
-  await db.transaction(async (tx) => {
+    if (!check.ok) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: `Invalid slide order (${check.reason})`,
+      });
+    }
+
     for (const [i, id] of order.entries()) {
       await tx
         .update(slides)
         .set({ index: i })
         .where(and(eq(slides.id, id), eq(slides.deck, deck)));
     }
+
+    return existing;
   });
 
   // Build the response from the rows already fetched rather than selecting

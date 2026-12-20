@@ -2,20 +2,20 @@ import { asc, eq, getColumns } from "drizzle-orm";
 import { db } from "~~/server/db";
 import { components, nodes, slides } from "~~/server/db/schema";
 
-export async function deckRows(deck: string) {
+export async function deckRows(deck: string, tx: Pick<Tx, "select"> = db) {
   const [deckSlides, deckNodes, rows] = await Promise.all([
-    db
+    tx
       .select()
       .from(slides)
       .where(eq(slides.deck, deck))
       .orderBy(asc(slides.index)),
-    db
+    tx
       .select(getColumns(nodes))
       .from(nodes)
       .innerJoin(slides, eq(nodes.slides, slides.id))
       .where(eq(slides.deck, deck))
       .orderBy(asc(nodes.path)),
-    db
+    tx
       .select({
         node: components.node,
         type: components.type,

@@ -1,15 +1,11 @@
 import { and, count, eq, gt, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { db } from "~~/server/db";
-import { decks, slides } from "~~/server/db/schema";
+import { slides } from "~~/server/db/schema";
 
 export async function deleteSlide(event: H3Event, deck: string, id: string) {
   await db.transaction(async (tx) => {
-    await tx
-      .select({ id: decks.id })
-      .from(decks)
-      .where(eq(decks.id, deck))
-      .for("update");
+    await lockDeck(tx, deck);
 
     const [total] = await tx
       .select({ value: count() })

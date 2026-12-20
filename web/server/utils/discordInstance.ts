@@ -9,11 +9,11 @@ const cache = new Map<
 // null means Discord could not be asked; [] means the activity has ended.
 export function instanceUsers(
   instanceId: string,
-  { fresh = false } = {},
+  { maxAge = TTL } = {},
 ): Promise<string[] | null> {
   const hit = cache.get(instanceId);
 
-  if (!fresh && hit && Date.now() - hit.at < TTL) return hit.users;
+  if (hit && Date.now() - hit.at < maxAge) return hit.users;
 
   const config = useRuntimeConfig();
 

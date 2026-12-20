@@ -105,7 +105,7 @@ export default defineEventHandler(async (event) => {
       : [],
     foreignNodeIds.length
       ? db
-          .select({ id: nodes.id })
+          .select({ id: nodes.id, deck: slides.deck })
           .from(nodes)
           .innerJoin(slides, eq(nodes.slides, slides.id))
           .innerJoin(decks, eq(slides.deck, decks.id))
@@ -128,7 +128,16 @@ export default defineEventHandler(async (event) => {
   )
     throw createError({ statusCode: 403 });
 
+  const deckIds = [
+    ...new Set([...ownedSlides, ...ownedNodes].map((row) => row.deck)),
+  ];
+
   await db.transaction(async (tx) => {
+    await tx
+      .update(decks)
+      .set({ last_modified: new Date() })
+      .where(inArray(decks.id, deckIds));
+
     const keyedUpserts = nodesToUpsert.filter((node) => !!node.reference);
     const storedNodes = new Map<string, { name: string; locked: boolean }>();
 
@@ -185,11 +194,7 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 403 });
 
       if (lockedModules.length)
-        await requireAllowance(
-          tx,
-          [...new Set(ownedSlides.map((s) => s.deck))],
-          lockedModules,
-        );
+        await requireAllowance(tx, deckIds, lockedModules);
     }
 
     for (const node of nodesToDelete) {

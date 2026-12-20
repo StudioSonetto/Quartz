@@ -708,19 +708,12 @@ export const useDeckStore = defineStore("deck", () => {
         { id, deck, index: slides.value.length },
       ];
 
-    const created = createsDone.then(() => {
-      const index = slides.value.findIndex((s) => s.id === id);
-
-      return apiFetch<CreatedSlide>("/api/slides", {
+    const created = createsDone.then(() =>
+      apiFetch<CreatedSlide>("/api/slides", {
         method: "POST",
-        body: {
-          deck,
-          index: index === -1 ? slides.value.length : index,
-          id,
-          root,
-        },
-      });
-    });
+        body: { deck, id, root },
+      }),
+    );
 
     pendingCreates.set(id, created);
     createsDone = created.catch(() => {});

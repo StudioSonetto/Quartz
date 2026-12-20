@@ -1,7 +1,15 @@
+import { eq } from "drizzle-orm";
 import { db } from "~~/server/db";
 import { decks, nodes, slides } from "~~/server/db/schema";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export const lockDeck = (tx: Tx, deck: string) =>
+  tx
+    .select({ id: decks.id })
+    .from(decks)
+    .where(eq(decks.id, deck))
+    .for("update");
 
 export async function insertBlankSlide(
   tx: Tx,

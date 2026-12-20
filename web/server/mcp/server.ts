@@ -8,7 +8,7 @@ import { db } from "~~/server/db";
 import { components, decks, nodes, slides } from "~~/server/db/schema";
 import { APP_URI, registerDeckApp } from "./app";
 import { linkedRootMode, planTree, type BuildNode } from "./build";
-import { loadDeck, loadForEdit, ownedDeck } from "./deck";
+import { loadDeck, loadForEdit, lockAndLoad, ownedDeck } from "./deck";
 import { clearChildren, withPeers } from "./derived";
 import { outline, planText } from "./deckText";
 import {
@@ -88,6 +88,11 @@ const stateName = z.string().trim().min(1).max(32);
 const touch = (tx: Pick<Tx, "update">, deck: string) =>
   tx.update(decks).set({ last_modified: new Date() }).where(eq(decks.id, deck));
 
+const inTx =
+  <A, R>(run: (tx: Tx, args: A) => Promise<R>) =>
+  (args: A) =>
+    db.transaction((tx) => run(tx, args));
+
 const setsLayout = (edit: Edit) =>
   edit.component === "core.layout" &&
   editedFields(edit).some((field) => field !== "background");
@@ -142,6 +147,7 @@ async function writeFields(
 }
 
 async function saveFields(
+  tx: Tx,
   loaded: Awaited<ReturnType<typeof loadForEdit>>,
   write: ComponentRow[],
   edits: Edit[] = [],
@@ -151,14 +157,12 @@ async function saveFields(
 
   const converted = convertedFor(write, loaded.nodes, loaded.relocated);
 
-  await db.transaction(async (tx) => {
-    await writeFields(tx, loaded.nodes, edits, write, cleared, converted);
-    await touch(tx, loaded.deck.id);
-  });
+  await writeFields(tx, loaded.nodes, edits, write, cleared, converted);
+  await touch(tx, loaded.deck.id);
 }
 
-async function lockedTypes(userId: string, types: string[]) {
-  const locked = await lockedModulesIn(userId, types);
+async function lockedTypes(userId: string, types: string[], tx?: Tx) {
+  const locked = await lockedModulesIn(userId, types, tx);
 
   return (type: NodeType) => locked.includes(moduleOf(type));
 }
@@ -412,52 +416,48 @@ export function buildServer(event: H3Event, userId: string) {
         .min(1),
     },
     async ({ deck, at, slides: wanted }) => {
-      const [loaded, paid] = await Promise.all([
-        loadDeck(userId, deck),
-        lockedTypes(
-          userId,
-          wanted.flatMap((slide) => typesIn(slide.nodes)),
-        ),
-      ]);
-      const start = Math.min(at ?? loaded.slides.length, loaded.slides.length);
-      const known = aiDeck(loaded);
-      const rootMode = linkedRootMode(
-        loaded.nodes,
-        loaded.rows,
-        slideIndexOf(loaded.slides),
+      const paid = await lockedTypes(
+        userId,
+        wanted.flatMap((slide) => typesIn(slide.nodes)),
       );
-
-      const planned = wanted.map((slide, i) => {
-        const id = crypto.randomUUID();
-        const root = crypto.randomUUID();
-        const layout = slide.layout ?? {};
-        const layoutError = checkAiPatch("core.group", "core.layout", layout);
-
-        if (layoutError) refuse(`slides[${i}].layout: ${layoutError}`);
-
-        const plan = planOrRefuse(
-          {
-            path: ROOT_PATH,
-            type: "core.group",
-            slides: id,
-            nextOrder: 0,
-            grid: (layout.mode ?? rootMode) === "grid",
-          },
-          slide.nodes,
-          paid,
-          `slides[${i}].nodes`,
-          known,
+      const added = await db.transaction(async (tx) => {
+        const loaded = await lockAndLoad(tx, userId, deck);
+        const start = Math.min(
+          at ?? loaded.slides.length,
+          loaded.slides.length,
+        );
+        const known = aiDeck(loaded);
+        const rootMode = linkedRootMode(
+          loaded.nodes,
+          loaded.rows,
+          slideIndexOf(loaded.slides),
         );
 
-        return { id, root, layout, ...plan };
-      });
+        const planned = wanted.map((slide, i) => {
+          const id = crypto.randomUUID();
+          const root = crypto.randomUUID();
+          const layout = slide.layout ?? {};
+          const layoutError = checkAiPatch("core.group", "core.layout", layout);
 
-      await db.transaction(async (tx) => {
-        await tx
-          .select({ id: decks.id })
-          .from(decks)
-          .where(eq(decks.id, deck))
-          .for("update");
+          if (layoutError) refuse(`slides[${i}].layout: ${layoutError}`);
+
+          const plan = planOrRefuse(
+            {
+              path: ROOT_PATH,
+              type: "core.group",
+              slides: id,
+              nextOrder: 0,
+              grid: (layout.mode ?? rootMode) === "grid",
+            },
+            slide.nodes,
+            paid,
+            `slides[${i}].nodes`,
+            known,
+          );
+
+          return { id, root, layout, ...plan };
+        });
+
         await tx
           .update(slides)
           .set({ index: sql`${slides.index} + ${wanted.length}` })
@@ -498,14 +498,11 @@ export function buildServer(event: H3Event, userId: string) {
         }
 
         await touch(tx, deck);
+
+        return planned.map((_, i) => start + i);
       });
 
-      return readDeck(
-        event,
-        userId,
-        deck,
-        planned.map((_, i) => start + i),
-      );
+      return readDeck(event, userId, deck, added);
     },
   );
 
@@ -532,11 +529,9 @@ export function buildServer(event: H3Event, userId: string) {
       parent: z.string().uuid().describe("the node to add into"),
       nodes: z.array(buildNodes).min(1),
     },
-    async ({ deck, parent, nodes: wanted }) => {
-      const [loaded, paid] = await Promise.all([
-        loadDeck(userId, deck),
-        lockedTypes(userId, typesIn(wanted)),
-      ]);
+    inTx(async (tx, { deck, parent, nodes: wanted }) => {
+      const loaded = await lockAndLoad(tx, userId, deck);
+      const paid = await lockedTypes(userId, typesIn(wanted), tx);
       const into =
         loaded.nodes.find((node) => node.id === parent) ??
         refuse("That parent isn't in this deck");
@@ -567,18 +562,16 @@ export function buildServer(event: H3Event, userId: string) {
         aiDeck(loaded),
       );
 
-      await db.transaction(async (tx) => {
-        await tx.insert(nodes).values(created);
-        await writeWithPeers(tx, rows, NO_PEERS);
-        await touch(tx, deck);
-      });
+      await tx.insert(nodes).values(created);
+      await writeWithPeers(tx, rows, NO_PEERS);
+      await touch(tx, deck);
 
       return {
         added: created
           .filter((node) => parentPath(node.path) === into.path)
           .map((node) => node.id),
       };
-    },
+    }),
   );
 
   tool(
@@ -601,9 +594,9 @@ export function buildServer(event: H3Event, userId: string) {
         )
         .min(1),
     },
-    async ({ deck, edits }) => {
-      const loaded = await loadForEdit(userId, deck);
-      const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+    inTx(async (tx, { deck, edits }) => {
+      const loaded = await loadForEdit(tx, userId, deck);
+      const paid = await lockedTypes(userId, typesOf(loaded.nodes), tx);
       const flat = edits.flatMap((edit) =>
         asEdits(edit.node, edit.components, edit.bind),
       );
@@ -615,10 +608,10 @@ export function buildServer(event: H3Event, userId: string) {
         aiDeck(loaded),
       );
 
-      await saveFields(loaded, write, flat, cleared);
+      await saveFields(tx, loaded, write, flat, cleared);
 
       return { written: write.length, skipped };
-    },
+    }),
   );
 
   tool(
@@ -703,9 +696,9 @@ export function buildServer(event: H3Event, userId: string) {
           "spaces entrances out from the first node's delay, after `edits`, pushing later moves back to fit; each slide starts its own count",
         ),
     },
-    async ({ deck, edits, stagger }) => {
-      const loaded = await loadForEdit(userId, deck);
-      const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+    inTx(async (tx, { deck, edits, stagger }) => {
+      const loaded = await loadForEdit(tx, userId, deck);
+      const paid = await lockedTypes(userId, typesOf(loaded.nodes), tx);
       const states = planStates(
         loaded.nodes,
         loaded.rows,
@@ -722,14 +715,14 @@ export function buildServer(event: H3Event, userId: string) {
           )
         : { write: [], skipped: [] };
 
-      await saveFields(loaded, merged(states.write, spaced.write));
+      await saveFields(tx, loaded, merged(states.write, spaced.write));
 
       return {
         written: edits.length - states.skipped.length,
         ...(stagger && { staggered: spaced.write.length }),
         skipped: [...states.skipped, ...spaced.skipped],
       };
-    },
+    }),
   );
 
   tool(
@@ -741,8 +734,8 @@ export function buildServer(event: H3Event, userId: string) {
         .array(z.object({ node: z.string().uuid(), text: z.string() }))
         .min(1),
     },
-    async ({ deck, edits }) => {
-      const loaded = await loadForEdit(userId, deck);
+    inTx(async (tx, { deck, edits }) => {
+      const loaded = await loadForEdit(tx, userId, deck);
       const { rows } = loaded;
       const text = planText(loaded.nodes, rows, edits, deckScope(loaded));
       const plain = new Map(edits.map((edit) => [edit.node, edit.text]));
@@ -760,13 +753,13 @@ export function buildServer(event: H3Event, userId: string) {
         data: { ...row.data, content: runs.get(row.node) },
       }));
 
-      await saveFields(loaded, write, flat, fields.cleared);
+      await saveFields(tx, loaded, write, flat, fields.cleared);
 
       return {
         written: write.length,
         skipped: [...text.skipped, ...fields.skipped],
       };
-    },
+    }),
   );
 
   deckTool(
@@ -815,9 +808,9 @@ export function buildServer(event: H3Event, userId: string) {
           "variables to delete; one still in use is skipped, so unbind its fields with set_fields first",
         ),
     },
-    async ({ deck, edits, rename, remove }) => {
-      const loaded = await loadForEdit(userId, deck);
-      const paid = await lockedTypes(userId, typesOf(loaded.nodes));
+    inTx(async (tx, { deck, edits, rename, remove }) => {
+      const loaded = await loadForEdit(tx, userId, deck);
+      const paid = await lockedTypes(userId, typesOf(loaded.nodes), tx);
       const names = planNames(loaded, [...rename, ...remove], paid);
       const { rows } = names;
       const values = planVariables(
@@ -830,10 +823,10 @@ export function buildServer(event: H3Event, userId: string) {
       const skipped = [...names.skipped, ...values.skipped];
       const asked = edits.length + rename.length + remove.length;
 
-      await saveFields(loaded, merged(names.write, values.write));
+      await saveFields(tx, loaded, merged(names.write, values.write));
 
       return { written: asked - skipped.length, skipped };
-    },
+    }),
   );
 
   tool(
@@ -843,8 +836,8 @@ export function buildServer(event: H3Event, userId: string) {
       deck: deckId,
       nodes: z.array(z.string().uuid()).min(1),
     },
-    async ({ deck, nodes: ids }) => {
-      const loaded = await loadDeck(userId, deck);
+    inTx(async (tx, { deck, nodes: ids }) => {
+      const loaded = await lockAndLoad(tx, userId, deck);
       const byId = new Map(loaded.nodes.map((node) => [node.id, node]));
       const skipped: { node: string; reason: string }[] = [];
       const gone: NodeModel[] = [];
@@ -864,18 +857,15 @@ export function buildServer(event: H3Event, userId: string) {
         else gone.push(node!);
       }
 
-      if (gone.length)
-        await db.transaction(async (tx) => {
-          await tx
-            .delete(nodes)
-            .where(
-              or(...gone.map((node) => inSubtree(node.slides, node.path))),
-            );
-          await touch(tx, deck);
-        });
+      if (gone.length) {
+        await tx
+          .delete(nodes)
+          .where(or(...gone.map((node) => inSubtree(node.slides, node.path))));
+        await touch(tx, deck);
+      }
 
       return { removed: gone.length, skipped };
-    },
+    }),
   );
 
   tool(

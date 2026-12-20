@@ -2,8 +2,11 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "~~/server/db";
 import { decks, lapidaries, nodes, slides } from "~~/server/db/schema";
 
-export async function unlockedModulesOf(userId: string) {
-  const [row] = await db
+export async function unlockedModulesOf(
+  userId: string,
+  tx: Pick<Tx, "select"> = db,
+) {
+  const [row] = await tx
     .select({ unlocked: lapidaries.unlocked_modules })
     .from(lapidaries)
     .where(eq(lapidaries.id, userId));
@@ -11,12 +14,16 @@ export async function unlockedModulesOf(userId: string) {
   return row?.unlocked ?? [];
 }
 
-export async function lockedModulesIn(userId: string, types: string[]) {
+export async function lockedModulesIn(
+  userId: string,
+  types: string[],
+  tx?: Pick<Tx, "select">,
+) {
   const modules = Object.keys(paidCounts(types));
 
   if (!useRuntimeConfig().polarAccessToken || !modules.length) return [];
 
-  const unlocked = await unlockedModulesOf(userId);
+  const unlocked = await unlockedModulesOf(userId, tx);
 
   return modules.filter((m) => !moduleUnlocked(m, unlocked));
 }

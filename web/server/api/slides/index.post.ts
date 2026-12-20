@@ -1,11 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "~~/server/db";
 import { nodes, slides } from "~~/server/db/schema";
 
 const bodySchema = z.object({
   deck: z.string().uuid(),
-  index: z.number().int().nonnegative(),
   id: z.string().uuid().optional(),
   root: z.string().uuid().optional(),
 });
@@ -13,11 +12,18 @@ const bodySchema = z.object({
 export default defineEventHandler(async (event) => {
   const user = await requireUser(event);
 
-  const { deck, index, id, root } = await validateBody(event, bodySchema);
+  const { deck, id, root } = await validateBody(event, bodySchema);
 
   await requireDeckOwner(deck, user.id);
 
   const created = await db.transaction(async (tx) => {
+    await lockDeck(tx, deck);
+
+    const [last] = await tx
+      .select({ index: max(slides.index) })
+      .from(slides)
+      .where(eq(slides.deck, deck));
+    const index = (last?.index ?? -1) + 1;
     const slide = await insertBlankSlide(tx, deck, index, { id, root });
 
     if (slide) await adoptFromPeers(tx, (t) => eq(t.slides, slide.id));
