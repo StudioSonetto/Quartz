@@ -290,6 +290,5 @@ export const useDeckSync = defineStore("deck-sync", () => {
     flush,
     flushBeacon,
     settle,
-    scheduleFlush,
   };
 });

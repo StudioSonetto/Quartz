@@ -2123,7 +2123,6 @@ export const useDeckStore = defineStore("deck", () => {
     components,
     currentComponents,
     animationVersion,
-    slideDuration,
     clockSpans,
     variablesByNode,
     builtins,

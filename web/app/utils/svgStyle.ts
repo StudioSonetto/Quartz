@@ -133,8 +133,6 @@ function parseHsl(body: string): Colour | null {
   return { hex: `#${hex2(f(0))}${hex2(f(8))}${hex2(f(4))}`, alpha: alphaOf(a) };
 }
 
-export const toHex = (value: string) => parseColour(value)?.hex ?? null;
-
 const SIMPLE = /^([.#]?)([\w-]+)$/;
 
 export function styleSheet(doc: Document): Rule[] {
