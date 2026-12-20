@@ -21,6 +21,14 @@ export async function copyDeck(
     rows,
   } = await deckRows(source.id);
   const sourceComponents = rows.map(({ slide: _, ...row }) => row);
+  const files = usedAssets((await assetNames) ?? [], sourceComponents);
+
+  if (files.length && !source.is_template) {
+    const paths = files.map((name) => `${source.id}/${name}`);
+
+    if (!(await assetsRoom(owner, await storedBytes(paths))))
+      throw quartzError(403, "storage-full", "Storage full");
+  }
 
   const slideIds = new Map(
     sourceSlides.map((s) => [s.id, crypto.randomUUID()]),
@@ -80,14 +88,10 @@ export async function copyDeck(
         if (error) console.error("template file copy failed", from, error);
       });
 
-  const used = JSON.stringify(sourceComponents.map((c) => c.data));
-
   await Promise.all([
-    ...((await assetNames) ?? [])
-      .filter((name) => used.includes(name.replace(/\.[^.]+$/, "")))
-      .map((name) =>
-        copy("assets", `${source.id}/${name}`, `${deck.id}/${name}`),
-      ),
+    ...files.map((name) =>
+      copy("assets", `${source.id}/${name}`, `${deck.id}/${name}`),
+    ),
     ...sourceSlides.map((s) =>
       copy(
         "snapshots",

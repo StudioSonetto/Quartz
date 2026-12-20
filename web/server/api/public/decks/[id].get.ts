@@ -17,10 +17,8 @@ export default defineEventHandler(async (event) => {
 
   if (!deck) throw createError({ statusCode: 404 });
 
-  const [rows, signed] = await Promise.all([
-    deckRows(id),
-    signedAssets(event, id),
-  ]);
+  const rows = await deckRows(id);
+  const signed = await signedAssets(event, id, rows.rows);
 
   return {
     id,

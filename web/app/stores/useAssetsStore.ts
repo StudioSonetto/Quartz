@@ -259,10 +259,13 @@ export const useAssetsStore = defineStore("assets", () => {
     if (from === to || !names.length) return renamed;
 
     const taken = new Set(((await list(to)) ?? []).map(assetKey));
+    const missing = names.filter(
+      (name) => !isFont(name) || !taken.has(assetKey(name)),
+    );
     let full = false;
 
     await Promise.all(
-      names.map(async (name) => {
+      missing.map(async (name) => {
         const free = uniqueAssetName(name, taken);
 
         taken.add(assetKey(free));
@@ -376,5 +379,6 @@ export const useAssetsStore = defineStore("assets", () => {
     uploadAssets,
     copyAssets,
     deleteAssets,
+    storageFull,
   };
 });

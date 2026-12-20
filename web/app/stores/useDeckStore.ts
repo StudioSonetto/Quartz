@@ -526,6 +526,8 @@ export const useDeckStore = defineStore("deck", () => {
 
   function deckLimitReached(err: FetchError) {
     if (err.statusCode !== 403) throw err;
+    if (err.data?.data?.code === "storage-full")
+      return useAssetsStore().storageFull();
 
     if (confirm("Basic includes 10 decks. Upgrade to Pro for unlimited?"))
       window.location.assign("/api/billing/checkout");
@@ -865,14 +867,19 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!state) return;
 
-    const used = JSON.stringify(state.components.map((c) => c.data));
+    const { assets, fonts } = useAssetsStore();
+    const families = new Set(fontsInComponents(state.components));
+    const otherFonts = new Set(
+      fonts.filter((f) => !families.has(f.family)).map((f) => f.name),
+    );
 
     slideClipboard.value = {
       deck,
       ...state,
-      assets: useAssetsStore()
-        .assets.map((a) => a.name)
-        .filter((name) => used.includes(assetStem(name))),
+      assets: usedAssets(
+        assets.map((a) => a.name),
+        state.components,
+      ).filter((name) => !otherFonts.has(name)),
     };
   }
 
