@@ -1,0 +1,140 @@
+interface Deck {
+  slides: Ref<SlidesModel[]>;
+  currentSlideId: Ref<string | null>;
+  currentSlidesIndex: Ref<number>;
+  currentTree: Ref<Tree | undefined>;
+  currentComponents: Ref<ComponentModel[] | undefined>;
+  treeAt: (index: number) => Tree | undefined;
+  componentsAt: (index: number) => ComponentModel[] | undefined;
+}
+
+export function useSlideNavigation({
+  slides,
+  currentSlideId,
+  currentSlidesIndex,
+  currentTree,
+  currentComponents,
+  treeAt,
+  componentsAt,
+}: Deck) {
+  const slideEnterHooks = new Set<(tree: Tree) => void>();
+
+  function onSlideEnter(hook: (tree: Tree) => void) {
+    slideEnterHooks.add(hook);
+
+    return () => slideEnterHooks.delete(hook);
+  }
+
+  type LeaveHook = () => Promise<unknown> | null | undefined;
+
+  const slideLeaveHooks = new Set<LeaveHook>();
+
+  function onSlideLeave(hook: LeaveHook) {
+    slideLeaveHooks.add(hook);
+
+    return () => slideLeaveHooks.delete(hook);
+  }
+
+  let entering = 0;
+  let entered = Promise.resolve();
+
+  const slideTransitions = ref(false);
+  let arrived: Promise<unknown> = Promise.resolve();
+  let navigating = 0;
+
+  function goToSlide(index: number) {
+    const target = slides.value[index];
+
+    if (!target) return arrived;
+
+    const turn = ++navigating;
+
+    if (target.id === currentSlideId.value) return arrived;
+
+    const held = [...slideLeaveHooks].flatMap((hook) => hook() ?? []);
+
+    if (held.length)
+      arrived = Promise.all(held).then(() => {
+        if (turn === navigating) return showSlide(target.id, turn);
+      });
+    else showSlide(target.id, turn);
+
+    return arrived;
+  }
+
+  function showSlide(id: string, turn: number): Promise<unknown> | undefined {
+    const index = slides.value.findIndex((s) => s.id === id);
+
+    if (index === -1) return;
+
+    const next = treeAt(index);
+    const plan =
+      slideTransitions.value &&
+      next?.id &&
+      slidePlan(
+        { tree: currentTree.value, components: currentComponents.value },
+        { tree: next, components: componentsAt(index) },
+      );
+    const change = () => {
+      if (turn === navigating) currentSlideId.value = id;
+    };
+
+    if (plan && "startViewTransition" in document)
+      return (arrived = playSlideTransition(
+        plan,
+        index < currentSlidesIndex.value,
+        change,
+      ).catch((err) => {
+        if (err?.name !== "AbortError") console.error(err);
+        change();
+      }));
+
+    change();
+  }
+
+  function enterSlide() {
+    const turn = ++entering;
+
+    useAnimationState().reset();
+
+    entered = (async () => {
+      const tree = await until(currentTree).toMatch((t) => !!t?.id);
+
+      await nextTick();
+      await arrived;
+
+      if (turn !== entering) return;
+
+      for (const hook of [...slideEnterHooks]) {
+        try {
+          hook(tree!);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    })();
+
+    return entered;
+  }
+
+  const whenEntered = () => entered;
+
+  function nextSlides() {
+    return goToSlide(currentSlidesIndex.value + 1);
+  }
+
+  function prevSlides() {
+    return goToSlide(currentSlidesIndex.value - 1);
+  }
+
+  return {
+    onSlideEnter,
+    onSlideLeave,
+    slideTransitions,
+    goToSlide,
+    enterSlide,
+    whenEntered,
+    nextSlides,
+    prevSlides,
+  };
+}

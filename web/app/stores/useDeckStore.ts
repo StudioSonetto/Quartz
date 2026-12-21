@@ -100,6 +100,25 @@ export const useDeckStore = defineStore("deck", () => {
     componentsAt(currentSlidesIndex.value),
   );
 
+  const {
+    onSlideEnter,
+    onSlideLeave,
+    slideTransitions,
+    goToSlide,
+    enterSlide,
+    whenEntered,
+    nextSlides,
+    prevSlides,
+  } = useSlideNavigation({
+    slides,
+    currentSlideId,
+    currentSlidesIndex,
+    currentTree,
+    currentComponents,
+    treeAt,
+    componentsAt,
+  });
+
   const nodeIndex = computed(() => {
     const index = new Map<string, Tree>();
 
@@ -214,17 +233,6 @@ export const useDeckStore = defineStore("deck", () => {
 
   const anchorId = ref<string | null>(null);
 
-  interface ClipboardEntry {
-    nodes: NodeModel[];
-    components: ComponentModel[];
-    rootId: string;
-  }
-  const clipboard = ref<ClipboardEntry[] | null>(null);
-  const clipboardToken = ref<string | null>(null);
-
-  const pasteSlots = new Map<string, number>();
-  let cutPending = false;
-
   const selectedIdSet = computed(() => new Set(selectedNodeIds.value));
 
   function isSelected(id: string): boolean {
@@ -282,108 +290,6 @@ export const useDeckStore = defineStore("deck", () => {
     },
     { immediate: true },
   );
-
-  const slideEnterHooks = new Set<(tree: Tree) => void>();
-
-  function onSlideEnter(hook: (tree: Tree) => void) {
-    slideEnterHooks.add(hook);
-
-    return () => slideEnterHooks.delete(hook);
-  }
-
-  type LeaveHook = () => Promise<unknown> | null | undefined;
-
-  const slideLeaveHooks = new Set<LeaveHook>();
-
-  function onSlideLeave(hook: LeaveHook) {
-    slideLeaveHooks.add(hook);
-
-    return () => slideLeaveHooks.delete(hook);
-  }
-
-  let entering = 0;
-  let entered = Promise.resolve();
-
-  const slideTransitions = ref(false);
-  let arrived: Promise<unknown> = Promise.resolve();
-  let navigating = 0;
-
-  function goToSlide(index: number) {
-    const target = slides.value[index];
-
-    if (!target) return arrived;
-
-    const turn = ++navigating;
-
-    if (target.id === currentSlideId.value) return arrived;
-
-    const held = [...slideLeaveHooks].flatMap((hook) => hook() ?? []);
-
-    if (held.length)
-      arrived = Promise.all(held).then(() => {
-        if (turn === navigating) return showSlide(target.id, turn);
-      });
-    else showSlide(target.id, turn);
-
-    return arrived;
-  }
-
-  function showSlide(id: string, turn: number): Promise<unknown> | undefined {
-    const index = slides.value.findIndex((s) => s.id === id);
-
-    if (index === -1) return;
-
-    const next = treeAt(index);
-    const plan =
-      slideTransitions.value &&
-      next?.id &&
-      slidePlan(
-        { tree: currentTree.value, components: currentComponents.value },
-        { tree: next, components: componentsAt(index) },
-      );
-    const change = () => {
-      if (turn === navigating) currentSlideId.value = id;
-    };
-
-    if (plan && "startViewTransition" in document)
-      return (arrived = playSlideTransition(
-        plan,
-        index < currentSlidesIndex.value,
-        change,
-      ).catch((err) => {
-        if (err?.name !== "AbortError") console.error(err);
-        change();
-      }));
-
-    change();
-  }
-
-  function enterSlide() {
-    const turn = ++entering;
-
-    useAnimationState().reset();
-
-    entered = (async () => {
-      const tree = await until(currentTree).toMatch((t) => !!t?.id);
-
-      await nextTick();
-      await arrived;
-
-      if (turn !== entering) return;
-
-      for (const hook of [...slideEnterHooks]) {
-        try {
-          hook(tree!);
-        } catch (err) {
-          console.error(err);
-        }
-      }
-    })();
-
-    return entered;
-  }
-
-  const whenEntered = () => entered;
 
   watch(
     () => currentSlides.value?.id,
@@ -832,91 +738,6 @@ export const useDeckStore = defineStore("deck", () => {
     currentSlideId.value = id;
   }
 
-  const slideClipboard = ref<
-    (SlideState & { deck: string; assets: string[] }) | null
-  >(null);
-
-  async function copySlide(id: string) {
-    const index = slides.value.findIndex((s) => s.id === id);
-    const deck = slides.value[index]?.deck;
-
-    if (!deck) return;
-
-    if (!trees.value.get(id)?.id) await fetchAllNodes(index);
-
-    const state = history.readSlide(id);
-
-    if (!state) return;
-
-    const { assets, fonts } = useAssetsStore();
-    const families = new Set(fontsInComponents(state.components));
-    const otherFonts = new Set(
-      fonts.filter((f) => !families.has(f.family)).map((f) => f.name),
-    );
-
-    slideClipboard.value = {
-      deck,
-      ...state,
-      assets: usedAssets(
-        assets.map((a) => a.name),
-        state.components,
-      ).filter((name) => !otherFonts.has(name)),
-    };
-  }
-
-  async function pasteSlide(afterIndex: number) {
-    const copied = slideClipboard.value;
-    const deck = slides.value[0]?.deck;
-    const root = copied?.nodes.find((n) => n.path === ROOT_PATH);
-
-    if (!copied || !deck || !root) return;
-
-    const record = history.pushLater();
-    const id = crypto.randomUUID();
-
-    const renamed = await useAssetsStore().copyAssets(
-      copied.deck,
-      deck,
-      copied.assets,
-    );
-
-    const clone = withoutLockedModules(
-      cloneSubtree(copied.nodes, copied.components, root.id, {
-        newSlides: id,
-      }),
-    );
-
-    // Roots are linked deck-wide; the source background would overwrite the target deck's.
-    const { nodes, components } = withLivePeers({
-      ...clone,
-      components: clone.components.map((c) => ({
-        ...c,
-        data: JSON.parse(JSON.stringify(c.data), (_, v) =>
-          typeof v === "string" ? (renamed.get(v) ?? v) : v,
-        ),
-      })),
-    });
-
-    const order = slides.value.map((s) => s.id);
-
-    order.splice(afterIndex + 1, 0, id);
-
-    const snapshot: SlideSnapshot = { deck, order, nodes, components };
-
-    ensureFonts(fontsInComponents(components));
-
-    await restoreSlide(id, snapshot);
-
-    record({
-      label: "Paste Slide",
-      undo: async () => {
-        if (!(await deleteSlides(id)))
-          throw new Error("Paste Slide undo did not remove the slide");
-      },
-      redo: () => restoreSlide(id, snapshot),
-    });
-  }
-
   const reorderingSlides = ref(false);
   let resaveWanted = false;
   let inFlightReorder: Promise<void> | null = null;
@@ -1314,6 +1135,55 @@ export const useDeckStore = defineStore("deck", () => {
     }
   }
 
+  // Must pick peers like the server's adoptFromPeers.
+  function withLivePeers(entry: SlideState) {
+    const rowsOf = Map.groupBy(entry.components, (c) => c.node);
+    const fresh = entry.nodes.map((node) => {
+      const peers = node.reference
+        ? peersOf(node.id, null, { node: node as Tree, slideIndex: -1 })
+        : [];
+
+      return { node, peers, first: peers[0]?.node };
+    });
+
+    return {
+      nodes: fresh.map(({ node, first }) =>
+        first
+          ? {
+              ...node,
+              unsynced: first.unsynced,
+              name: syncs(first, "name") ? first.name : node.name,
+              locked: syncs(first, "locked") ? first.locked : node.locked,
+            }
+          : node,
+      ),
+      components: fresh.flatMap(({ node, peers, first }) => {
+        const own = rowsOf.get(node.id) ?? [];
+
+        if (!first) return own;
+
+        const theirs = peerRows(peers);
+        const types = new Set(
+          [...own, ...theirs.flatMap((p) => p.rows)].map((c) => c.type),
+        );
+
+        return [...types].flatMap((type) => {
+          const mine = own.find((o) => o.type === type);
+          const data = adoptedData(
+            type,
+            first,
+            dataOf(theirs, type),
+            mine?.data,
+          );
+
+          if (data) return [{ type, node: node.id, data }];
+
+          return mine ? [{ ...mine, node: node.id }] : [];
+        });
+      }),
+    };
+  }
+
   function updateNode(
     id: string,
     patch: Partial<
@@ -1572,200 +1442,6 @@ export const useDeckStore = defineStore("deck", () => {
     for (const c of clone.components) sync.enqueueComponent(c.node, c.type);
 
     return root.id;
-  }
-
-  const CLONE_OFFSET = { x: 24, y: 24 };
-
-  function duplicateSelection() {
-    const roots = selectionRoots(selectedNodes.value);
-
-    if (!roots.length) return;
-
-    const slideId = currentSlides.value?.id;
-
-    if (!slideId) return;
-
-    const flat = flatModels();
-    const slideComps = components.value.get(slideId) ?? [];
-    const newIds: string[] = [];
-
-    for (const r of roots) {
-      const clone = withoutLockedModules(
-        cloneSubtree(flat, slideComps, r.id, { offset: CLONE_OFFSET }),
-      );
-
-      for (const n of clone.nodes) n.reference = null;
-
-      const id = insertClone(clone, parentPath(r.path));
-
-      if (id) newIds.push(id);
-    }
-
-    selectNodes(newIds);
-  }
-
-  function copySelection(nodes: Tree[] = selectedNodes.value) {
-    const roots = selectionRoots(nodes);
-
-    if (!roots.length) return;
-
-    const slideId = currentSlides.value?.id;
-
-    if (!slideId) return;
-
-    const flat = flatModels();
-    const slideComps = components.value.get(slideId) ?? [];
-
-    pasteSlots.clear();
-    cutPending = false;
-
-    // A refused write (unfocused page, iframe policy) leaves no marker, and
-    // paste then falls back to these held nodes.
-    const token = `quartz-clipboard-${crypto.randomUUID()}`;
-    const names = roots.map((r) => r.name).join("\n");
-
-    clipboardToken.value = token;
-    writeClipboardMarker(token, names).catch(() => {
-      if (clipboardToken.value === token) clipboardToken.value = null;
-    });
-
-    clipboard.value = roots.map((r) => {
-      const sub = flat.filter((n) => isSelfOrDescendantPath(n.path, r.path));
-      const subIds = new Set(sub.map((n) => n.id));
-      const comps = slideComps.filter((c) => subIds.has(c.node));
-
-      return {
-        nodes: JSON.parse(JSON.stringify(sub)) as NodeModel[],
-        components: JSON.parse(JSON.stringify(comps)) as ComponentModel[],
-        rootId: r.id,
-      };
-    });
-  }
-
-  function cutSelection() {
-    copySelection(unlockedSelection.value);
-    cutPending = true;
-    deleteSelectedNodes();
-  }
-
-  // Must pick peers like the server's adoptFromPeers.
-  function withLivePeers(entry: ClipboardEntry) {
-    const fresh = entry.nodes.map((node) => {
-      const peers = node.reference
-        ? peersOf(node.id, null, { node: node as Tree, slideIndex: -1 })
-        : [];
-
-      return { node, peers, first: peers[0]?.node };
-    });
-
-    return {
-      nodes: fresh.map(({ node, first }) =>
-        first
-          ? {
-              ...node,
-              unsynced: first.unsynced,
-              name: syncs(first, "name") ? first.name : node.name,
-              locked: syncs(first, "locked") ? first.locked : node.locked,
-            }
-          : node,
-      ),
-      components: fresh.flatMap(({ node, peers, first }) => {
-        const own = entry.components.filter((c) => c.node === node.id);
-
-        if (!first) return own;
-
-        const theirs = peerRows(peers);
-        const types = new Set(
-          [...own, ...theirs.flatMap((p) => p.rows)].map((c) => c.type),
-        );
-
-        return [...types].flatMap((type) => {
-          const mine = own.find((o) => o.type === type);
-          const data = adoptedData(
-            type,
-            first,
-            dataOf(theirs, type),
-            mine?.data,
-          );
-
-          if (data) return [{ type, node: node.id, data }];
-
-          return mine ? [{ ...mine, node: node.id }] : [];
-        });
-      }),
-    };
-  }
-
-  function paste() {
-    if (!clipboard.value?.length || !currentSlides.value) return;
-
-    const newIds: string[] = [];
-    let linked = false;
-
-    const destination = (type: NodeType) => {
-      const parent = nearestAccepting(soleSelected.value, type);
-
-      if (parent) return parent.path;
-
-      return canContain("core.group", type) ? ROOT_PATH : undefined;
-    };
-
-    const sameDeck = slides.value.some(
-      (s) => s.id === clipboard.value![0]!.nodes[0]?.slides,
-    );
-    const strip =
-      cutPending && sameDeck ? <T>(e: T) => e : withoutLockedModules;
-
-    for (const entry of clipboard.value) {
-      const source = entry.nodes.find((n) => n.id === entry.rootId);
-
-      if (!source) continue;
-
-      const destPath = destination(source.type);
-
-      if (!destPath) continue;
-
-      const destKeys = new Set(
-        currentFlat()
-          .map((n) => n.reference)
-          .filter((r): r is string => !!r),
-      );
-      const wouldDuplicatePeer = entry.nodes.some(
-        (n) => n.reference && destKeys.has(n.reference),
-      );
-
-      const sameSlide = source.slides === currentSlides.value.id;
-      const detach = sameSlide || wouldDuplicatePeer;
-
-      linked ||= !detach;
-
-      const slotKey = `${entry.rootId}:${currentSlides.value.id}`;
-      const steps = pasteSlots.get(slotKey) ?? (detach ? 1 : 0);
-      pasteSlots.set(slotKey, steps + 1);
-
-      const src = detach ? entry : withLivePeers(entry);
-
-      const clone = strip(
-        cloneSubtree(src.nodes, src.components, entry.rootId, {
-          offset: detach
-            ? { x: CLONE_OFFSET.x * steps, y: CLONE_OFFSET.y * steps }
-            : undefined,
-        }),
-      );
-
-      if (detach) for (const n of clone.nodes) n.reference = null;
-
-      const id = insertClone(clone, destPath);
-
-      if (id) newIds.push(id);
-    }
-
-    cutPending = false;
-
-    selectNodes(newIds);
-
-    // Otherwise the server's adoption overwrites an edit batched with it.
-    if (linked) sync.flush();
   }
 
   function selectAll() {
@@ -2090,14 +1766,6 @@ export const useDeckStore = defineStore("deck", () => {
     return true;
   }
 
-  function nextSlides() {
-    return goToSlide(currentSlidesIndex.value + 1);
-  }
-
-  function prevSlides() {
-    return goToSlide(currentSlidesIndex.value - 1);
-  }
-
   return {
     enterSlide,
     slideTransitions,
@@ -2128,8 +1796,6 @@ export const useDeckStore = defineStore("deck", () => {
     builtins,
     selectedNodeIds,
     anchorId,
-    clipboard,
-    clipboardToken,
     selectedNodes,
     unlockedSelection,
     soleSelected,
@@ -2142,6 +1808,7 @@ export const useDeckStore = defineStore("deck", () => {
     slideIndexOf,
     componentsOf,
     peersOf,
+    withLivePeers,
     fetchAllDecks,
     fetchDeck,
     insertNewDeck,
@@ -2153,9 +1820,7 @@ export const useDeckStore = defineStore("deck", () => {
     insertNewSlides,
     applySlideOrder,
     deleteSlides,
-    slideClipboard,
-    copySlide,
-    pasteSlide,
+    restoreSlide,
     reorderSlides,
     fetchAllNodes,
     createNode,
@@ -2164,10 +1829,8 @@ export const useDeckStore = defineStore("deck", () => {
     deleteNodes,
     deleteSelectedNodes,
     selectNodes,
-    duplicateSelection,
-    copySelection,
-    cutSelection,
-    paste,
+    selectionRoots,
+    insertClone,
     groupSelection,
     ungroupSelection,
     selectAll,

@@ -99,11 +99,11 @@ describe("paste across slides", () => {
   it("keeps position and reference when pasting onto a different slide", () => {
     const store = seed();
     store.selectedNodeIds = [N];
-    store.copySelection();
+    useClipboardStore().copySelection();
 
     store.currentSlidesIndex = 1;
     store.selectedNodeIds = [ROOT_B];
-    store.paste();
+    useClipboardStore().paste();
 
     const pasted = store.currentFlat().find((n: any) => n.id !== ROOT_B)!;
     expect(pasted.reference).toBe("footer");
@@ -114,13 +114,13 @@ describe("paste across slides", () => {
   it("steps a repeat paste off the copy already on that slide", () => {
     const store = seed();
     store.selectedNodeIds = [N];
-    store.copySelection();
+    useClipboardStore().copySelection();
 
     store.currentSlidesIndex = 1;
     store.selectedNodeIds = [ROOT_B];
-    store.paste();
+    useClipboardStore().paste();
     store.selectedNodeIds = [ROOT_B];
-    store.paste();
+    useClipboardStore().paste();
 
     const pasted = store
       .currentFlat()
@@ -146,9 +146,9 @@ describe("paste across slides", () => {
   it("offsets and clears reference when pasting onto the source slide", () => {
     const store = seed();
     store.selectedNodeIds = [N];
-    store.copySelection();
+    useClipboardStore().copySelection();
     store.selectedNodeIds = [ROOT_A];
-    store.paste();
+    useClipboardStore().paste();
 
     const pasted = store
       .currentFlat()
@@ -161,7 +161,7 @@ describe("paste across slides", () => {
   it("clears reference on same-slide duplicate", () => {
     const store = seed();
     store.selectedNodeIds = [N];
-    store.duplicateSelection();
+    useClipboardStore().duplicateSelection();
 
     const dupe = store
       .currentFlat()

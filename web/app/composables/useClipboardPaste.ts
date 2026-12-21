@@ -18,16 +18,16 @@ export function classifyPaste(
 }
 
 export function usePaste() {
-  const deck = useDeckStore();
+  const clipboard = useClipboardStore();
   const atelier = useAtelierStore();
   const history = useHistoryStore();
   const { importSvg } = useSvgImport();
 
   async function pasteFrom(data: ClipboardText | null) {
-    const held = !!deck.clipboard?.length;
-    const kind = classifyPaste(data, deck.clipboardToken, held);
+    const held = !!clipboard.nodeClipboard?.length;
+    const kind = classifyPaste(data, clipboard.clipboardToken, held);
 
-    if (kind === "quartz") return history.transact("Paste", deck.paste);
+    if (kind === "quartz") return history.transact("Paste", clipboard.paste);
     if (kind !== "svg" || !data) return;
 
     const result = await importSvg(data.text, "Pasted SVG", "centre", {
