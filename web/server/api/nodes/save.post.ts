@@ -133,10 +133,7 @@ export default defineEventHandler(async (event) => {
   ];
 
   await db.transaction(async (tx) => {
-    await tx
-      .update(decks)
-      .set({ last_modified: new Date() })
-      .where(inArray(decks.id, deckIds));
+    await touchDeck(tx, ...deckIds);
 
     const keyedUpserts = nodesToUpsert.filter((node) => !!node.reference);
     const storedNodes = new Map<string, { name: string; locked: boolean }>();

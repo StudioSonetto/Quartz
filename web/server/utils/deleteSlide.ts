@@ -5,7 +5,7 @@ import { slides } from "~~/server/db/schema";
 
 export async function deleteSlide(event: H3Event, deck: string, id: string) {
   await db.transaction(async (tx) => {
-    await lockDeck(tx, deck);
+    await touchDeck(tx, deck);
 
     const [total] = await tx
       .select({ value: count() })

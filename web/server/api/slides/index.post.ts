@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   await requireDeckOwner(deck, user.id);
 
   const created = await db.transaction(async (tx) => {
-    await lockDeck(tx, deck);
+    await touchDeck(tx, deck);
 
     const [last] = await tx
       .select({ index: max(slides.index) })

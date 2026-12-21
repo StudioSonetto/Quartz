@@ -33,15 +33,25 @@ The app is licensed with Apache-2.0, but the 3D module is not inside this reposi
 
 You need [Bun](https://bun.sh) and a [Supabase](https://supabase.com) project.
 
-```bash
-cp .env.example .env   # fill in your Supabase values
-cd web
-bun install
-bun run db:push        # create the tables
-bun run dev
-```
+1. Copy `.env.example` to `.env` and fill in your Supabase values.
+2. In the Supabase SQL editor, run `create extension if not exists ltree with schema extensions;`.
+3. Create the tables:
 
-> Self-hosting isn't complete yet: the database trigger that creates each slide's root node isn't in this repo, expect bugs.
+   ```bash
+   cd web
+   bun install
+   bun run db:push
+   ```
+
+4. In the SQL editor, run [`web/server/db/setup.sql`](web/server/db/setup.sql). It adds the sign-up trigger, the storage buckets and the access rules.
+5. Set the allowed file types and start the app:
+
+   ```bash
+   bun run storage:push
+   bun run dev
+   ```
+
+> `web/server/db/storage-limit.sql` is for the hosted version only. Skip it, or your users get 10 MB each.
 
 Built with Nuxt 4, Vue 3, Supabase, Drizzle and UnoCSS.
 

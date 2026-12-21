@@ -95,6 +95,8 @@ export const decks = pgTable.withRLS(
   (t) => [
     primaryKey({ columns: [t.id], name: "slides_pkey" }),
     unique("slides_id_key").on(t.id),
+    index("decks_lapidarist_idx").on(t.lapidarist),
+    index("decks_is_template_idx").on(t.is_template),
     foreignKey({
       columns: [t.lapidarist],
       foreignColumns: [lapidaries.id],
@@ -206,6 +208,7 @@ export const components = pgTable.withRLS(
     })
       .onDelete("cascade")
       .onUpdate("cascade"),
+    index("components_node_idx").on(t.node),
     pgPolicy("components_select_own", {
       for: "select",
       to: authenticatedRole,

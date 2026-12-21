@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   await requireDeckOwner(deck, user.id);
 
   const existing = await db.transaction(async (tx) => {
-    await lockDeck(tx, deck);
+    await touchDeck(tx, deck);
 
     const existing = await tx
       .select()

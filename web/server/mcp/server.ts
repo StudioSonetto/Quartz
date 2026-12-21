@@ -85,9 +85,6 @@ const NULL_REMOVES =
 
 const stateName = z.string().trim().min(1).max(32);
 
-const touch = (tx: Pick<Tx, "update">, deck: string) =>
-  tx.update(decks).set({ last_modified: new Date() }).where(eq(decks.id, deck));
-
 const inTx =
   <A, R>(run: (tx: Tx, args: A) => Promise<R>) =>
   (args: A) =>
@@ -158,7 +155,7 @@ async function saveFields(
   const converted = convertedFor(write, loaded.nodes, loaded.relocated);
 
   await writeFields(tx, loaded.nodes, edits, write, cleared, converted);
-  await touch(tx, loaded.deck.id);
+  await touchDeck(tx, loaded.deck.id);
 }
 
 async function lockedTypes(userId: string, types: string[], tx?: Tx) {
@@ -497,7 +494,7 @@ export function buildServer(event: H3Event, userId: string) {
           await writeFields(tx, rootNodes, edits, write, cleared);
         }
 
-        await touch(tx, deck);
+        await touchDeck(tx, deck);
 
         return planned.map((_, i) => start + i);
       });
@@ -564,7 +561,7 @@ export function buildServer(event: H3Event, userId: string) {
 
       await tx.insert(nodes).values(created);
       await writeWithPeers(tx, rows, NO_PEERS);
-      await touch(tx, deck);
+      await touchDeck(tx, deck);
 
       return {
         added: created
@@ -861,7 +858,7 @@ export function buildServer(event: H3Event, userId: string) {
         await tx
           .delete(nodes)
           .where(or(...gone.map((node) => inSubtree(node.slides, node.path))));
-        await touch(tx, deck);
+        await touchDeck(tx, deck);
       }
 
       return { removed: gone.length, skipped };
@@ -902,8 +899,6 @@ export function buildServer(event: H3Event, userId: string) {
           });
         }
       }
-
-      if (removed) await touch(db, deck);
 
       return { removed, skipped };
     },

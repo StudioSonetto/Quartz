@@ -49,6 +49,7 @@ it("refuses a save that reuses a node id from someone else's slide", async () =>
   fake.db.transaction = (run: (tx: any) => unknown) => run(fake.db);
 
   vi.stubGlobal("ROWS_PER_INSERT", 5000);
+  vi.stubGlobal("touchDeck", async () => {});
   vi.stubGlobal("lockedModulesIn", async () => []);
   vi.stubGlobal("lookupPeers", async () => ({ peersFor: () => [] }));
   vi.stubGlobal("writeWithPeers", async () => {});
