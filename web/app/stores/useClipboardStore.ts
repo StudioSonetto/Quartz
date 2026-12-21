@@ -22,22 +22,18 @@ export const useClipboardStore = defineStore("clipboard", () => {
     if (!roots.length) return;
 
     const flat = stripTree(deck.currentFlat());
-    const slideComps = deck.currentComponents ?? [];
-    const newIds: string[] = [];
-
-    for (const r of roots) {
+    const slideComps = toRaw(deck.currentComponents ?? []);
+    const clones = roots.map((r) => {
       const clone = withoutLockedModules(
         cloneSubtree(flat, slideComps, r.id, { offset: CLONE_OFFSET }),
       );
 
       for (const n of clone.nodes) n.reference = null;
 
-      const id = deck.insertClone(clone, parentPath(r.path));
+      return { ...clone, at: parentPath(r.path) };
+    });
 
-      if (id) newIds.push(id);
-    }
-
-    deck.selectNodes(newIds);
+    deck.selectNodes(deck.insertClones(clones));
   }
 
   function copySelection(nodes: Tree[] = deck.selectedNodes) {
@@ -46,7 +42,7 @@ export const useClipboardStore = defineStore("clipboard", () => {
     if (!roots.length) return;
 
     const flat = stripTree(deck.currentFlat());
-    const slideComps = deck.currentComponents ?? [];
+    const slideComps = toRaw(deck.currentComponents ?? []);
 
     pasteSlots.clear();
     cutPending = false;
@@ -83,7 +79,9 @@ export const useClipboardStore = defineStore("clipboard", () => {
   function paste() {
     if (!nodeClipboard.value?.length || !deck.currentSlides) return;
 
-    const newIds: string[] = [];
+    const { id: slideId } = deck.currentSlides;
+    const clones: Parameters<typeof deck.insertClones>[0] = [];
+    const taken = new Set(deck.currentFlat().map((n) => n.reference));
     let linked = false;
 
     const destination = (type: NodeType) => {
@@ -109,22 +107,16 @@ export const useClipboardStore = defineStore("clipboard", () => {
 
       if (!destPath) continue;
 
-      const destKeys = new Set(
-        deck
-          .currentFlat()
-          .map((n) => n.reference)
-          .filter((r): r is string => !!r),
-      );
       const wouldDuplicatePeer = entry.nodes.some(
-        (n) => n.reference && destKeys.has(n.reference),
+        (n) => n.reference && taken.has(n.reference),
       );
 
-      const sameSlide = source.slides === deck.currentSlides.id;
+      const sameSlide = source.slides === slideId;
       const detach = sameSlide || wouldDuplicatePeer;
 
       linked ||= !detach;
 
-      const slotKey = `${entry.rootId}:${deck.currentSlides.id}`;
+      const slotKey = `${entry.rootId}:${slideId}`;
       const steps = pasteSlots.get(slotKey) ?? (detach ? 1 : 0);
       pasteSlots.set(slotKey, steps + 1);
 
@@ -138,16 +130,17 @@ export const useClipboardStore = defineStore("clipboard", () => {
         }),
       );
 
-      if (detach) for (const n of clone.nodes) n.reference = null;
+      for (const n of clone.nodes) {
+        if (detach) n.reference = null;
+        taken.add(n.reference);
+      }
 
-      const id = deck.insertClone(clone, destPath);
-
-      if (id) newIds.push(id);
+      clones.push({ ...clone, at: destPath });
     }
 
     cutPending = false;
 
-    deck.selectNodes(newIds);
+    deck.selectNodes(deck.insertClones(clones));
 
     // Otherwise the server's adoption overwrites an edit batched with it.
     if (linked) sync.flush();

@@ -1094,7 +1094,7 @@ export const useDeckStore = defineStore("deck", () => {
     try {
       const rootId = add(plan.root, ROOT_PATH, 0);
 
-      insertClone({ nodes, components: rows, rootId }, parent.path);
+      insertClones([{ nodes, components: rows, rootId, at: parent.path }]);
       selectNodes([rootId]);
 
       return rootId;
@@ -1405,43 +1405,52 @@ export const useDeckStore = defineStore("deck", () => {
     anchorId.value = null;
   }
 
-  function insertClone(
-    clone: { nodes: NodeModel[]; components: ComponentModel[]; rootId: string },
-    destPath: string,
-  ): string {
-    const root = clone.nodes.find((n) => n.id === clone.rootId);
-    if (!root || !currentSlides.value) return "";
+  type Clone = SlideState & { rootId: string; at: string };
 
-    const newRootPath = childPath(destPath, root.id);
-    const oldRootPath = root.path;
-    const slidesId = currentSlides.value.id;
-    const rebased = clone.nodes.map((n) => {
-      if (n.path === oldRootPath)
-        return {
+  function insertClones(clones: Clone[]): string[] {
+    const slidesId = currentSlides.value?.id;
+
+    if (!slidesId) return [];
+
+    const nodes: NodeModel[] = [];
+    const rows: ComponentModel[] = [];
+    const ids: string[] = [];
+    const orders = new Map<string, number>();
+
+    for (const clone of clones) {
+      const root = clone.nodes.find((n) => n.id === clone.rootId);
+
+      if (!root) continue;
+
+      const order = orders.get(clone.at) ?? nextSiblingOrder(clone.at);
+      const path = childPath(clone.at, root.id);
+
+      orders.set(clone.at, order + 1);
+      ids.push(root.id);
+
+      for (const n of clone.nodes)
+        nodes.push({
           ...n,
           slides: slidesId,
-          path: newRootPath,
-          sort_order: nextSiblingOrder(destPath),
-        };
-      return {
-        ...n,
-        slides: slidesId,
-        path: newRootPath + n.path.slice(oldRootPath.length),
-      };
-    });
+          path: path + n.path.slice(root.path.length),
+          sort_order: n === root ? order : n.sort_order,
+        });
 
-    setSlideNodes(slidesId, [...flatModels(), ...rebased]);
+      for (const c of clone.components) rows.push(c);
+    }
 
-    const slideComponents = components.value.get(slidesId) ?? [];
+    if (!ids.length) return ids;
 
-    slideComponents.push(...clone.components);
+    setSlideNodes(slidesId, [...flatModels(), ...nodes]);
+    setSlideComponents(slidesId, [
+      ...(components.value.get(slidesId) ?? []),
+      ...rows,
+    ]);
 
-    setSlideComponents(slidesId, slideComponents);
+    for (const n of nodes) sync.enqueueNode(n.id);
+    for (const c of rows) sync.enqueueComponent(c.node, c.type);
 
-    for (const n of rebased) sync.enqueueNode(n.id);
-    for (const c of clone.components) sync.enqueueComponent(c.node, c.type);
-
-    return root.id;
+    return ids;
   }
 
   function selectAll() {
@@ -1830,7 +1839,7 @@ export const useDeckStore = defineStore("deck", () => {
     deleteSelectedNodes,
     selectNodes,
     selectionRoots,
-    insertClone,
+    insertClones,
     groupSelection,
     ungroupSelection,
     selectAll,
