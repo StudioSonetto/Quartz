@@ -19,12 +19,8 @@ export const useAssetsStore = defineStore("assets", () => {
 
   const imageNames = computed(() => images.value.map((a) => a.name));
 
-  const imageUrls = computed(
-    () => new Map(images.value.map((a) => [a.name, a.url])),
-  );
-
   function imageUrl(name: string) {
-    return imageUrls.value.get(name);
+    return isImage(name) ? cached.value.urls[name] : undefined;
   }
 
   const media = computed(() =>

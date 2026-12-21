@@ -48,38 +48,29 @@
       name="stroke width"
       path="strokeWidth"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :min="0" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       v-if="kind === 'rect'"
       name="radius"
       path="radius"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :min="0" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       v-if="kind === 'rect'"
       name="corners"
       path="corners"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
       <NodeComponentRowFieldRadio
         :options="cornerOptions"
         toggleMode
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
     <NodeComponentRow
@@ -87,14 +78,9 @@
       name="sides"
       path="sides"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :value="value"
-        :min="3"
-        :max="64"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :min="3" :max="64" v-bind="bind" />
     </NodeComponentRow>
   </NodeComponent>
 </template>

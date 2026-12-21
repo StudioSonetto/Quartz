@@ -39,7 +39,5 @@ export function verifyClaims(token: string, secret: string, now = Date.now()) {
 }
 
 export function bearerToken(event: H3Event) {
-  const header = getHeader(event, "authorization");
-
-  return header?.startsWith("Bearer ") ? header.slice(7) : "";
+  return getHeader(event, "authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? "";
 }

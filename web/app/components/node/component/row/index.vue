@@ -3,7 +3,12 @@
     <label>{{ name }}</label>
     <div class="fields">
       <span v-if="source" class="row-bound-source">{{ source }}</span>
-      <slot v-else :value="value" :update="update" />
+      <slot
+        v-else
+        :value="value"
+        :update="update"
+        :bind="{ value, 'onUpdate:value': update }"
+      />
     </div>
     <NodeComponentRowBind v-if="path && kind" :path="path" :kind="kind" />
   </div>

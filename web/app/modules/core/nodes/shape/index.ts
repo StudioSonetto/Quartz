@@ -1,4 +1,7 @@
+import { markRaw } from "vue";
+import Paint from "../../components/shape/Paint.vue";
 import data from "./data";
+
 export default {
   ...data,
   icon: "i-carbon-diamond-outline",
@@ -42,13 +45,16 @@ export default {
           width: `${width}px`,
           height: `${height}px`,
         },
-        paint: {
-          d,
-          fill: fill.type === "colour" ? fill.value : "none",
-          stroke: stroke.type === "colour" ? stroke.value : "none",
-          strokeWidth: stroke.type === "colour" ? shape.strokeWidth : 0,
-          viewBox: `0 0 ${width} ${height}`,
-          fillRule: path?.fillRule,
+        inner: {
+          component: markRaw(Paint),
+          props: {
+            d,
+            fill: fill.type === "colour" ? fill.value : "none",
+            stroke: stroke.type === "colour" ? stroke.value : "none",
+            strokeWidth: stroke.type === "colour" ? shape.strokeWidth : 0,
+            viewBox: `0 0 ${width} ${height}`,
+            fillRule: path?.fillRule,
+          },
         },
       };
     },

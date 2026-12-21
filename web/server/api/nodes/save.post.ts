@@ -215,66 +215,37 @@ export default defineEventHandler(async (event) => {
     const peers = await lookupPeers(tx, peerLookupIds);
     const { peersFor } = peers;
 
-    const namePushes = new Map<string, Set<string>>();
+    const pushToPeers = async (
+      field: "name" | "locked",
+      changed: typeof nodesToUpsert,
+    ) => {
+      for (const [value, group] of Map.groupBy(changed, (n) => n[field])) {
+        const targets = group.flatMap((node) => peersFor(node.id, field));
 
-    for (const node of renamed) {
-      const peers = peersFor(node.id, "name");
+        if (targets.length)
+          await tx
+            .update(nodes)
+            .set({ [field]: value })
+            .where(inArray(nodes.id, [...new Set(targets)]));
+      }
+    };
 
-      if (!peers.length) continue;
-
-      const targets = namePushes.get(node.name) ?? new Set<string>();
-      for (const peer of peers) targets.add(peer);
-      namePushes.set(node.name, targets);
-    }
-
-    for (const [name, targets] of namePushes) {
-      await tx
-        .update(nodes)
-        .set({ name })
-        .where(inArray(nodes.id, [...targets]));
-    }
-
-    const lockPushes = new Map<boolean, Set<string>>();
-
-    for (const node of relocked) {
-      const peers = peersFor(node.id, "locked");
-
-      if (!peers.length) continue;
-
-      const targets = lockPushes.get(node.locked) ?? new Set<string>();
-
-      for (const peer of peers) targets.add(peer);
-
-      lockPushes.set(node.locked, targets);
-    }
-
-    for (const [locked, targets] of lockPushes) {
-      await tx
-        .update(nodes)
-        .set({ locked })
-        .where(inArray(nodes.id, [...targets]));
-    }
+    await pushToPeers("name", renamed);
+    await pushToPeers("locked", relocked);
 
     await writeWithPeers(tx, componentsToUpsert, peers);
 
     if (created.size)
       await adoptFromPeers(tx, (t) => inArray(t.id, [...created]));
 
-    const deletesByType = new Map<
-      (typeof componentType.enumValues)[number],
-      Set<string>
-    >();
+    for (const [type, group] of Map.groupBy(
+      componentsToDelete,
+      (target) => target.type,
+    )) {
+      const ids = new Set(
+        group.flatMap(({ node }) => [node, ...peersFor(node, type)]),
+      );
 
-    for (const target of componentsToDelete) {
-      const ids = deletesByType.get(target.type) ?? new Set<string>();
-
-      ids.add(target.node);
-      for (const peer of peersFor(target.node, target.type)) ids.add(peer);
-
-      deletesByType.set(target.type, ids);
-    }
-
-    for (const [type, ids] of deletesByType) {
       await tx
         .delete(components)
         .where(

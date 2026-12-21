@@ -14,8 +14,6 @@ export interface OutboxOps {
   componentDeletes: DeleteComponent[];
 }
 
-const sameNode = (a: NodeModel, b: NodeModel) => deepEqual(a, b);
-
 export function diffSlideState(
   current: SlideState,
   target: SlideState,
@@ -31,7 +29,7 @@ export function diffSlideState(
 
   for (const node of target.nodes) {
     const was = currentNodes.get(node.id);
-    if (!was || !sameNode(was, node)) ops.nodes.push(node.id);
+    if (!was || !deepEqual(was, node)) ops.nodes.push(node.id);
   }
 
   const targetIds = new Set(target.nodes.map((n) => n.id));

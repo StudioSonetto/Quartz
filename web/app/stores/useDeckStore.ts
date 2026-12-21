@@ -255,16 +255,11 @@ export const useDeckStore = defineStore("deck", () => {
     unlockedOnly(selectedNodes.value),
   );
 
-  const soleSelected = computed<Tree | null>(() => {
-    if (selectedNodeIds.value.length !== 1) return null;
-
-    const tree = currentTree.value;
-
-    return tree
-      ? (flattenTree(tree).find((n) => n.id === selectedNodeIds.value[0]) ??
-          null)
-      : null;
-  });
+  const soleSelected = computed<Tree | null>(() =>
+    selectedNodeIds.value.length === 1
+      ? (selectedNodes.value[0] ?? null)
+      : null,
+  );
 
   const slidesInLoading = ref<Set<string>>(new Set());
 
@@ -314,8 +309,6 @@ export const useDeckStore = defineStore("deck", () => {
 
   // ---- Selectors used by the sync layer ----
 
-  // `parallelLoad` resolves out of order, so mid-load these maps hold gaps.
-
   function getNodeById(id: string): NodeModel | undefined {
     const found = nodeIndex.value.get(id);
 
@@ -330,37 +323,20 @@ export const useDeckStore = defineStore("deck", () => {
     node: string,
     type: string,
   ): ComponentModel | undefined {
-    for (const slideComponents of components.value.values()) {
-      if (!slideComponents) continue;
-      const found = slideComponents.find(
-        (c) => c.node === node && c.type === type,
-      );
+    for (const list of components.value.values()) {
+      const found = list.find((c) => c.node === node && c.type === type);
+
       if (found) return found;
     }
-    return undefined;
   }
 
   type Located = { node: Tree; slideIndex: number };
 
   function locateNode(id: string): Located | null {
-    const findIn = (i: number) => {
-      const tree = treeAt(i);
-      if (!tree?.id) return null;
+    const node = nodeIndex.value.get(id);
+    const slideIndex = slides.value.findIndex((s) => s.id === node?.slides);
 
-      const found = flattenTree(tree).find((n) => n.id === id);
-      return found ? { node: found, slideIndex: i } : null;
-    };
-
-    const current = findIn(currentSlidesIndex.value);
-    if (current) return current;
-
-    for (let i = 0; i < slides.value.length; i++) {
-      if (i === currentSlidesIndex.value) continue;
-
-      const found = findIn(i);
-      if (found) return found;
-    }
-    return null;
+    return node && slideIndex !== -1 ? { node, slideIndex } : null;
   }
 
   function slideIndexOf(nodeId: string): number | null {
@@ -368,11 +344,12 @@ export const useDeckStore = defineStore("deck", () => {
   }
 
   function componentsOf(nodeId: string): ComponentModel[] {
-    for (const slideComponents of components.value.values()) {
-      if (!slideComponents) continue;
-      const found = slideComponents.filter((c) => c.node === nodeId);
+    for (const list of components.value.values()) {
+      const found = list.filter((c) => c.node === nodeId);
+
       if (found.length) return found;
     }
+
     return [];
   }
 
@@ -941,6 +918,27 @@ export const useDeckStore = defineStore("deck", () => {
     });
   }
 
+  function blankNode(
+    type: NodeType,
+    name: string,
+    parent: string,
+    sort_order = 0,
+  ): NodeModel {
+    const id = crypto.randomUUID();
+
+    return {
+      id,
+      slides: currentSlides.value!.id,
+      name,
+      path: childPath(parent, id),
+      type,
+      reference: null,
+      unsynced: null,
+      locked: false,
+      sort_order,
+    };
+  }
+
   function createNode(
     name: string,
     type: NodeType,
@@ -957,7 +955,6 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!currentSlides.value) return;
 
-    const id = crypto.randomUUID();
     const explicitParent = opts.parentId
       ? getNodeAsTree(opts.parentId)
       : undefined;
@@ -970,20 +967,9 @@ export const useDeckStore = defineStore("deck", () => {
     if (!canContain(parentType, type)) {
       throw new Error(`A ${type} cannot be placed inside a ${parentType} node`);
     }
-    const path = childPath(at, id);
 
-    const node: NodeModel = {
-      id,
-      slides: currentSlides.value.id,
-      name,
-      path,
-      type,
-      reference: null,
-      unsynced: null,
-      locked: false,
-      sort_order: nextSiblingOrder(at),
-    };
-
+    const node = blankNode(type, name, at);
+    const { id } = node;
     const defaultComponents = buildDefaultComponents(id, type);
 
     if (opts.position) {
@@ -999,18 +985,11 @@ export const useDeckStore = defineStore("deck", () => {
         };
     }
 
-    const slideId = currentSlides.value.id;
-
-    setSlideNodes(slideId, [...flatModels(), node]);
-    const slideComponents = components.value.get(slideId) ?? [];
-    slideComponents.push(...defaultComponents);
-    setSlideComponents(slideId, slideComponents);
-
-    sync.enqueueNode(id);
-    for (const c of defaultComponents) sync.enqueueComponent(c.node, c.type);
-
-    selectedNodeIds.value = [id];
-    anchorId.value = id;
+    selectNodes(
+      insertClones([
+        { nodes: [node], components: defaultComponents, rootId: id, at },
+      ]),
+    );
 
     if (!opts.seed) getNodeType(type)?.onCreate?.(id);
 
@@ -1034,19 +1013,9 @@ export const useDeckStore = defineStore("deck", () => {
       path: string,
       sort_order: number,
     ): string => {
-      const id = crypto.randomUUID();
       const type = item.kind === "group" ? "core.group" : "core.shape";
-      const node: NodeModel = {
-        id,
-        slides: parent.slides,
-        name: item.name,
-        path: childPath(path, id),
-        type,
-        reference: null,
-        unsynced: null,
-        locked: false,
-        sort_order,
-      };
+      const node = blankNode(type, item.name, path, sort_order);
+      const { id } = node;
       const defaults = buildDefaultComponents(id, type);
 
       nodes.push(node);
@@ -1235,37 +1204,24 @@ export const useDeckStore = defineStore("deck", () => {
       return;
     }
 
-    if (patch.name !== undefined) {
-      for (const { node } of peersOf(id, "name")) {
-        history.capture(node.slides);
-        node.name = patch.name;
-        sync.enqueueNode(node.id);
-      }
-    }
+    for (const field of ["name", "locked"] as const) {
+      if (patch[field] === undefined) continue;
 
-    if (patch.locked !== undefined) {
-      for (const { node } of peersOf(id, "locked")) {
+      for (const { node } of peersOf(id, field)) {
         history.capture(node.slides);
-        node.locked = patch.locked;
+        Object.assign(node, { [field]: patch[field] });
         sync.enqueueNode(node.id);
       }
     }
   }
 
   function deleteNodes(nodes: Tree[]) {
-    if (!nodes.length) return;
-
-    let roots = outermostNodes(nodes.filter((n) => n.path !== ROOT_PATH));
-
-    if (!roots.length) return;
-
     const slideId = currentSlides.value?.id;
+    const roots = outermostNodes(
+      nodes.filter((n) => n.path !== ROOT_PATH),
+    ).filter((r) => r.slides === slideId);
 
-    if (!slideId) return;
-
-    roots = roots.filter((r) => r.slides === slideId);
-
-    if (!roots.length) return;
+    if (!slideId || !roots.length) return;
 
     const cut = cutSubtrees(
       currentFlat(),
@@ -1319,18 +1275,14 @@ export const useDeckStore = defineStore("deck", () => {
 
     const { roots, ancestorPath } = plan;
 
-    const id = crypto.randomUUID();
-    const group: NodeModel = {
-      id,
-      slides: currentSlides.value.id,
-      name: "Group",
-      path: childPath(ancestorPath, id),
-      type: "core.group",
-      reference: null,
-      unsynced: null,
-      locked: false,
-      sort_order: nextSiblingOrder(ancestorPath),
-    };
+    const slideId = currentSlides.value.id;
+    const group = blankNode(
+      "core.group",
+      "Group",
+      ancestorPath,
+      nextSiblingOrder(ancestorPath),
+    );
+    const { id } = group;
 
     const nextFlat = canonicaliseSortOrder(
       groupNodes(
@@ -1339,7 +1291,6 @@ export const useDeckStore = defineStore("deck", () => {
         group,
       ),
     );
-    const slideId = currentSlides.value.id;
     setSlideNodes(slideId, nextFlat);
 
     const created = nodeData("core.group")?.createdWith ?? {};
@@ -1357,8 +1308,8 @@ export const useDeckStore = defineStore("deck", () => {
     for (const n of nextFlat) {
       if (n.path !== ROOT_PATH && n.id !== id) sync.enqueueNode(n.id);
     }
-    selectedNodeIds.value = [id];
-    anchorId.value = id;
+
+    selectNodes([id]);
 
     getNodeType("core.group")?.onCreate?.(id);
   }
@@ -1392,10 +1343,8 @@ export const useDeckStore = defineStore("deck", () => {
       ),
     );
 
-    for (const g of groups) {
-      sync.dropNode(g.id);
+    for (const g of groups)
       sync.enqueueDelete({ path: g.path, slides: g.slides }, g.id);
-    }
 
     for (const n of flat) {
       if (n.path !== ROOT_PATH) sync.enqueueNode(n.id);

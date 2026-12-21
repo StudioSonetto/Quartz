@@ -114,25 +114,6 @@ export function sampleTracks(
   return out;
 }
 
-export function removeKey(
-  tracks: Track[] | undefined,
-  type: ComponentType,
-  path: string[],
-  t: number,
-): Track[] {
-  const existing = findTrack(tracks, type, path);
-
-  if (!existing) return tracks ?? [];
-
-  const keys = existing.keys.filter((key) => key.t !== t);
-
-  return keys.length
-    ? (tracks ?? []).map((track) =>
-        track === existing ? { ...existing, keys } : track,
-      )
-    : (tracks ?? []).filter((track) => track !== existing);
-}
-
 function editTrackKeys(
   tracks: Track[] | undefined,
   type: ComponentType,
@@ -146,6 +127,17 @@ function editTrackKeys(
   return tracks!.map((track) =>
     track === existing ? { ...track, keys: edit(track.keys) } : track,
   );
+}
+
+export function removeKey(
+  tracks: Track[] | undefined,
+  type: ComponentType,
+  path: string[],
+  t: number,
+): Track[] {
+  return editTrackKeys(tracks, type, path, (keys) =>
+    keys.filter((key) => key.t !== t),
+  ).filter((track) => track.keys.length);
 }
 
 export function moveTrackKey(

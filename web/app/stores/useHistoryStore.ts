@@ -128,15 +128,11 @@ export const useHistoryStore = defineStore("history", () => {
     for (const slideId of pending.before.keys())
       after.set(slideId, readSlide(slideId) ?? EMPTY_SLIDE);
 
-    const changed = [...pending.before].some(([slideId, before]) => {
-      const ops = diffSlideState(before, after.get(slideId)!);
-      return (
-        ops.nodes.length ||
-        ops.deletes.length ||
-        ops.components.length ||
-        ops.componentDeletes.length
-      );
-    });
+    const changed = [...pending.before].some(([slideId, before]) =>
+      Object.values(diffSlideState(before, after.get(slideId)!)).some(
+        (ops) => ops.length,
+      ),
+    );
 
     if (!changed) return;
 

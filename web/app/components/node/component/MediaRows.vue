@@ -1,17 +1,6 @@
 <template>
-  <NodeComponentRow
-    name="volume"
-    path="volume"
-    kind="number"
-    v-slot="{ value, update }"
-  >
-    <NodeComponentRowFieldNumber
-      :step="0.01"
-      :min="0"
-      :max="1"
-      :value="value"
-      @update:value="update"
-    />
+  <NodeComponentRow name="volume" path="volume" kind="number" v-slot="{ bind }">
+    <NodeComponentRowFieldNumber :step="0.01" :min="0" :max="1" v-bind="bind" />
   </NodeComponentRow>
   <NodeComponentRow name="sound" path="muted" v-slot="{ value, update }">
     <NodeComponentRowFieldRadio
@@ -33,11 +22,7 @@
       @update:value="(v) => update(v === 'true')"
     />
   </NodeComponentRow>
-  <NodeComponentRow name="start (ms)" path="start" v-slot="{ value, update }">
-    <NodeComponentRowFieldNumber
-      :min="0"
-      :value="value"
-      @update:value="update"
-    />
+  <NodeComponentRow name="start (ms)" path="start" v-slot="{ bind }">
+    <NodeComponentRowFieldNumber :min="0" v-bind="bind" />
   </NodeComponentRow>
 </template>

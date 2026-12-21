@@ -7,28 +7,23 @@
         @update:value="setAsset"
       />
     </NodeComponentRow>
-    <NodeComponentRow name="fit" path="fit" v-slot="{ value, update }">
+    <NodeComponentRow name="fit" path="fit" v-slot="{ bind }">
       <NodeComponentRowFieldRadio
         :options="[
           { value: 'cover', icon: 'i-carbon-fit-to-screen' },
           { value: 'contain', icon: 'i-carbon-center-square' },
           { value: 'fill', icon: 'i-carbon-maximize' },
         ]"
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
     <NodeComponentRow
       name="border radius"
       path="borderRadius"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :min="0" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentMediaRows v-if="isVideo" />
   </NodeComponent>

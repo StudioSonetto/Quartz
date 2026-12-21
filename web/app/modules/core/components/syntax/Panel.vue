@@ -8,20 +8,12 @@
       name="language"
       path="language"
       kind="string"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldDropdown
-        :options="languageOptions"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldDropdown :options="languageOptions" v-bind="bind" />
     </NodeComponentRow>
-    <NodeComponentRow name="theme" path="theme" v-slot="{ value, update }">
-      <NodeComponentRowFieldSelect
-        :options="themeOptions"
-        :value="value"
-        @update:value="update"
-      />
+    <NodeComponentRow name="theme" path="theme" v-slot="{ bind }">
+      <NodeComponentRowFieldSelect :options="themeOptions" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow name="background">
       <NodeComponentRowFieldRadio
@@ -45,25 +37,17 @@
       name="padding"
       path="padding"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :min="0" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       name="radius"
       path="radius"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :min="0" v-bind="bind" />
     </NodeComponentRow>
   </NodeComponent>
 </template>

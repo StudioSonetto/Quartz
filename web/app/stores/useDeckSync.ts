@@ -81,13 +81,9 @@ export const useDeckSync = defineStore("deck-sync", () => {
   function dropNode(id: string) {
     dirtyNodes.value.delete(id);
 
-    for (const key of [...dirtyComponents.value]) {
-      if (key.startsWith(`${id}:`)) dirtyComponents.value.delete(key);
-    }
-
-    for (const key of [...deletedComponents.value]) {
-      if (key.startsWith(`${id}:`)) deletedComponents.value.delete(key);
-    }
+    for (const keys of [dirtyComponents.value, deletedComponents.value])
+      for (const key of [...keys])
+        if (key.startsWith(`${id}:`)) keys.delete(key);
   }
 
   function dropSlide(slideId: string) {
@@ -106,11 +102,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
     scheduleFlush();
   }
 
-  const debouncedFlush = useDebounceFn(() => flush(), 1500);
-
-  function scheduleFlush() {
-    debouncedFlush();
-  }
+  const scheduleFlush = useDebounceFn(() => flush(), 1500);
 
   function currentSnapshot(): OutboxSnapshot {
     return {
@@ -146,15 +138,13 @@ export const useDeckSync = defineStore("deck-sync", () => {
     const snapshot = currentSnapshot();
     const payload = buildPayloadFor(snapshot);
 
-    if (isEmptyPayload(payload)) {
-      clearFlushed(snapshot);
+    clearFlushed(snapshot);
 
+    if (isEmptyPayload(payload)) {
       status.value = hasPending.value ? "saving" : "saved";
 
       return;
     }
-
-    clearFlushed(snapshot);
 
     for (const keys of [
       snapshot.dirtyNodes,
