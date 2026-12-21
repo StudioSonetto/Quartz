@@ -48,8 +48,6 @@ describe("view pass", () => {
   });
 
   it("refuses to sign without a secret", () => {
-    expect(() => signViewPass("deck-a", "")).toThrow(
-      "View pass is not configured",
-    );
+    expect(() => signViewPass("deck-a", "")).toThrow("No secret");
   });
 });

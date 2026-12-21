@@ -79,7 +79,6 @@ const props = defineProps<{
   id: string;
   last_modified: string;
   is_public?: boolean;
-  slide_count?: number;
   named?: boolean;
 }>();
 

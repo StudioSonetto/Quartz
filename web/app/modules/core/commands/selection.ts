@@ -92,7 +92,7 @@ const duplicateCommand: Command = {
   menu: { node: 40, selection: 110 },
   icon: "i-carbon-copy",
   when: (ctx) => withoutRoot(ctx.selectedNodes) >= 1,
-  run: (ctx) => ctx.deck.duplicateSelection(),
+  run: () => useClipboardStore().duplicateSelection(),
 };
 
 const copyCommand: Command = {
@@ -104,7 +104,7 @@ const copyCommand: Command = {
   icon: "i-carbon-copy-file",
   when: (ctx) => withoutRoot(ctx.selectedNodes) >= 1,
   undoable: false,
-  run: (ctx) => ctx.deck.copySelection(),
+  run: () => useClipboardStore().copySelection(),
 };
 
 const cutCommand: Command = {
@@ -115,7 +115,7 @@ const cutCommand: Command = {
   menu: { node: 20 },
   icon: "i-carbon-cut",
   when: (ctx) => withoutRoot(ctx.unlockedNodes) >= 1,
-  run: (ctx) => ctx.deck.cutSelection(),
+  run: () => useClipboardStore().cutSelection(),
 };
 
 const pasteCommand: Command = {

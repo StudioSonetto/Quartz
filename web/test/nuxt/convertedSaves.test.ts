@@ -20,9 +20,15 @@ const nodesOf = (slides: string) => [
 ];
 
 const rowsOf = (slides: string) => [
-  { node: `n-${slides}`, type: "core.transform", data: { opacity: 0 } },
   {
     node: `n-${slides}`,
+    slide: slides,
+    type: "core.transform",
+    data: { opacity: 0 },
+  },
+  {
+    node: `n-${slides}`,
+    slide: slides,
     type: "core.animation",
     data: {
       stateKeys: [],
@@ -51,12 +57,12 @@ describe("saving converted slides", () => {
     let release = () => {};
     const late = new Promise<void>((resolve) => (release = resolve));
 
-    hoisted.fetchMock = async (url, options) => {
-      const slide = options?.query?.slides;
+    hoisted.fetchMock = async (_url, options) => {
+      const [slide] = options.query.slide;
 
       if (slide === "s2") await late;
 
-      return url === "/api/nodes" ? nodesOf(slide) : rowsOf(slide);
+      return { nodes: nodesOf(slide), rows: rowsOf(slide) };
     };
 
     const store = useDeckStore();

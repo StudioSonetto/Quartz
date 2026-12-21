@@ -51,9 +51,10 @@
 </style>
 
 <script setup lang="ts">
-const { deleteSlides, copySlide, pasteSlide } = useDeckStore();
-const { slides, currentSlidesIndex, slideClipboard } =
-  storeToRefs(useDeckStore());
+const { deleteSlides } = useDeckStore();
+const { slides, currentSlidesIndex } = storeToRefs(useDeckStore());
+const { copySlide, pasteSlide } = useClipboardStore();
+const { slideClipboard } = storeToRefs(useClipboardStore());
 
 const props = defineProps<{
   index: number;

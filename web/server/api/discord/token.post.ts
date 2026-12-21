@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
 
   const [{ id: discordId }, users] = await Promise.all([
     me,
-    instanceUsers(instanceId, { fresh: true }),
+    instanceUsers(instanceId, { maxAge: 0 }),
   ]);
 
   if (!users) throw createError({ statusCode: 503 });

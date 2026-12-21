@@ -4,23 +4,28 @@ import { discordSessions } from "~~/server/db/schema";
 
 // Live while the presenter, and the reader if given, are still in the activity.
 export async function liveSession(instanceId: string, reader?: string) {
-  const [[session], users] = await Promise.all([
+  const [[session], cached] = await Promise.all([
     db.select().from(discordSessions).where(eq(discordSessions.id, instanceId)),
     instanceUsers(instanceId),
   ]);
 
   if (!session) return null;
+  if (!cached) throw createError({ statusCode: 503 });
+
+  const needed = reader ? [session.presenter, reader] : [session.presenter];
+  const users = needed.every((id) => cached.includes(id))
+    ? cached
+    : await instanceUsers(instanceId, { maxAge: 1000 });
+
   if (!users) throw createError({ statusCode: 503 });
 
-  const here = (id: string) => users.includes(id);
-
-  if (!here(session.presenter)) {
+  if (!users.includes(session.presenter)) {
     await db.delete(discordSessions).where(eq(discordSessions.id, instanceId));
 
     return null;
   }
 
-  return !reader || here(reader) ? session : null;
+  return !reader || users.includes(reader) ? session : null;
 }
 
 export async function quartzUserFor(discordId: string) {

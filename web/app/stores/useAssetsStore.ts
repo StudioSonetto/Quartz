@@ -19,12 +19,8 @@ export const useAssetsStore = defineStore("assets", () => {
 
   const imageNames = computed(() => images.value.map((a) => a.name));
 
-  const imageUrls = computed(
-    () => new Map(images.value.map((a) => [a.name, a.url])),
-  );
-
   function imageUrl(name: string) {
-    return imageUrls.value.get(name);
+    return isImage(name) ? cached.value.urls[name] : undefined;
   }
 
   const media = computed(() =>
@@ -91,14 +87,6 @@ export const useAssetsStore = defineStore("assets", () => {
   const models = computed(() => {
     return assets.value.filter((asset) => isModel(asset.name));
   });
-
-  const modelUrls = computed(
-    () => new Map(models.value.map((a) => [a.name, a.url])),
-  );
-
-  function modelUrl(name: string) {
-    return modelUrls.value.get(name);
-  }
 
   const isImage = (name: string) => assetKind(name) === "image";
   const isFont = (name: string) => assetKind(name) === "font";
@@ -259,10 +247,13 @@ export const useAssetsStore = defineStore("assets", () => {
     if (from === to || !names.length) return renamed;
 
     const taken = new Set(((await list(to)) ?? []).map(assetKey));
+    const missing = names.filter(
+      (name) => !isFont(name) || !taken.has(assetKey(name)),
+    );
     let full = false;
 
     await Promise.all(
-      names.map(async (name) => {
+      missing.map(async (name) => {
         const free = uniqueAssetName(name, taken);
 
         taken.add(assetKey(free));
@@ -368,7 +359,6 @@ export const useAssetsStore = defineStore("assets", () => {
     fonts,
     fontFamilies,
     models,
-    modelUrl,
     isImage,
     isFont,
     isModel,
@@ -376,5 +366,6 @@ export const useAssetsStore = defineStore("assets", () => {
     uploadAssets,
     copyAssets,
     deleteAssets,
+    storageFull,
   };
 });

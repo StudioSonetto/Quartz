@@ -105,7 +105,7 @@ export default defineEventHandler(async (event) => {
       : [],
     foreignNodeIds.length
       ? db
-          .select({ id: nodes.id })
+          .select({ id: nodes.id, deck: slides.deck })
           .from(nodes)
           .innerJoin(slides, eq(nodes.slides, slides.id))
           .innerJoin(decks, eq(slides.deck, decks.id))
@@ -128,7 +128,13 @@ export default defineEventHandler(async (event) => {
   )
     throw createError({ statusCode: 403 });
 
+  const deckIds = [
+    ...new Set([...ownedSlides, ...ownedNodes].map((row) => row.deck)),
+  ];
+
   await db.transaction(async (tx) => {
+    await touchDeck(tx, ...deckIds);
+
     const keyedUpserts = nodesToUpsert.filter((node) => !!node.reference);
     const storedNodes = new Map<string, { name: string; locked: boolean }>();
 
@@ -161,10 +167,10 @@ export default defineEventHandler(async (event) => {
       return stored && stored.locked !== node.locked;
     });
 
-    if (nodesToUpsert.length) {
+    for (const batch of chunked(nodesToUpsert, ROWS_PER_INSERT)) {
       const written = await tx
         .insert(nodes)
-        .values(nodesToUpsert)
+        .values(batch)
         .onConflictDoUpdate({
           target: nodes.id,
           set: {
@@ -181,16 +187,12 @@ export default defineEventHandler(async (event) => {
         })
         .returning({ id: nodes.id });
 
-      if (written.length !== nodesToUpsert.length)
+      if (written.length !== batch.length)
         throw createError({ statusCode: 403 });
-
-      if (lockedModules.length)
-        await requireAllowance(
-          tx,
-          [...new Set(ownedSlides.map((s) => s.deck))],
-          lockedModules,
-        );
     }
+
+    if (lockedModules.length)
+      await requireAllowance(tx, deckIds, lockedModules);
 
     for (const node of nodesToDelete) {
       await tx
@@ -213,66 +215,37 @@ export default defineEventHandler(async (event) => {
     const peers = await lookupPeers(tx, peerLookupIds);
     const { peersFor } = peers;
 
-    const namePushes = new Map<string, Set<string>>();
+    const pushToPeers = async (
+      field: "name" | "locked",
+      changed: typeof nodesToUpsert,
+    ) => {
+      for (const [value, group] of Map.groupBy(changed, (n) => n[field])) {
+        const targets = group.flatMap((node) => peersFor(node.id, field));
 
-    for (const node of renamed) {
-      const peers = peersFor(node.id, "name");
+        if (targets.length)
+          await tx
+            .update(nodes)
+            .set({ [field]: value })
+            .where(inArray(nodes.id, [...new Set(targets)]));
+      }
+    };
 
-      if (!peers.length) continue;
-
-      const targets = namePushes.get(node.name) ?? new Set<string>();
-      for (const peer of peers) targets.add(peer);
-      namePushes.set(node.name, targets);
-    }
-
-    for (const [name, targets] of namePushes) {
-      await tx
-        .update(nodes)
-        .set({ name })
-        .where(inArray(nodes.id, [...targets]));
-    }
-
-    const lockPushes = new Map<boolean, Set<string>>();
-
-    for (const node of relocked) {
-      const peers = peersFor(node.id, "locked");
-
-      if (!peers.length) continue;
-
-      const targets = lockPushes.get(node.locked) ?? new Set<string>();
-
-      for (const peer of peers) targets.add(peer);
-
-      lockPushes.set(node.locked, targets);
-    }
-
-    for (const [locked, targets] of lockPushes) {
-      await tx
-        .update(nodes)
-        .set({ locked })
-        .where(inArray(nodes.id, [...targets]));
-    }
+    await pushToPeers("name", renamed);
+    await pushToPeers("locked", relocked);
 
     await writeWithPeers(tx, componentsToUpsert, peers);
 
     if (created.size)
       await adoptFromPeers(tx, (t) => inArray(t.id, [...created]));
 
-    const deletesByType = new Map<
-      (typeof componentType.enumValues)[number],
-      Set<string>
-    >();
+    for (const [type, group] of Map.groupBy(
+      componentsToDelete,
+      (target) => target.type,
+    )) {
+      const ids = new Set(
+        group.flatMap(({ node }) => [node, ...peersFor(node, type)]),
+      );
 
-    for (const target of componentsToDelete) {
-      const ids = deletesByType.get(target.type) ?? new Set<string>();
-
-      ids.add(target.node);
-      for (const peer of peersFor(target.node, target.type)) ids.add(peer);
-
-      deletesByType.set(target.type, ids);
-    }
-
-    for (const [type, ids] of deletesByType) {
       await tx
         .delete(components)
         .where(

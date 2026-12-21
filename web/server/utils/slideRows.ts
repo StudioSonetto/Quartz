@@ -1,7 +1,14 @@
+import { inArray } from "drizzle-orm";
 import { db } from "~~/server/db";
 import { decks, nodes, slides } from "~~/server/db/schema";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export const touchDeck = (tx: Tx, ...ids: string[]) =>
+  tx
+    .update(decks)
+    .set({ last_modified: new Date() })
+    .where(inArray(decks.id, ids));
 
 export async function insertBlankSlide(
   tx: Tx,

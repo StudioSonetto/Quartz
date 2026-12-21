@@ -38,13 +38,9 @@
       path="size"
       kind="number"
       :override="marks?.size"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :min="1"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :min="1" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       name="weight"
@@ -65,33 +61,24 @@
       name="line height"
       path="lineHeight"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :step="0.01"
-        :min="0"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :step="0.01" :min="0" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       name="letter spacing"
       path="letterSpacing"
       kind="number"
       :override="marks?.letterSpacing"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :step="0.1"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :step="0.1" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       name="transform"
       path="textTransform"
       :override="marks?.textTransform"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
       <NodeComponentRowFieldRadio
         :options="[
@@ -100,8 +87,7 @@
           { value: 'lowercase', icon: 'i-carbon-text-small-caps' },
           { value: 'capitalize', icon: 'i-carbon-text-selection' },
         ]"
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
     <NodeComponentRow
@@ -109,14 +95,13 @@
       name="opacity"
       path="opacity"
       :override="marks.opacity"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
       <NodeComponentRowFieldNumber
         :step="0.01"
         :min="0"
         :max="1"
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
     <NodeComponentRow
@@ -124,15 +109,15 @@
       path="colour"
       kind="colour"
       :override="marks?.colour"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldColour :value="value" @update:value="update" />
+      <NodeComponentRowFieldColour v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       name="style"
       path="style"
       :override="marks?.style"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
       <NodeComponentRowFieldRadio
         :options="[
@@ -141,15 +126,10 @@
           { value: 'strikethrough', icon: 'i-carbon-text-strikethrough' },
         ]"
         toggleMode
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
-    <NodeComponentRow
-      name="alignment"
-      path="alignment"
-      v-slot="{ value, update }"
-    >
+    <NodeComponentRow name="alignment" path="alignment" v-slot="{ bind }">
       <NodeComponentRowFieldRadio
         :options="[
           { value: 'left', icon: 'i-carbon-text-align-left' },
@@ -157,8 +137,7 @@
           { value: 'right', icon: 'i-carbon-text-align-right' },
           { value: 'justify', icon: 'i-carbon-text-align-justify' },
         ]"
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
   </NodeComponent>

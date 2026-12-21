@@ -80,4 +80,37 @@ describe("outbox", () => {
       ]);
     });
   });
+
+  it("splits a big save but keeps linked nodes and deletes together", () => {
+    const big = (id: string, type: string) =>
+      ({ node: id, type, data: { d: "x".repeat(300_000) } }) as ComponentModel;
+    const ids = ["a", "b", "c", "linked"];
+    const payload = {
+      nodesToUpsert: ids.map(node),
+      nodesToDelete: [{ path: "root.nold", slides: "s" }],
+      componentsToUpsert: ids.flatMap((id) => [
+        big(id, "core.path"),
+        big(id, "core.shape"),
+      ]),
+      componentsToDelete: [],
+    };
+
+    const parts = splitPayload(payload, (id) => id === "linked");
+    const nodesOf = parts.map((part) => [
+      ...new Set(part.componentsToUpsert.map((c) => c.node)),
+    ]);
+
+    expect(nodesOf).toEqual([["linked"], ["a"], ["b"], ["c"]]);
+    expect(parts[0]!.nodesToUpsert).toHaveLength(4);
+    expect(parts[0]!.nodesToDelete).toHaveLength(1);
+    expect(payloadKeys(parts.slice(1))).toEqual({
+      dirtyNodes: [],
+      deletedNodes: [],
+      dirtyComponents: ["a", "b", "c"].flatMap((id) => [
+        componentKey(id, "core.path"),
+        componentKey(id, "core.shape"),
+      ]),
+      deletedComponents: [],
+    });
+  });
 });

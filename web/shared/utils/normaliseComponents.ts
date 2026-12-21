@@ -364,77 +364,40 @@ function diffStates(
 }
 
 function completeRows(node: NodeModel, kept: ComponentModel[]) {
-  const result: ComponentModel[] = [];
+  const root = node.path === ROOT_PATH;
+  const holder = root ? "core.group" : node.type;
+  const dropped = root ? "core.transform" : "core.transition";
+  const rows = kept.filter((c) => c.type !== dropped);
+  const guaranteed = root
+    ? ROOT_COMPONENTS
+    : nodeData(node.type)?.defaultComponents.map(entryType);
 
-  if (node.path === ROOT_PATH) {
-    for (const type of ROOT_COMPONENTS) {
-      const eff =
-        type === "core.layout"
-          ? deepMerge(
-              effectiveDefaults("core.group", type),
-              ROOT_LAYOUT_DEFAULTS,
-            )
-          : effectiveDefaults("core.group", type);
+  if (!guaranteed) return rows;
 
-      const existing = kept.find((c) => c.type === type);
+  const defaultsOf = (type: ComponentType) => {
+    const defaults = effectiveDefaults(holder, type);
 
-      if (existing) {
-        existing.data = deepMerge(eff, migrated(type, existing.data));
+    return root && type === "core.layout"
+      ? deepMerge(defaults, ROOT_LAYOUT_DEFAULTS)
+      : defaults;
+  };
 
-        result.push(existing);
-      } else {
-        result.push({ node: node.id, type, data: eff } as ComponentModel);
-      }
-    }
+  const complete = (c: ComponentModel) => {
+    c.data = deepMerge(defaultsOf(c.type), migrated(c.type, c.data));
 
-    for (const c of kept) {
-      if (ROOT_COMPONENTS.includes(c.type) || c.type === "core.transform")
-        continue;
+    return c;
+  };
 
-      c.data = deepMerge(
-        effectiveDefaults("core.group", c.type),
-        migrated(c.type, c.data),
-      );
+  return [
+    ...guaranteed.map((type) => {
+      const existing = rows.find((c) => c.type === type);
 
-      result.push(c);
-    }
-
-    return result;
-  }
-
-  const def = nodeData(node.type);
-
-  kept = kept.filter((c) => c.type !== "core.transition");
-
-  if (!def) return kept;
-
-  const guaranteed = def.defaultComponents.map(entryType);
-
-  for (const type of guaranteed) {
-    const eff = effectiveDefaults(node.type, type);
-    const existing = kept.find((c) => c.type === type);
-
-    if (existing) {
-      existing.data = deepMerge(eff, migrated(type, existing.data));
-
-      result.push(existing);
-    } else {
-      result.push({ node: node.id, type, data: eff } as ComponentModel);
-    }
-  }
-
-  for (const c of kept) {
-    if (guaranteed.includes(c.type)) continue;
-
-    c.data = deepMerge(
-      effectiveDefaults(node.type, c.type),
-      migrated(c.type, c.data),
-    );
-
-    result.push(c);
-  }
-
-  return result;
+      return existing
+        ? complete(existing)
+        : ({ node: node.id, type, data: defaultsOf(type) } as ComponentModel);
+    }),
+    ...rows.filter((c) => !guaranteed.includes(c.type)).map(complete),
+  ];
 }
 
 export function normaliseComponents(
@@ -443,9 +406,10 @@ export function normaliseComponents(
   relocated?: ComponentModel[],
 ): ComponentModel[] {
   const result: ComponentModel[] = [];
+  const byNode = Map.groupBy(components, (c) => c.node);
 
   for (const node of nodes) {
-    const kept = components.filter((c) => c.node === node.id);
+    const kept = byNode.get(node.id) ?? [];
 
     relocateStates(node.id, kept, relocated);
     relocateStateTiming(kept, relocated);

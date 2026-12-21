@@ -4,30 +4,17 @@
     :icon="props.icon"
     :components="props.components"
   >
-    <NodeComponentRow name="kind" path="kind" v-slot="{ value, update }">
+    <NodeComponentRow name="kind" path="kind" v-slot="{ bind }">
       <NodeComponentRowFieldSelect
         :options="SLIDE_TRANSITION_KINDS"
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
-    <NodeComponentRow
-      name="duration"
-      path="duration"
-      v-slot="{ value, update }"
-    >
-      <NodeComponentRowFieldNumber
-        :min="0"
-        :value="value"
-        @update:value="update"
-      />
+    <NodeComponentRow name="duration" path="duration" v-slot="{ bind }">
+      <NodeComponentRowFieldNumber :min="0" v-bind="bind" />
     </NodeComponentRow>
-    <NodeComponentRow name="easing" path="easing" v-slot="{ value, update }">
-      <NodeComponentRowFieldSelect
-        :options="EASING_NAMES"
-        :value="value"
-        @update:value="update"
-      />
+    <NodeComponentRow name="easing" path="easing" v-slot="{ bind }">
+      <NodeComponentRowFieldSelect :options="EASING_NAMES" v-bind="bind" />
     </NodeComponentRow>
   </NodeComponent>
 </template>

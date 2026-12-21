@@ -56,21 +56,11 @@ export interface RenderSpan {
 
 export type FillRule = "nonzero" | "evenodd";
 
-export interface RenderPaint {
-  d: string;
-  fill: string;
-  stroke: string;
-  strokeWidth: number;
-  viewBox: string;
-  fillRule?: FillRule;
-}
-
 export interface RenderResult {
   content?: string | RenderSpan[];
   style?: Record<string, string | number>;
   component?: Component;
   inner?: { component: Component; props?: Record<string, unknown> };
-  paint?: RenderPaint;
 }
 
 export interface RenderContext {

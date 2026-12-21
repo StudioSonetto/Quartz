@@ -4,6 +4,9 @@ import { components, nodes, slides } from "~~/server/db/schema";
 import type { componentType } from "~~/server/db/schema";
 import type { Tx } from "./slideRows";
 
+// Postgres takes 65,534 values per query; a node row has 9.
+export const ROWS_PER_INSERT = 5000;
+
 export interface ComponentRow {
   node: string;
   type: (typeof componentType.enumValues)[number];
@@ -162,10 +165,10 @@ export async function writeWithPeers(
     (node, type) => own.get(componentKey(node, type)),
   );
 
-  if (componentRows.length) {
+  for (const batch of chunked(componentRows, ROWS_PER_INSERT)) {
     await tx
       .insert(components)
-      .values(componentRows)
+      .values(batch)
       .onConflictDoUpdate({
         target: [components.node, components.type],
         set: { data: sql`excluded.data` },

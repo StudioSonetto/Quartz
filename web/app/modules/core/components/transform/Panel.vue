@@ -84,27 +84,22 @@
       name="scale"
       path="scale"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber
-        :step="0.01"
-        :value="value"
-        @update:value="update"
-      />
+      <NodeComponentRowFieldNumber :step="0.01" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       v-if="!boxless"
       name="opacity"
       path="opacity"
       kind="number"
-      v-slot="{ value, update }"
+      v-slot="{ bind }"
     >
       <NodeComponentRowFieldNumber
         :step="0.01"
         :min="0"
         :max="1"
-        :value="value"
-        @update:value="update"
+        v-bind="bind"
       />
     </NodeComponentRow>
   </NodeComponent>

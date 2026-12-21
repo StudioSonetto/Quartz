@@ -3,7 +3,8 @@ export default defineEventHandler(async (event) => {
     deckTarget(getRouterParam(event, "id")!),
   );
 
-  const signed = await signedAssets(event, deck);
+  const { rows } = await deckRows(deck);
+  const signed = await signedAssets(event, deck, rows);
   const origin = useRuntimeConfig(event).public.supabase.url;
 
   // Discord's CSP only allows its own proxy.

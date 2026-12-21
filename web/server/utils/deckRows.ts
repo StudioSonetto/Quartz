@@ -1,21 +1,19 @@
-import { asc, eq, getColumns } from "drizzle-orm";
+import { asc, eq, getColumns, type SQL } from "drizzle-orm";
 import { db } from "~~/server/db";
 import { components, nodes, slides } from "~~/server/db/schema";
 
-export async function deckRows(deck: string) {
-  const [deckSlides, deckNodes, rows] = await Promise.all([
-    db
-      .select()
-      .from(slides)
-      .where(eq(slides.deck, deck))
-      .orderBy(asc(slides.index)),
-    db
+export async function rowsWhere(
+  which: SQL | undefined,
+  tx: Pick<Tx, "select"> = db,
+) {
+  const [found, rows] = await Promise.all([
+    tx
       .select(getColumns(nodes))
       .from(nodes)
       .innerJoin(slides, eq(nodes.slides, slides.id))
-      .where(eq(slides.deck, deck))
+      .where(which)
       .orderBy(asc(nodes.path)),
-    db
+    tx
       .select({
         node: components.node,
         type: components.type,
@@ -25,9 +23,19 @@ export async function deckRows(deck: string) {
       .from(components)
       .innerJoin(nodes, eq(components.node, nodes.id))
       .innerJoin(slides, eq(nodes.slides, slides.id))
-      .where(eq(slides.deck, deck))
+      .where(which)
       .orderBy(asc(components.type)),
   ]);
 
-  return { slides: deckSlides, nodes: deckNodes, rows };
+  return { nodes: found, rows };
+}
+
+export async function deckRows(deck: string, tx: Pick<Tx, "select"> = db) {
+  const which = eq(slides.deck, deck);
+  const [found, rows] = await Promise.all([
+    tx.select().from(slides).where(which).orderBy(asc(slides.index)),
+    rowsWhere(which, tx),
+  ]);
+
+  return { slides: found, ...rows };
 }

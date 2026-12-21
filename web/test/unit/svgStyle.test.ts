@@ -5,7 +5,6 @@ import {
   resolveStyle,
   styleContext,
   styleSheet,
-  toHex,
   type StyleContext,
 } from "~/utils/svgStyle";
 
@@ -117,14 +116,5 @@ describe("resolveStyle", () => {
       strokeWidth: 3,
       fill: { type: "colour", value: "#abcdef" },
     });
-  });
-});
-
-describe("toHex", () => {
-  it("normalises colour forms", () => {
-    expect(toHex("#abc")).toBe("#aabbcc");
-    expect(toHex("rgb(255, 0, 16)")).toBe("#ff0010");
-    expect(toHex("White")).toBe("#ffffff");
-    expect(toHex("not-a-colour")).toBeNull();
   });
 });

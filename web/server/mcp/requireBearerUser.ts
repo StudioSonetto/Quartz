@@ -4,7 +4,7 @@ import type { H3Event } from "h3";
 export async function requireBearerUser(
   event: H3Event,
 ): Promise<{ id: string }> {
-  const token = getHeader(event, "authorization")?.match(/^Bearer (.+)$/i)?.[1];
+  const token = bearerToken(event);
 
   if (token) {
     const client = await serverSupabaseClient(event);

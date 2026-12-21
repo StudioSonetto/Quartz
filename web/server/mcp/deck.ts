@@ -3,11 +3,14 @@ import { db } from "~~/server/db";
 import { decks } from "~~/server/db/schema";
 import type { ComponentRow } from "~~/server/utils/peers";
 
-export async function ownedDeck(userId: string, deck: string) {
-  const [found] = await db
+const owned = (tx: Pick<Tx, "select">, userId: string, deck: string) =>
+  tx
     .select({ id: decks.id, title: decks.title })
     .from(decks)
     .where(and(eq(decks.id, deck), eq(decks.lapidarist, userId)));
+
+export async function ownedDeck(userId: string, deck: string) {
+  const [found] = await owned(db, userId, deck);
 
   if (!found) throw quartzError(404, "no-deck");
 
@@ -23,8 +26,17 @@ export async function loadDeck(userId: string, deck: string) {
   return { deck: found, ...rows };
 }
 
-export async function loadForEdit(userId: string, deck: string) {
-  const loaded = await loadDeck(userId, deck);
+// Holds the deck until the transaction ends, so edits run one at a time.
+export async function lockAndLoad(tx: Tx, userId: string, deck: string) {
+  const [found] = await owned(tx, userId, deck).for("update");
+
+  if (!found) throw quartzError(404, "no-deck");
+
+  return { deck: found, ...(await deckRows(deck, tx)) };
+}
+
+export async function loadForEdit(tx: Tx, userId: string, deck: string) {
+  const loaded = await lockAndLoad(tx, userId, deck);
   const relocated: ComponentRow[] = [];
   const rows = normaliseComponents(loaded.nodes, loaded.rows, relocated);
 

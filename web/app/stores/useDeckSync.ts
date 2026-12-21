@@ -40,7 +40,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
   }
 
   function staleSlideOf(node: string) {
-    const slide = useDeckStore().slideOfNode.get(node);
+    const slide = useDeckStore().nodeIndex.get(node)?.slides;
 
     if (slide) useStaleSnapshots().slides.add(slide);
   }
@@ -81,13 +81,9 @@ export const useDeckSync = defineStore("deck-sync", () => {
   function dropNode(id: string) {
     dirtyNodes.value.delete(id);
 
-    for (const key of [...dirtyComponents.value]) {
-      if (key.startsWith(`${id}:`)) dirtyComponents.value.delete(key);
-    }
-
-    for (const key of [...deletedComponents.value]) {
-      if (key.startsWith(`${id}:`)) deletedComponents.value.delete(key);
-    }
+    for (const keys of [dirtyComponents.value, deletedComponents.value])
+      for (const key of [...keys])
+        if (key.startsWith(`${id}:`)) keys.delete(key);
   }
 
   function dropSlide(slideId: string) {
@@ -106,11 +102,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
     scheduleFlush();
   }
 
-  const debouncedFlush = useDebounceFn(() => flush(), 1500);
-
-  function scheduleFlush() {
-    debouncedFlush();
-  }
+  const scheduleFlush = useDebounceFn(() => flush(), 1500);
 
   function currentSnapshot(): OutboxSnapshot {
     return {
@@ -123,14 +115,12 @@ export const useDeckSync = defineStore("deck-sync", () => {
 
   function buildPayloadFor(snapshot: OutboxSnapshot) {
     const store = useDeckStore();
+    const rows = indexComponents([...store.components.values()].flat());
 
     return buildSavePayload(
       snapshot,
       (id) => store.getNodeById(id),
-      (key) => {
-        const { node, type } = parseComponentKey(key);
-        return store.getComponent(node, type);
-      },
+      (key) => rows.get(key),
     );
   }
 
@@ -148,15 +138,13 @@ export const useDeckSync = defineStore("deck-sync", () => {
     const snapshot = currentSnapshot();
     const payload = buildPayloadFor(snapshot);
 
-    if (isEmptyPayload(payload)) {
-      clearFlushed(snapshot);
+    clearFlushed(snapshot);
 
+    if (isEmptyPayload(payload)) {
       status.value = hasPending.value ? "saving" : "saved";
 
       return;
     }
-
-    clearFlushed(snapshot);
 
     for (const keys of [
       snapshot.dirtyNodes,
@@ -171,8 +159,16 @@ export const useDeckSync = defineStore("deck-sync", () => {
     flushing.value = true;
     status.value = "saving";
 
+    const unsent = splitPayload(
+      payload,
+      (id) => !!useDeckStore().nodeIndex.get(id)?.reference,
+    );
+
     try {
-      await apiFetch("/api/nodes/save", { method: "POST", body: payload });
+      while (unsent.length) {
+        await apiFetch("/api/nodes/save", { method: "POST", body: unsent[0] });
+        unsent.shift();
+      }
 
       backoff = 0;
 
@@ -190,12 +186,15 @@ export const useDeckSync = defineStore("deck-sync", () => {
       if (!retryable) {
         status.value = "error";
 
+        restoreSnapshot(payloadKeys(unsent.slice(1)));
+        useAtelierStore().showNotice("Some changes couldn't be saved");
+
         if (hasPending.value) scheduleFlush();
 
         return;
       }
 
-      restoreSnapshot(snapshot);
+      restoreSnapshot(payloadKeys(unsent));
 
       status.value =
         typeof navigator !== "undefined" && navigator.onLine === false
@@ -223,19 +222,18 @@ export const useDeckSync = defineStore("deck-sync", () => {
     return true;
   }
 
-  function flushBeacon() {
-    if (typeof navigator === "undefined" || !navigator.sendBeacon) return;
-    if (!hasPending.value) return;
+  function flushBeacon(): boolean {
+    if (!hasPending.value) return true;
 
     const payload = buildPayloadFor(currentSnapshot());
 
-    if (isEmptyPayload(payload)) return;
+    if (isEmptyPayload(payload)) return true;
 
     const blob = new Blob([JSON.stringify(payload)], {
       type: "application/json",
     });
 
-    navigator.sendBeacon("/api/nodes/save", blob);
+    return navigator.sendBeacon("/api/nodes/save", blob);
   }
 
   function clearFlushed(snapshot: OutboxSnapshot) {
@@ -269,6 +267,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
   return {
     readOnly,
     status,
+    flushing,
     hasPending,
     isBusy,
     isOwnEcho: echoes.take,
@@ -281,6 +280,5 @@ export const useDeckSync = defineStore("deck-sync", () => {
     flush,
     flushBeacon,
     settle,
-    scheduleFlush,
   };
 });
