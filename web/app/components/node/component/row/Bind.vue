@@ -4,7 +4,6 @@
       type="button"
       class="bind-indicator"
       :class="{ 'bind-indicator-active': !!source }"
-      :title="source ? `Uses ${source}` : 'Use a variable'"
       :aria-label="source ? `Uses ${source}` : 'Use a variable'"
       :aria-expanded="open"
       @click="open = !open"
@@ -32,6 +31,7 @@
         v-if="source"
         type="button"
         class="bind-clear"
+        data-tooltip="Stop using this variable"
         @click="commit('')"
       >
         unbind

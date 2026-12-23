@@ -10,10 +10,8 @@
   @apply relative;
 
   span {
-    @apply absolute left-1/2 -translate-x-1/2 z-99 p-2 bg-dark-200 border-rd;
-    @apply ui-text-3 font-normal text-center whitespace-nowrap;
-    @apply opacity-0 invisible pointer-events-none transition-opacity;
-    @apply [font-variant-ligatures:none];
+    @apply ui-tooltip absolute left-1/2 -translate-x-1/2 z-99;
+    @apply font-normal text-center opacity-0 invisible transition-opacity;
 
     &.up {
       @apply bottom-full mb-3;

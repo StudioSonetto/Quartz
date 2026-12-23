@@ -7,7 +7,6 @@
         :disabled="props.disabled"
         :class="{ selected: isSelected(option.value) }"
         :aria-pressed="isSelected(option.value)"
-        :title="option.label ?? option.value"
         :aria-label="option.label ?? option.value"
         class="option"
         :key="option.value"

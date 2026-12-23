@@ -8,7 +8,7 @@
       <template v-if="props.movable">
         <UIButton
           variant="icon"
-          title="Move up"
+          aria-label="Move up"
           :disabled="!selected"
           @click="move(-1)"
         >
@@ -16,19 +16,19 @@
         </UIButton>
         <UIButton
           variant="icon"
-          title="Move down"
+          aria-label="Move down"
           :disabled="selected === null || selected === props.count - 1"
           @click="move(1)"
         >
           <div class="i-carbon-arrow-down"></div>
         </UIButton>
       </template>
-      <UIButton variant="icon" title="Add" @click="add">
+      <UIButton variant="icon" aria-label="Add" @click="add">
         <div class="i-carbon-add"></div>
       </UIButton>
       <UIButton
         variant="icon"
-        title="Remove"
+        aria-label="Remove"
         :disabled="selected === null"
         @click="remove"
       >

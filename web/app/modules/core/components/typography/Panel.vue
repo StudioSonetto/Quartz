@@ -135,7 +135,7 @@
       >
         <NodeComponentRowFieldRadio
           :options="[
-            { value: 'none', icon: 'i-carbon-text-font' },
+            { value: 'none', icon: 'i-carbon-text-font', label: 'as typed' },
             { value: 'uppercase', icon: 'i-carbon-text-all-caps' },
             { value: 'lowercase', icon: 'i-carbon-text-small-caps' },
             { value: 'capitalize', icon: 'i-carbon-text-selection' },

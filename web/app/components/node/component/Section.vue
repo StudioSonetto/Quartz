@@ -4,6 +4,7 @@
       type="button"
       class="component-section-toggle"
       :aria-expanded="isOpen"
+      :data-tooltip="tooltip"
       @click="atelier.toggleComponentOpen(key)"
     >
       <div
@@ -16,7 +17,6 @@
         class="component-section-dot"
         role="img"
         aria-label="Has changes"
-        title="Has changes"
       ></span>
     </button>
     <Transition name="unfold">
@@ -86,5 +86,11 @@ const changed = computed(() =>
       })
     );
   }),
+);
+
+const tooltip = computed(
+  () =>
+    (isOpen.value ? "Collapse" : "Expand") +
+    (changed.value ? " (has changes)" : ""),
 );
 </script>

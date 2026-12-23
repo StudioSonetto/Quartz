@@ -54,6 +54,9 @@ export default defineConfig({
     "ui-scroll":
       "overflow-y-auto [scrollbar-width:thin] " +
       "[scrollbar-color:#4a4a4a_transparent]",
+    "ui-tooltip":
+      "p-2 bg-dark-200 border-rd ui-text-3 whitespace-nowrap " +
+      "pointer-events-none [font-variant-ligatures:none]",
     "ui-muted": "ui-text-3 text-light-200/60",
   },
 });

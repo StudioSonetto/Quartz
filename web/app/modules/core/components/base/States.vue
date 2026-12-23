@@ -4,6 +4,7 @@
       <div v-if="names.length" class="unfold">
         <button
           :class="['states-default', atDefault && 'is-active']"
+          data-tooltip="Edit the normal look"
           @click="toDefault"
         >
           {{ DEFAULT_NAME }}
@@ -47,7 +48,7 @@
       v-if="adds.length"
       variant="icon"
       class="states-add"
-      title="Add"
+      aria-label="Add"
       @click="menu.open($event, adds)"
     >
       <div class="i-carbon-add"></div>

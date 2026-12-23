@@ -26,6 +26,7 @@
           </div>
         </template>
       </div>
+      <AtelierInspectorButtonTooltip />
     </div>
     <div v-else class="placeholder" @contextmenu.prevent>
       <div class="i-carbon-error"></div>
@@ -47,6 +48,10 @@
 
 .view {
   @apply ui-scroll;
+
+  &:deep(.ui-button:disabled) {
+    @apply pointer-events-auto cursor-not-allowed;
+  }
 
   .unavailable {
     @apply p-6 ui-text-3 opacity-60 italic;

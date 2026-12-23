@@ -5,6 +5,7 @@
       class="header"
       :tabindex="isOpen ? -1 : undefined"
       :aria-expanded="isOpen"
+      :data-tooltip="isOpen ? 'Collapse' : 'Expand'"
       @click="toggleComponent"
       @contextmenu.prevent="openMenu"
     >

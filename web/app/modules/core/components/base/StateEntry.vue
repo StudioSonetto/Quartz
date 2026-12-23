@@ -53,7 +53,7 @@
         <div class="state-entry-timeline">
           <UIButton
             variant="ghost"
-            title="Add to the timeline"
+            data-tooltip="Add to the timeline"
             :disabled="!canPlace(props.node, props.name)"
             @click.stop="place(props.node, props.name)"
           >
@@ -61,7 +61,7 @@
           </UIButton>
           <UIButton
             variant="ghost"
-            :title="starts ? 'Start at Default' : 'Start in this state'"
+            :data-tooltip="starts ? 'Start at Default' : 'Start in this state'"
             @click.stop="
               startWith(props.node, starts ? BASE_STATE : props.name)
             "
@@ -81,7 +81,7 @@
           <UIButton
             variant="icon"
             class="state-entry-reset"
-            title="Reset to Default"
+            aria-label="Reset to Default"
             @click.stop="emit('reset', type, field)"
           >
             <div class="i-carbon-reset"></div>
