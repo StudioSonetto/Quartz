@@ -1,6 +1,6 @@
 <template>
   <div class="row">
-    <label>{{ name }}</label>
+    <label>{{ label }}</label>
     <div class="fields">
       <span v-if="source" class="row-bound-source">{{ source }}</span>
       <slot
@@ -15,8 +15,11 @@
 </template>
 
 <style scoped lang="postcss">
-.row-bound-source {
-  @apply flex-1 w-0 truncate text-accent;
+.row {
+  .row-bound-source {
+    @apply ui-well block flex-1 w-0 px-2 leading-6.5 truncate;
+    @apply border-accent text-accent-light;
+  }
 }
 </style>
 
@@ -27,6 +30,12 @@ const props = defineProps<{
   kind?: VariableKind;
   override?: { value: any; update: (next: unknown) => void };
 }>();
+
+const label = computed(() =>
+  props.name
+    .replace(/([a-z])\.?([A-Z])|\./g, "$1 $2")
+    .replace(/(^|\s)[a-z]/g, (start) => start.toUpperCase()),
+);
 
 const { components, source } = useBoundSource(() => props.path);
 const { field, set } = useMergedFields(components);

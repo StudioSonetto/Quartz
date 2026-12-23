@@ -4,11 +4,12 @@
       type="button"
       class="bind-indicator"
       :class="{ 'bind-indicator-active': !!source }"
+      :title="source ? `Uses ${source}` : 'Use a variable'"
+      :aria-label="source ? `Uses ${source}` : 'Use a variable'"
+      :aria-expanded="open"
       @click="open = !open"
     >
-      <div
-        :class="source ? 'i-carbon-circle-solid' : 'i-carbon-circle-dash'"
-      ></div>
+      <span class="bind-mark"></span>
     </button>
     <div v-if="open" class="bind-popover">
       <button
@@ -41,13 +42,27 @@
 
 <style scoped lang="postcss">
 .bind-slot {
-  @apply relative flex items-center ml-2;
+  @apply relative shrink-0;
 
   .bind-indicator {
-    @apply bg-transparent border-none text-light-200 cursor-pointer opacity-40;
+    @apply w-6 h-7 pl-1 flex items-center justify-center;
+
+    .bind-mark {
+      @apply w-1.75 h-1.75 rotate-45 transition-colors;
+      @apply border-solid border-1 border-neutral-500;
+    }
+
+    &:hover,
+    &:focus-visible {
+      .bind-mark {
+        @apply border-light-200;
+      }
+    }
 
     &.bind-indicator-active {
-      @apply opacity-100 text-accent;
+      .bind-mark {
+        @apply bg-accent-light border-accent-light;
+      }
     }
   }
 
@@ -55,19 +70,19 @@
     @apply absolute right-0 top-full z-10 mt-1 p-2 w-48;
     @apply bg-dark-900 border-solid border-2 border-dark-200;
     @apply flex flex-col gap-1;
-  }
 
-  .bind-option,
-  .bind-clear {
-    @apply bg-transparent border-none text-left text-light-200 cursor-pointer;
-  }
+    .bind-option,
+    .bind-clear {
+      @apply text-left;
+    }
 
-  .bind-expression {
-    @apply bg-transparent border-none text-light-200;
-  }
+    .bind-expression {
+      @apply ui-well w-full px-2 py-1;
+    }
 
-  .bind-error {
-    @apply text-red-400;
+    .bind-error {
+      @apply text-red-400;
+    }
   }
 }
 </style>

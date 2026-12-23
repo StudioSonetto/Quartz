@@ -98,7 +98,7 @@
 }
 
 .state-entry-change {
-  @apply mt-6;
+  @apply mt-3;
 }
 
 .state-entry-reset {

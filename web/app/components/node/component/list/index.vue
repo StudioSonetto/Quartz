@@ -40,7 +40,7 @@
 
 <style scoped lang="postcss">
 .component-list {
-  @apply flex flex-col w-full ui-text-3;
+  @apply flex flex-col w-full py-1.5 text-3;
 
   .component-list-entries {
     @apply flex flex-col gap-3 [--unfold-gap:-0.75rem];
@@ -51,7 +51,7 @@
   }
 
   .component-list-footer {
-    @apply flex justify-end gap-1 mt-6;
+    @apply flex justify-end gap-1 mt-3;
   }
 }
 </style>

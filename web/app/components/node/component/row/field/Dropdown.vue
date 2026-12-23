@@ -1,5 +1,5 @@
 <template>
-  <div class="field">
+  <div class="field dropdown-field">
     <div>
       <input
         ref="input"
@@ -10,6 +10,7 @@
         "
         spellcheck="false"
       />
+      <div class="dropdown-caret i-carbon-chevron-down"></div>
       <div
         v-if="focused && filteredOptions.length > 0"
         class="dropdown"
@@ -28,12 +29,19 @@
 </template>
 
 <style scoped lang="postcss">
-.field {
+.dropdown-field {
+  @apply ui-well;
+
   div {
     @apply relative;
 
     input {
-      @apply w-full p-0;
+      @apply w-full pl-2 pr-7 py-1 text-3 border-none;
+    }
+
+    .dropdown-caret {
+      @apply absolute right-2 top-1/2 -translate-y-1/2;
+      @apply text-neutral-400 pointer-events-none;
     }
 
     .dropdown {

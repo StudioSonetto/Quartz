@@ -26,7 +26,7 @@
   @apply border-solid border-2 border-dark-200 border-rd;
 
   .atelier-notice-action {
-    @apply text-accent underline cursor-pointer;
+    @apply text-accent-light underline cursor-pointer;
   }
 }
 

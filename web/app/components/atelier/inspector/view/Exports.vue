@@ -3,7 +3,11 @@
     <fieldset class="export-card" :disabled="busy">
       <div class="export-row">
         <label>Format</label>
-        <NodeComponentRowFieldRadio v-model:value="format" :options="FORMATS" />
+        <NodeComponentRowFieldRadio
+          class="export-options"
+          v-model:value="format"
+          :options="FORMATS"
+        />
       </div>
 
       <div v-if="format === 'png'" class="export-row">
@@ -15,6 +19,7 @@
         <div class="export-row">
           <label>Pages at</label>
           <NodeComponentRowFieldRadio
+            class="export-options"
             v-model:value="moment"
             :options="MOMENTS"
           />
@@ -36,24 +41,23 @@
 
 <style scoped lang="postcss">
 .export-card {
-  @apply relative flex flex-col gap-6 p-6 bg-dark-900;
-  @apply border-solid border-0 border-b-2 border-dark-200;
+  @apply flex flex-col gap-6 py-6;
+  @apply border-solid border-0 border-b-1 border-dark-200;
 
-  &::before {
-    @apply absolute left-0 top-0 bottom-0 w-0.5;
-    @apply bg-accent content-[''];
-  }
-}
+  .export-row {
+    @apply flex items-center text-3;
 
-.export-row {
-  @apply flex items-center ui-text-3;
+    label {
+      @apply w-1/3 shrink-0;
+    }
 
-  label {
-    @apply w-1/3;
-  }
+    span {
+      @apply flex-1 ui-muted;
+    }
 
-  span {
-    @apply flex-1 ui-muted;
+    .export-options {
+      @apply flex-1 min-w-0;
+    }
   }
 }
 </style>

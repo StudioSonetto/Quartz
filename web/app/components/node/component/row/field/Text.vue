@@ -1,5 +1,5 @@
 <template>
-  <div class="field">
+  <div class="field text-field">
     <div v-if="props.highlight && !focused" ref="mirror" class="text-mirror">
       <span>{{ draft.slice(0, props.highlight.start) }}</span
       ><mark ref="mark">{{
@@ -9,9 +9,6 @@
     </div>
     <textarea
       ref="input"
-      :class="{
-        'cursor-not-allowed opacity-60': props.disabled,
-      }"
       :disabled="props.disabled"
       @keydown.enter.exact.prevent="handleEnter"
       @keydown.escape="handleEscape"
@@ -29,21 +26,26 @@
 </template>
 
 <style scoped lang="postcss">
-.field {
-  @apply relative;
-}
+.text-field {
+  @apply ui-well relative;
 
-.text-mirror {
-  @apply absolute w-auto! overflow-hidden pointer-events-none;
-  @apply ui-text-3 whitespace-pre-wrap break-words text-transparent;
-}
+  .text-mirror {
+    @apply absolute inset-0 w-auto! overflow-hidden pointer-events-none;
+    @apply px-2 py-1.5 text-3 whitespace-pre-wrap break-words;
+    @apply text-transparent;
 
-.text-mirror mark {
-  @apply bg-accent text-transparent;
-}
+    mark {
+      @apply bg-accent text-transparent;
+    }
+  }
 
-textarea {
-  @apply relative z-1;
+  textarea {
+    @apply relative z-1 px-2 py-1.5 text-3 border-none;
+
+    &:disabled {
+      @apply cursor-not-allowed;
+    }
+  }
 }
 </style>
 

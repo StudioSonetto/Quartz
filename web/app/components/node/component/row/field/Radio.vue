@@ -1,38 +1,49 @@
 <template>
-  <div class="field">
+  <div class="field radio-field">
     <fieldset>
       <button
         v-for="option in props.options"
         @click="selectOption(option.value)"
         :disabled="props.disabled"
-        :class="[option.icon, { selected: isSelected(option.value) }]"
+        :class="{ selected: isSelected(option.value) }"
+        :aria-pressed="isSelected(option.value)"
         :title="option.label ?? option.value"
         :aria-label="option.label ?? option.value"
         class="option"
         :key="option.value"
       >
-        {{ option.icon ? "" : (option.label ?? option.value) }}
+        <span v-if="option.icon" class="option-icon" :class="option.icon" />
+        <template v-else>{{ option.label ?? option.value }}</template>
       </button>
     </fieldset>
   </div>
 </template>
 
 <style scoped lang="postcss">
-.field {
+.radio-field {
+  @apply ui-well;
+
   fieldset {
-    @apply flex items-center gap-6;
+    @apply flex flex-1 flex-wrap p-0.5;
 
     .option {
-      @apply opacity-40 hover:opacity-100 transition-opacity;
-      @apply text-light-200;
+      @apply flex flex-auto items-center justify-center min-h-5.5 px-1;
+      @apply border-rd-sm text-neutral-400 transition-colors;
+      @apply hover:text-light-200;
+      @apply focus-visible:outline focus-visible:outline-1;
+      @apply focus-visible:outline-accent-light;
 
       &.selected {
-        @apply opacity-100;
+        @apply bg-dark-100 text-light-200;
       }
 
       &:disabled {
-        @apply opacity-20! cursor-not-allowed;
+        @apply cursor-not-allowed;
       }
+    }
+
+    .option-icon {
+      @apply text-3.5;
     }
   }
 }

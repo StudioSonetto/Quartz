@@ -1,9 +1,6 @@
 <template>
-  <div class="field">
+  <div class="field select-field">
     <select
-      :class="{
-        'cursor-not-allowed': props.disabled,
-      }"
       :disabled="props.disabled"
       :value="props.value ?? ''"
       @change="
@@ -18,9 +15,15 @@
 </template>
 
 <style scoped lang="postcss">
-.field {
+.select-field {
+  @apply ui-well;
+
   select {
-    @apply border-neutral-500 w-full;
+    @apply w-full px-1 py-1 text-3 border-none!;
+
+    &:disabled {
+      @apply cursor-not-allowed;
+    }
   }
 }
 </style>

@@ -64,11 +64,10 @@
   }
 
   .states-default {
-    @apply p-0 border-none bg-transparent text-inherit text-left;
-    @apply ui-text-3 cursor-pointer transition-colors;
+    @apply text-3 text-inherit text-left transition-colors;
 
     &.is-active {
-      @apply text-accent;
+      @apply text-accent-light;
     }
   }
 }

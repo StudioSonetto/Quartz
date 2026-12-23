@@ -48,14 +48,14 @@
   @apply transition-colors;
 
   &.component-list-entry-selected {
-    @apply border-accent;
+    @apply border-accent-light;
   }
 
   .component-list-entry-header {
     @apply flex gap-2 cursor-pointer select-none;
 
     &:has(+ .component-list-entry-rows) {
-      @apply mb-6;
+      @apply mb-2;
     }
 
     .component-list-entry-caret {
@@ -70,7 +70,7 @@
       @apply flex-1 w-0 truncate transition-colors;
 
       &.component-list-entry-name-active {
-        @apply text-accent;
+        @apply text-accent-light;
       }
     }
 

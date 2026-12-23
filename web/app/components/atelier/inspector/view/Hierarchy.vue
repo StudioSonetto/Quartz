@@ -82,7 +82,7 @@
 
 <style scoped lang="postcss">
 .tree {
-  @apply list-none flex-1 min-h-0 overflow-y-auto;
+  @apply list-none flex-1 min-h-0 ui-scroll;
 
   &:focus-visible {
     @apply outline-none;

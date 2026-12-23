@@ -11,7 +11,7 @@
 
 <style scoped lang="postcss">
 .timeline {
-  @apply flex flex-col bg-dark-800 h-[15vh] w-full;
+  @apply flex flex-col bg-dark-700 h-[15vh] w-full;
   @apply border-solid border-0 border-t-2 border-dark-200;
   @apply transition-[height];
 
