@@ -5,4 +5,5 @@ export default {
   ...data,
   icon: "i-carbon-shapes",
   inspector: Panel,
+  order: 2,
 } satisfies ComponentTypeDef;

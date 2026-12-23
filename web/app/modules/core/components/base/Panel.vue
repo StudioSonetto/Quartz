@@ -1,5 +1,10 @@
 <template>
-  <NodeComponent name="base" :icon="props.icon" :components="props.components">
+  <NodeComponent
+    name="base"
+    :icon="props.icon"
+    :components="props.components"
+    :summary="summary"
+  >
     <NodeComponentRow name="reference">
       <NodeComponentRowFieldText
         lazy
@@ -28,7 +33,7 @@
 
 <style scoped lang="postcss">
 .rejection {
-  @apply ui-text-3 text-red-400;
+  @apply mb-2 text-3 text-red-400;
 }
 </style>
 
@@ -54,6 +59,15 @@ const mergedReference = computed(() =>
     "",
   ),
 );
+
+const summary = computed(() => {
+  const base = props.components.length === 1 && props.components[0]?.data;
+  const states = base ? stateNames(base).map(stateLabel) : [];
+
+  return [mergedReference.value && "linked", ...states]
+    .filter(Boolean)
+    .join(", ");
+});
 
 const allRoot = computed(() => props.nodes.every((n) => n.path === ROOT_PATH));
 

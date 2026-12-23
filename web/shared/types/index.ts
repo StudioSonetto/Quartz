@@ -126,6 +126,7 @@ export interface AiDeck {
 export interface ComponentTypeDef extends ComponentTypeData {
   icon: string;
   inspector: Component;
+  order?: number;
 }
 
 export type DefaultComponent =

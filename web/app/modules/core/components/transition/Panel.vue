@@ -1,6 +1,7 @@
 <template>
   <NodeComponent
     name="transition"
+    :summary="summary"
     :icon="props.icon"
     :components="props.components"
   >
@@ -25,4 +26,6 @@ const props = defineProps<{
   nodes: Tree[];
   icon: string;
 }>();
+
+const summary = computed(() => mergedValue(props.components, ["kind"]));
 </script>

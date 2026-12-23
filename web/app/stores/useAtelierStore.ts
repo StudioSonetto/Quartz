@@ -28,7 +28,7 @@ export const useAtelierStore = defineStore("atelier", () => {
   const hoveredNodeId = ref<string | null>(null);
   const collapsedNodeIds = ref<Set<string>>(new Set());
 
-  const openComponentKeys = ref<Set<string>>(new Set());
+  const openComponents = ref<Map<string, boolean>>(new Map());
 
   const focus = ref<AtelierFocus>(null);
 
@@ -113,18 +113,14 @@ export const useAtelierStore = defineStore("atelier", () => {
     setCollapsed(id, !collapsedNodeIds.value.has(id));
   }
 
-  function isComponentOpen(node: string, name: string) {
-    return openComponentKeys.value.has(componentKey(node, name));
+  function isComponentOpen(key: string) {
+    const def = getComponentType(key as ComponentType);
+
+    return openComponents.value.get(key) ?? (!!def && !def.order);
   }
 
-  function toggleComponentOpen(node: string, name: string) {
-    const key = componentKey(node, name);
-    const next = new Set(openComponentKeys.value);
-
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-
-    openComponentKeys.value = next;
+  function toggleComponentOpen(key: string) {
+    openComponents.value.set(key, !isComponentOpen(key));
   }
 
   function pushRecentCommand(id: string) {
@@ -145,7 +141,7 @@ export const useAtelierStore = defineStore("atelier", () => {
     highlightedNodeId,
     hoveredNodeId,
     collapsedNodeIds,
-    openComponentKeys,
+    openComponents,
     focus,
     editingNodeId,
     textSelection,

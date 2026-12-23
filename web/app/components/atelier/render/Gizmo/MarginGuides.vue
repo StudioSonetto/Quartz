@@ -79,10 +79,7 @@ const { start } = usePointerDrag();
 const { snappedSides, gesture } = inject(snappingKey)!;
 
 const editing = computed(
-  () =>
-    activeTab.value === "editor" &&
-    soleSelected.value?.path === ROOT_PATH &&
-    atelier.isComponentOpen(soleSelected.value.id, "layout"),
+  () => activeTab.value === "editor" && soleSelected.value?.path === ROOT_PATH,
 );
 
 const visible = computed(

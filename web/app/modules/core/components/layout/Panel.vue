@@ -116,7 +116,7 @@
           @update:value="(v) => set(['columns'], v)"
         />
       </NodeComponentRow>
-      <NodeComponentRow name="fill">
+      <NodeComponentRow name="stretch">
         <NodeComponentRowFieldRadio
           :options="[
             { value: 'off', icon: 'i-carbon-fit-to-width' },

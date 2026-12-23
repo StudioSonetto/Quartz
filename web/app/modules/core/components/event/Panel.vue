@@ -1,5 +1,10 @@
 <template>
-  <NodeComponent name="event" :icon="props.icon" :components="props.components">
+  <NodeComponent
+    name="event"
+    :icon="props.icon"
+    :components="props.components"
+    :summary="handlers.map(title).join(', ')"
+  >
     <NodeComponentRow name="handlers">
       <NodeComponentList
         v-if="component"
