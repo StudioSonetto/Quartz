@@ -19,7 +19,7 @@
   @apply ui-well;
 
   select {
-    @apply w-full px-1 py-1 text-3 border-none!;
+    @apply w-full px-2 py-1 text-3 border-none!;
 
     &:disabled {
       @apply cursor-not-allowed;
