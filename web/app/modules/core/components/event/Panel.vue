@@ -50,7 +50,7 @@
           <NodeComponentRow v-if="isStateAction(handler.action)" name="state">
             <NodeComponentRowFieldSelect
               :options="stateOptions"
-              :value="handler.state"
+              :value="handler.state ?? ''"
               @update:value="(state: string) => patch(index, { state })"
             />
           </NodeComponentRow>

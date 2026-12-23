@@ -21,6 +21,17 @@ export function placeAbove(popover: HTMLElement, anchor: Element) {
   );
 }
 
+export function placeBelow(popover: HTMLElement, anchor: Element) {
+  const { top, bottom, left, width } = anchor.getBoundingClientRect();
+
+  popover.style.minWidth = `${width}px`;
+
+  const below = bottom + GAP / 2;
+  const fits = below + popover.offsetHeight <= innerHeight - GAP;
+
+  moveTo(popover, left, fits ? below : top - popover.offsetHeight - GAP / 2);
+}
+
 export function placeBeside(
   popover: HTMLElement,
   anchor: Element,

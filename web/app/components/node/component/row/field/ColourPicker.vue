@@ -196,8 +196,6 @@ import { clamp } from "@vueuse/core";
 
 type Format = "hex" | keyof typeof COLOUR_MODELS;
 
-type Sampler = { open: () => Promise<{ sRGBHex: string }> };
-
 const FORMATS = [
   { value: "hex", label: "Hex" },
   { value: "rgb", label: "RGB" },
@@ -244,19 +242,15 @@ watch(
 const used = deckColours().slice(0, MAX_USED);
 
 function deckColours() {
-  const types = new Map(
-    [...deck.trees.values()].flatMap((tree) =>
-      flattenTree(tree).map((node) => [node.id, node.type] as const),
-    ),
-  );
-
   return coloursIn(
-    [...deck.components.values()].flat().map(({ node, type, data }) => ({
-      data,
-      defaults: types.has(node)
-        ? effectiveDefaults(types.get(node)!, type)
-        : {},
-    })),
+    [...toRaw(deck.components).values()].flat().map(({ node, type, data }) => {
+      const owner = deck.nodeIndex.get(node);
+
+      return {
+        data,
+        defaults: owner ? effectiveDefaults(owner.type, type) : {},
+      };
+    }),
   );
 }
 
@@ -281,11 +275,10 @@ function setChannel(index: number, value: number) {
   pick(model.value!.write(channels, hsv.value));
 }
 
-const { EyeDropper } = window as { EyeDropper?: new () => Sampler };
-const canSample = !!EyeDropper;
+const { isSupported: canSample, open: openSampler } = useEyeDropper();
 
 async function sample() {
-  const result = await new EyeDropper!().open().catch(() => null);
+  const result = await openSampler().catch(() => undefined);
 
   if (result) pickHex(result.sRGBHex);
 }
@@ -320,8 +313,6 @@ function onAreaKey(event: KeyboardEvent) {
 
   if (!by) return;
 
-  // The panel moves focus on up and down even when the key is claimed.
-  event.stopPropagation();
   event.preventDefault();
 
   const step = event.shiftKey ? 0.1 : 0.01;

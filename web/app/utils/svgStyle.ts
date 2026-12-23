@@ -1,3 +1,5 @@
+import { hex2 } from "./colour";
+
 export type SkipReason =
   | "gradient"
   | "text"
@@ -64,11 +66,6 @@ const INHERITED = [
   "stroke-linejoin",
   "visibility",
 ] as const;
-
-const hex2 = (n: number) =>
-  Math.max(0, Math.min(255, Math.round(n)))
-    .toString(16)
-    .padStart(2, "0");
 
 const alphaOf = (a?: string) =>
   a ? (a.endsWith("%") ? parseFloat(a) / 100 : parseFloat(a)) : 1;

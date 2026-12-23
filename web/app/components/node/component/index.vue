@@ -109,7 +109,7 @@
         .field {
           @apply w-full min-w-0;
 
-          > :not(.field-prefix) {
+          > :not(.field-prefix, [popover]) {
             @apply w-0 flex-1;
           }
         }

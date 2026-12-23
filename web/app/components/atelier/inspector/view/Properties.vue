@@ -175,11 +175,11 @@ function moveFocus(els: HTMLElement[], delta: number) {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (e.defaultPrevented) return;
+
   const view = e.currentTarget as HTMLElement;
 
   if (e.key === "Escape") {
-    if (e.defaultPrevented) return;
-
     e.preventDefault();
 
     if (isEditableTarget(e.target)) (e.target as HTMLElement).blur();

@@ -31,23 +31,24 @@ export function hexToHsv(hex: string, previous: Hsv): Hsv {
 export function hsvToHex({ h, s, v }: Hsv): string {
   const channel = (offset: number) => {
     const k = (offset + h / 60) % 6;
-    const value = v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)));
 
-    return Math.round(value * 255)
-      .toString(16)
-      .padStart(2, "0");
+    return 255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)));
   };
 
-  return `#${channel(5)}${channel(3)}${channel(1)}`;
+  return toHex([channel(5), channel(3), channel(1)]);
 }
 
-export type Channels = [number, number, number];
+type Channels = [number, number, number];
 
 const toBytes = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Channels;
 
-const toHex = (bytes: Channels) =>
-  `#${bytes.map((byte) => Math.round(byte).toString(16).padStart(2, "0")).join("")}`;
+export const hex2 = (n: number) =>
+  Math.max(0, Math.min(255, Math.round(n)))
+    .toString(16)
+    .padStart(2, "0");
+
+const toHex = (bytes: Channels) => `#${bytes.map(hex2).join("")}`;
 
 export const COLOUR_MODELS = {
   rgb: {
