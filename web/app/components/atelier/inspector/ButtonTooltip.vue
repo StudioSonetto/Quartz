@@ -22,10 +22,6 @@
 </style>
 
 <script setup lang="ts">
-import { clamp } from "@vueuse/core";
-
-const GAP = 8;
-
 const tooltip = useTemplateRef<HTMLElement>("tooltip");
 const view = useParentElement();
 const text = ref("");
@@ -43,7 +39,9 @@ async function onPointerOver(event: PointerEvent) {
   hide();
   hovered = button;
 
-  const label = button?.dataset.tooltip ?? button?.getAttribute("aria-label");
+  const label =
+    button?.closest<HTMLElement>("[data-tooltip]")?.dataset.tooltip ??
+    button?.getAttribute("aria-label");
 
   if (!button || !label) return;
 
@@ -55,14 +53,7 @@ async function onPointerOver(event: PointerEvent) {
   if (!el || hovered !== button || !button.isConnected) return;
 
   el.togglePopover(true);
-
-  const anchor = button.getBoundingClientRect();
-  const { offsetWidth: width, offsetHeight: height } = el;
-  const above = anchor.top - height - GAP;
-  const left = anchor.left + (anchor.width - width) / 2;
-
-  el.style.top = `${above < GAP ? anchor.bottom + GAP : above}px`;
-  el.style.left = `${clamp(left, GAP, innerWidth - width - GAP)}px`;
+  placeAbove(el, button);
 }
 
 useEventListener(view, "pointerover", onPointerOver);

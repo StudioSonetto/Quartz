@@ -92,19 +92,6 @@ textarea::placeholder {
   @apply text-neutral-500;
 }
 
-input[type="color"] {
-  @apply w-full h-auto;
-  @apply cursor-pointer;
-
-  &::-webkit-color-swatch-wrapper {
-    @apply p-0;
-  }
-
-  &::-webkit-color-swatch {
-    @apply border-none;
-  }
-}
-
 fieldset {
   @apply border-none;
 }
