@@ -1,6 +1,4 @@
-import { fillWithin, fitWithin } from "./size";
-
-type Size = { width: number; height: number };
+import { fitWithin } from "./size";
 
 export async function applyMediaAsset(
   nodeIds: string[],
@@ -41,15 +39,15 @@ export async function applyMediaAsset(
 
   if (!natural) return;
 
-  const { width, height } = canvasSize.value;
   const size = added?.drawn
-    ? fillWithin(natural, added.drawn)
-    : fitWithin(natural.width, natural.height, width, height);
+    ? fitWithin(natural, added.drawn, Infinity)
+    : fitWithin(natural, canvasSize.value);
 
   for (const { transform, size: before, state } of started) {
-    const latest = getComponent(transform.node, "core.transform") ?? transform;
+    const latest = getComponent(transform.node, "core.transform");
 
     if (
+      !latest ||
       activeState(transform.node) !== state ||
       latest.data.size.width !== before.width ||
       latest.data.size.height !== before.height

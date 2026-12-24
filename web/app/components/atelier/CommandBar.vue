@@ -6,7 +6,7 @@
         <UIButton
           variant="chip"
           :aria-label="tool.label"
-          :aria-pressed="tool.id === `core.tool.${activeTool}`"
+          :aria-pressed="tool.tool === activeTool"
           @click="run(tool.id)"
         >
           <div :class="tool.icon"></div>
@@ -51,14 +51,13 @@ const { activeTool } = storeToRefs(useAtelierStore());
 const { run } = useCommands();
 
 const all = allCommands()
-  .filter((c) => c.category === "Tools")
+  .filter((c) => c.tool)
   .map((c) => ({
     ...c,
     label: c.keys ? `${c.title} (${formatShortcut(c.keys[0])})` : c.title,
   }));
 
-const places = ({ id }: { id: string }) =>
-  !!getNodeType(id.replace("core.tool.", "") as NodeType);
+const places = ({ tool }: { tool?: string }) => !!getNodeType(tool as NodeType);
 
 const tools = all.filter((tool) => !places(tool));
 const placers = all.filter(places);

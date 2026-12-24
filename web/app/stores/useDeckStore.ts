@@ -981,7 +981,6 @@ export const useDeckStore = defineStore("deck", () => {
       parentId?: string;
       position?: { x: number; y: number };
       size?: { width: number; height: number };
-      seed?: boolean;
     } = {},
   ) {
     if (!isModuleUnlocked(type)) {
@@ -1033,9 +1032,28 @@ export const useDeckStore = defineStore("deck", () => {
       ]),
     );
 
-    if (!opts.seed) getNodeType(type)?.onCreate?.(id);
-
     return id;
+  }
+
+  async function addNode(
+    type: NodeType,
+    opts?: Parameters<typeof createNode>[2],
+  ) {
+    const def = getNodeType(type);
+
+    if (!def) return;
+
+    const endAdd = history.begin(`Add ${def.label}`);
+
+    try {
+      const id = createNode(def.label, type, opts);
+
+      useAtelierStore().setActiveTool("select");
+
+      if (id) await def.onCreate?.(id, opts?.size);
+    } finally {
+      endAdd();
+    }
   }
 
   function importPlan(
@@ -1824,6 +1842,7 @@ export const useDeckStore = defineStore("deck", () => {
     reorderSlides,
     fetchAllNodes,
     createNode,
+    addNode,
     importPlan,
     updateNode,
     deleteNodes,

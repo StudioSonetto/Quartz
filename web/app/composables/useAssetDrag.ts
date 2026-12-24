@@ -45,12 +45,10 @@ export function useAssetDrag() {
 
     if (!root) return null;
 
-    const bySlideId = new Map(flattenTree(root).map((n) => [n.id, n]));
-
     for (const el of document.elementsFromPoint(x, y)) {
-      const node = bySlideId.get((el as HTMLElement).id);
+      const node = deck.nodeIndex.get(el.id);
 
-      if (node) return node;
+      if (node?.slides === root.slides) return node;
     }
 
     return root;
@@ -137,27 +135,25 @@ export function useAssetDrag() {
     event.preventDefault();
 
     const files = Array.from(event.dataTransfer?.files ?? []);
-    const point = { x: event.clientX, y: event.clientY };
-    const target = nodeUnderPoint(point.x, point.y);
 
     end();
 
-    await addFiles(files, { point, target });
+    await addFiles(files, { x: event.clientX, y: event.clientY });
   }
 
-  async function addFiles(
-    files: File[],
-    drop?: { point: { x: number; y: number }; target: Tree | null },
-  ) {
+  async function addFiles(files: File[], drop?: { x: number; y: number }) {
     const rect = findRenderEl()?.getBoundingClientRect();
     const deckId = deck.currentSlides?.deck;
 
     if (!rect || !deckId) return;
 
-    const { point, target } = drop ?? {
-      point: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
-      target: deck.soleSelected ?? currentTree.value ?? null,
+    const point = drop ?? {
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
     };
+    const target = drop
+      ? nodeUnderPoint(drop.x, drop.y)
+      : (deck.soleSelected ?? currentTree.value ?? null);
 
     const at = dropPosition(point, rect, canvasSize.value, null);
     const images: File[] = [];
@@ -215,7 +211,6 @@ export function useAssetDrag() {
         const id = deck.createNode(hit.def.label, hit.def.type, {
           parentId: hit.parent.id,
           position,
-          seed: true,
         });
 
         if (!id) return;
@@ -284,7 +279,6 @@ export function useAssetDrag() {
       const id = deck.createNode(p.hit.def.label, p.hit.def.type, {
         parentId: p.hit.parent.id,
         position: p.position,
-        seed: true,
       });
 
       if (!id) return;

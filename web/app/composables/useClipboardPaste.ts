@@ -40,7 +40,6 @@ export function usePaste() {
     const long = content.split("\n").some((line) => line.length > LONG_LINE);
     const id = deck.createNode("Text", "core.text", {
       size: long ? { width: LONG_WIDTH, height: 0 } : undefined,
-      seed: true,
     });
     const typography = id && deck.getComponent(id, "core.typography");
 

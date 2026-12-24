@@ -1,5 +1,5 @@
 <template>
-  <Transition name="placement">
+  <Transition name="fade-fast">
     <div
       v-if="placing"
       data-snapshot-ignore
@@ -9,10 +9,10 @@
       @pointerdown.left.stop="onPress"
       @pointerleave="point = null"
     >
-      <Transition name="placement">
+      <Transition name="fade-fast">
         <div v-if="grid" class="placement-grid" :style="boxOf(grid)"></div>
       </Transition>
-      <Transition name="placement">
+      <Transition name="fade-fast">
         <div v-if="box" class="placement-box" :style="boxOf(box)">
           <span>
             {{ Math.round(box.width) }} × {{ Math.round(box.height) }}
@@ -29,6 +29,10 @@
 
   &.placement-text {
     @apply cursor-text;
+  }
+
+  &.fade-fast-leave-active {
+    @apply pointer-events-none;
   }
 
   .placement-grid,
@@ -50,20 +54,6 @@
     }
   }
 }
-
-.placement-enter-active,
-.placement-leave-active {
-  @apply transition-opacity duration-150 ease-out motion-reduce:transition-none;
-}
-
-.placement-leave-active {
-  @apply pointer-events-none;
-}
-
-.placement-enter-from,
-.placement-leave-to {
-  @apply opacity-0;
-}
 </style>
 
 <script setup lang="ts">
@@ -75,7 +65,6 @@ const deck = useDeckStore();
 const { currentTree } = storeToRefs(deck);
 const atelier = useAtelierStore();
 const { canvasSize } = storeToRefs(atelier);
-const history = useHistoryStore();
 const { canvasRect, findRenderEl } = useCanvasScale();
 const { getNodeComponent } = useNodeComponents();
 const { nodeUnderPoint } = useAssetDrag();
@@ -181,39 +170,15 @@ function onPress(event: PointerEvent) {
 
       const rect = drawn.value;
 
-      if (rect)
-        add(def, {
-          parentId,
-          position: { x: rect.left, y: rect.top },
-          size: { width: rect.width, height: rect.height },
-        });
-      else
-        add(def, {
-          parentId,
-          position: toCanvas(from, defaultNodeSize(def.type)),
-        });
+      deck.addNode(def.type, {
+        parentId,
+        position: rect
+          ? { x: rect.left, y: rect.top }
+          : toCanvas(from, defaultNodeSize(def.type)),
+        size: rect ? { width: rect.width, height: rect.height } : undefined,
+      });
     },
   );
-}
-
-async function add(
-  def: NodeTypeDef,
-  options?: Parameters<typeof deck.createNode>[2],
-) {
-  const endAdd = history.begin(`Add ${def.label}`);
-
-  try {
-    const id = deck.createNode(def.label, def.type, { ...options, seed: true });
-
-    atelier.setActiveTool("select");
-
-    if (!id) return;
-    if (def.type === "core.text") editNewText(id);
-
-    await def.onCreate?.(id, options?.size);
-  } finally {
-    endAdd();
-  }
 }
 
 useEventListener(window, "keydown", (event: KeyboardEvent) => {
@@ -225,6 +190,6 @@ useEventListener(window, "keydown", (event: KeyboardEvent) => {
   if (button && button.getAttribute("aria-pressed") !== "true") return;
 
   event.preventDefault();
-  add(placing.value);
+  deck.addNode(placing.value.type);
 });
 </script>

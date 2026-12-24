@@ -281,8 +281,14 @@ export const useHistoryStore = defineStore("history", () => {
     }
   }
 
-  const undo = () => enqueue(() => step(undoStack, redoStack, "undo"));
-  const redo = () => enqueue(() => step(redoStack, undoStack, "redo"));
+  function replay(run: () => Promise<void>) {
+    commit();
+
+    return enqueue(run);
+  }
+
+  const undo = () => replay(() => step(undoStack, redoStack, "undo"));
+  const redo = () => replay(() => step(redoStack, undoStack, "redo"));
 
   function clear() {
     undoStack.value = [];

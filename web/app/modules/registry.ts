@@ -14,7 +14,8 @@ const createCommand = (def: NodeTypeDef): Command => ({
   category: "Node",
   icon: def.icon,
   when: (ctx) => canCreate(def.type, ctx.soleSelected),
-  run: (ctx) => ctx.deck.createNode(def.label, def.type),
+  undoable: false,
+  run: (ctx) => ctx.deck.addNode(def.type),
 });
 
 export const canCreate = (type: NodeType, selected: Tree | null): boolean =>

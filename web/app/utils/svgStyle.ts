@@ -1,4 +1,4 @@
-import { hex2 } from "./colour";
+import { parseHex, toHex } from "./colour";
 
 export type SkipReason =
   | "gradient"
@@ -77,21 +77,13 @@ function parseColour(value: string): Colour | null {
 
   if (NAMED[v]) return { hex: NAMED[v], alpha: 1 };
 
-  const short = v.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/);
+  const hex = v[0] === "#" && parseHex(v);
 
-  if (short) {
-    const [, r, g, b] = short;
+  if (hex) return { hex, alpha: 1 };
 
-    return { hex: `#${r}${r}${g}${g}${b}${b}`, alpha: 1 };
-  }
+  const long = v.match(/^(#[0-9a-f]{6})([0-9a-f]{2})$/);
 
-  const long = v.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/);
-
-  if (long)
-    return {
-      hex: `#${long[1]}`,
-      alpha: long[2] ? parseInt(long[2], 16) / 255 : 1,
-    };
+  if (long) return { hex: long[1]!, alpha: parseInt(long[2]!, 16) / 255 };
 
   const hsl = v.match(/^hsla?\(([^)]*)\)$/);
 
@@ -109,7 +101,7 @@ function parseColour(value: string): Colour | null {
   if ([r, g, b].some((n) => n === undefined || Number.isNaN(n))) return null;
 
   return {
-    hex: `#${hex2(r!)}${hex2(g!)}${hex2(b!)}`,
+    hex: toHex([r!, g!, b!]),
     alpha: alphaOf(parts[3]),
   };
 }
@@ -127,7 +119,7 @@ function parseHsl(body: string): Colour | null {
   const f = (n: number) =>
     255 * (lig - chroma * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
 
-  return { hex: `#${hex2(f(0))}${hex2(f(8))}${hex2(f(4))}`, alpha: alphaOf(a) };
+  return { hex: toHex([f(0), f(8), f(4)]), alpha: alphaOf(a) };
 }
 
 const SIMPLE = /^([.#]?)([\w-]+)$/;

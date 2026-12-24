@@ -38,17 +38,17 @@ export function hsvToHex({ h, s, v }: Hsv): string {
   return toHex([channel(5), channel(3), channel(1)]);
 }
 
-type Channels = [number, number, number];
+export type Channels = [number, number, number];
 
-const toBytes = (hex: string) =>
+export const toBytes = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Channels;
 
-export const hex2 = (n: number) =>
+const hex2 = (n: number) =>
   Math.max(0, Math.min(255, Math.round(n)))
     .toString(16)
     .padStart(2, "0");
 
-const toHex = (bytes: Channels) => `#${bytes.map(hex2).join("")}`;
+export const toHex = (bytes: Channels) => `#${bytes.map(hex2).join("")}`;
 
 export const COLOUR_MODELS = {
   rgb: {

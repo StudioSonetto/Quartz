@@ -1,19 +1,12 @@
+import { toBytes, toHex, type Channels } from "./colour";
+
 const HEX = /^#[0-9a-f]{6}$/i;
 
 function blendHex(from: string, to: string, t: number): string {
-  let out = "#";
+  const end = toBytes(to);
 
-  for (let i = 1; i < 7; i += 2) {
-    const a = parseInt(from.slice(i, i + 2), 16);
-    const b = parseInt(to.slice(i, i + 2), 16);
-
-    // Spring and back easings overshoots.
-    out += Math.min(255, Math.max(0, Math.round(a + (b - a) * t)))
-      .toString(16)
-      .padStart(2, "0");
-  }
-
-  return out;
+  // Spring and back easings overshoots.
+  return toHex(toBytes(from).map((a, i) => a + (end[i]! - a) * t) as Channels);
 }
 
 export const isBlendable = (value: unknown) =>

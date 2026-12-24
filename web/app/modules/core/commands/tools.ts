@@ -10,6 +10,7 @@ const tools = [
 export default tools.map(({ id, ...tool }) => ({
   ...tool,
   id: `core.tool.${id}`,
+  tool: id,
   category: "Tools",
   run: (ctx) => ctx.atelier.setActiveTool(id),
 })) satisfies Command[];

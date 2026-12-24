@@ -65,7 +65,6 @@ kbd,
 optgroup,
 pre,
 samp,
-select,
 textarea {
   @apply [font:inherit];
 }
@@ -112,17 +111,6 @@ main {
   @apply min-h-screen;
   @apply bg-dark-900 text-light-200;
   @apply overflow-x-clip;
-}
-
-select {
-  @apply bg-transparent;
-  @apply border-0! border-b-1! border-light-200;
-  @apply ui-text-3 text-light-200;
-  @apply py-4 cursor-pointer;
-
-  option {
-    @apply bg-dark-500 text-light-200;
-  }
 }
 
 textarea {

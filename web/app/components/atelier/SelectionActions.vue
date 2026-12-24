@@ -22,7 +22,7 @@
 <script setup lang="ts">
 const { enabledCommands, run } = useCommands();
 
-const buttons = computed(() =>
+const buttons = useStableList(() =>
   enabledCommands.value
     .filter((c) => c.enabled && c.command.menu?.selection !== undefined)
     .map((c) => c.command)

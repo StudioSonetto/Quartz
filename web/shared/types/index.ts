@@ -222,6 +222,7 @@ export interface Command {
   when?: (ctx: CommandContext) => boolean;
   native?: boolean;
   fallback?: boolean;
+  tool?: string;
   palette?: false;
   run: (ctx: CommandContext) => void | Promise<void>;
   undoable?: boolean;

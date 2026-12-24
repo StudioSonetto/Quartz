@@ -129,9 +129,7 @@ function onDoubleClick(event: MouseEvent) {
 function onKeydown(event: KeyboardEvent) {
   editKeydown(event);
 
-  if (event.defaultPrevented) return;
-
-  if (event.key !== "Escape") return;
+  if (event.defaultPrevented || event.key !== "Escape") return;
 
   event.preventDefault();
 

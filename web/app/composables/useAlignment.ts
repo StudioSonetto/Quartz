@@ -79,8 +79,6 @@ export function useAlignment() {
   }
 
   const alignable = computed(() => alignableNodes(selectedNodes.value));
-  const canAlign = computed(() => alignable.value.length >= 1);
-  const canDistribute = computed(() => alignable.value.length >= 3);
 
   function bbox(rects: AlignRect[]): Frame {
     const left = Math.min(...rects.map((r) => r.left));
@@ -139,5 +137,5 @@ export function useAlignment() {
     apply(distributePositions(rects, axis), offsets);
   }
 
-  return { align, distribute, canAlign, canDistribute };
+  return { align, distribute };
 }

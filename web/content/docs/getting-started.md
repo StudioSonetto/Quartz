@@ -12,7 +12,7 @@ Everything is subject to change, and sorry that it looks ugly.
 
 ## Add things
 
-Everything on a slide is a **node**. Click **New node** at the top of the Hierarchy.
+Everything on a slide is a **node**. Pick one in the toolbar, or press **N** to see them all.
 
 | Node       | What it is                             |
 | ---------- | -------------------------------------- |
