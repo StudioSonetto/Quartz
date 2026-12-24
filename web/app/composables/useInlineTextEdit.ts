@@ -1,5 +1,11 @@
 import type { Run } from "~/modules/core/components/typography/types";
 
+const FORMAT_KEYS: Record<string, TextFormat> = {
+  "mod+b": "bold",
+  "mod+i": "italic",
+  "mod+u": "underline",
+};
+
 let fresh: string | null = null;
 
 export function editNewText(id: string) {
@@ -32,6 +38,16 @@ function caretAtEnd(el: HTMLElement): Range {
   else range.selectNodeContents(el);
 
   range.collapse(true);
+
+  return range;
+}
+
+function rangeAt(el: HTMLElement, start: number, end: number): Range | null {
+  if (start < end) return rangeIn(el, start, end);
+
+  const range = rangeIn(el, Math.max(0, end - 1), end);
+
+  range?.collapse(false);
 
   return range;
 }
@@ -74,6 +90,7 @@ export function useInlineTextEdit(
   const { getNodeComponent } = useNodeComponents();
   const { updateComponent } = useDeckStore();
   const atelier = useAtelierStore();
+  const history = useHistoryStore();
 
   const editing = computed(() => atelier.editingNodeId === node().id);
 
@@ -89,7 +106,7 @@ export function useInlineTextEdit(
 
   const bound = () => isBound(typography()?.data, "content");
 
-  function start(event?: MouseEvent) {
+  function start(event?: MouseEvent, at?: { start: number; end: number }) {
     if (!typography() || bound()) return;
 
     atelier.editingNodeId = node().id;
@@ -104,7 +121,11 @@ export function useInlineTextEdit(
       const selection = window.getSelection();
       if (!selection) return;
 
-      let range = event ? caretFromPoint(event.clientX, event.clientY) : null;
+      let range = event
+        ? caretFromPoint(event.clientX, event.clientY)
+        : at
+          ? rangeAt(el, at.start, at.end)
+          : null;
 
       if (!range || !el.contains(range.startContainer)) range = caretAtEnd(el);
       if (fresh === node().id) range.setStart(el, 0);
@@ -116,11 +137,52 @@ export function useInlineTextEdit(
     });
   }
 
+  function caret() {
+    const el = element();
+    const range = window.getSelection()?.getRangeAt(0);
+
+    return el && range
+      ? offsetOf(el, range.startContainer, range.startOffset)
+      : 0;
+  }
+
+  function format(name: TextFormat) {
+    const { textSelection } = atelier;
+    const { id, type } = node();
+    const at = caret();
+    // Code blocks colour their own text, so only the whole block can change.
+    const selection =
+      type === "core.text" && textSelection?.nodeId === id
+        ? textSelection
+        : null;
+
+    history.transact("Format Text", () => {
+      save();
+
+      const component = typography();
+      const field = name === "bold" ? "weight" : "style";
+
+      if (!component || isBound(component.data, field)) return;
+
+      const { weight } = effectiveDefaults(type, "core.typography");
+
+      updateComponent({
+        ...component,
+        data: toggleFormat(component.data, name, weight, selection),
+      });
+    });
+
+    nextTick(() => start(undefined, selection ?? { start: at, end: at }));
+  }
+
   function keydown(event: KeyboardEvent) {
     if (!editing.value) return;
 
-    if (["mod+b", "mod+i", "mod+u"].includes(eventToCombo(event))) {
+    const name = FORMAT_KEYS[eventToCombo(event)];
+
+    if (name) {
       event.preventDefault();
+      if (!event.repeat) format(name);
     } else if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
 

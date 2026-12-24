@@ -137,14 +137,27 @@ export function useAssetDrag() {
     event.preventDefault();
 
     const files = Array.from(event.dataTransfer?.files ?? []);
-    const rect = findRenderEl()?.getBoundingClientRect();
     const point = { x: event.clientX, y: event.clientY };
-    const deckId = deck.currentSlides?.deck;
     const target = nodeUnderPoint(point.x, point.y);
 
     end();
 
+    await addFiles(files, { point, target });
+  }
+
+  async function addFiles(
+    files: File[],
+    drop?: { point: { x: number; y: number }; target: Tree | null },
+  ) {
+    const rect = findRenderEl()?.getBoundingClientRect();
+    const deckId = deck.currentSlides?.deck;
+
     if (!rect || !deckId) return;
+
+    const { point, target } = drop ?? {
+      point: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+      target: deck.soleSelected ?? currentTree.value ?? null,
+    };
 
     const at = dropPosition(point, rect, canvasSize.value, null);
     const images: File[] = [];
@@ -337,5 +350,5 @@ export function useAssetDrag() {
     );
   }
 
-  return { preview, start, end, leave, over, drop, nodeUnderPoint };
+  return { preview, start, end, leave, over, drop, addFiles, nodeUnderPoint };
 }

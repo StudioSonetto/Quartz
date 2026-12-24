@@ -1,6 +1,7 @@
 const next: Command = {
   id: "core.slide.next",
   keys: ["arrowright"],
+  fallback: true,
   title: "Next Slide",
   category: "Slide",
   icon: "i-carbon-chevron-right",
@@ -12,6 +13,7 @@ const next: Command = {
 const prev: Command = {
   id: "core.slide.prev",
   keys: ["arrowleft"],
+  fallback: true,
   title: "Previous Slide",
   category: "Slide",
   icon: "i-carbon-chevron-left",
@@ -22,6 +24,7 @@ const prev: Command = {
 
 const add: Command = {
   id: "core.slide.add",
+  keys: ["mod+m"],
   title: "Add Slide",
   category: "Slide",
   icon: "i-carbon-add",
@@ -33,4 +36,16 @@ const add: Command = {
   },
 };
 
-export default [next, prev, add];
+const duplicate: Command = {
+  id: "core.slide.duplicate",
+  keys: ["mod+d"],
+  fallback: true,
+  title: "Duplicate Slide",
+  category: "Slide",
+  icon: "i-carbon-replicate",
+  when: (ctx) => !!ctx.deck.currentTree?.id,
+  undoable: false,
+  run: (ctx) => useClipboardStore().duplicateSlide(ctx.deck.currentTree.slides),
+};
+
+export default [next, prev, add, duplicate];

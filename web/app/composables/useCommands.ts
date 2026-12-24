@@ -21,7 +21,7 @@ export function useCommands() {
 
     if (command.when && !command.when(ctx)) return;
 
-    atelier.pushRecentCommand(id);
+    if (command.palette !== false) atelier.pushRecentCommand(id);
 
     try {
       if (command.undoable === false) await command.run(ctx);

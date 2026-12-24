@@ -11,27 +11,33 @@ export function useNodeSelection() {
   const atelier = useAtelierStore();
   const { release } = useHistoryStore();
 
-  function commitFocus(soleId: string | null) {
+  function commitFocus(soleId: string | null, onCanvas = false) {
     atelier.setHighlighted(soleId);
 
-    if (soleId) {
+    if (!soleId) return;
+
+    if (onCanvas) {
+      nextTick(() =>
+        document.getElementById(soleId)?.focus({ preventScroll: true }),
+      );
+    } else {
       atelier.setFocus("properties");
       focusProperties();
     }
   }
 
-  function select(node: Tree, { handOffFocus = true } = {}) {
+  function select(node: Tree, { handOffFocus = true, onCanvas = false } = {}) {
     if (deck.soleSelected?.id === node.id) return;
 
     release();
     selectedNodeIds.value = [node.id];
     anchorId.value = node.id;
 
-    if (handOffFocus) commitFocus(node.id);
+    if (handOffFocus) commitFocus(node.id, onCanvas);
     else atelier.setHighlighted(node.id);
   }
 
-  function toggle(node: Tree) {
+  function toggle(node: Tree, onCanvas = false) {
     const ids = selectedNodeIds.value;
 
     release();
@@ -41,7 +47,7 @@ export function useNodeSelection() {
 
     anchorId.value = node.id;
 
-    commitFocus(deck.soleSelected?.id ?? null);
+    commitFocus(deck.soleSelected?.id ?? null, onCanvas);
   }
 
   function range(node: Tree) {
@@ -66,7 +72,7 @@ export function useNodeSelection() {
     release();
     selectedNodeIds.value = [...new Set([...selectedNodeIds.value, ...add])];
 
-    commitFocus(deck.soleSelected?.id ?? null);
+    commitFocus(deck.soleSelected?.id ?? null, true);
   }
 
   function selectFromEvent(node: Tree, event: MouseEvent): boolean {
@@ -77,11 +83,11 @@ export function useNodeSelection() {
     if (event.button === 2 && selectedNodeIds.value.includes(node.id))
       return true;
     if (event.shiftKey || event.metaKey || event.ctrlKey) {
-      if (event.type === "mousedown") toggle(node);
+      if (event.type === "mousedown") toggle(node, true);
 
       return true;
     }
-    select(node);
+    select(node, { onCanvas: true });
 
     return true;
   }

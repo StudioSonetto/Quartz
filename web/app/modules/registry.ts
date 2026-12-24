@@ -57,10 +57,10 @@ export const optionalComponentsFor = (nodeType: NodeType): ComponentTypeDef[] =>
 export const getCommand = (id: string) => commands.get(id);
 export const allCommands = (): Command[] => [...commands.values()];
 
-export function commandForKey(combo: string) {
-  for (const command of commands.values())
-    if (command.keys?.includes(combo)) return command;
-}
+export const commandsForKey = (combo: string) =>
+  allCommands()
+    .filter((command) => command.keys?.includes(combo))
+    .sort((a, b) => Number(!!a.fallback) - Number(!!b.fallback));
 
 export const setUnlockedModules = (names: string[] | "all") => {
   unlockedModules.value = names;

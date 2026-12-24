@@ -80,7 +80,6 @@ const { fire, enter, leave, hasHover } = useEventDispatch();
 const { canvasRect, scale } = useCanvasScale();
 const { begin, apply } = inject(snappingKey)!;
 
-const history = useHistoryStore();
 const move = useHistoryGesture("Move");
 
 useEventListener(window, "pointercancel", () => move.stop());
@@ -132,26 +131,15 @@ function onKeydown(event: KeyboardEvent) {
 
   if (event.defaultPrevented) return;
 
-  switch (event.key) {
-    case "Escape":
-      event.preventDefault();
+  if (event.key !== "Escape") return;
 
-      if (editing.value) {
-        saveEditing();
+  event.preventDefault();
 
-        atelier.textSelection = null;
-      } else clear();
+  if (editing.value) {
+    saveEditing();
 
-      return;
-    case "ArrowUp":
-      return nudge(0, -1, event);
-    case "ArrowDown":
-      return nudge(0, 1, event);
-    case "ArrowLeft":
-      return nudge(-1, 0, event);
-    case "ArrowRight":
-      return nudge(1, 0, event);
-  }
+    atelier.textSelection = null;
+  } else clear();
 }
 
 const isMounted = ref(false);
@@ -259,7 +247,7 @@ watchThrottled(
       };
 
       // Handles follow what moves, not the grid child that was pressed.
-      if (node !== props.node) select(node);
+      if (node !== props.node) select(node, { onCanvas: true });
 
       move.start();
       begin([node.id]);
@@ -355,7 +343,6 @@ const elementStyle = computed(() => {
 
 const { select, selectFromEvent, clear } = useNodeSelection();
 const marquee = inject(marqueeKey);
-const { soleSelected } = storeToRefs(deck);
 
 function onSelect(event: MouseEvent) {
   if (presenting.value) return;
@@ -450,41 +437,6 @@ function clearHover() {
   leave(props.node);
 
   if (hoveredNodeId.value === mine) setHovered(null);
-}
-
-function nudge(dx: number, dy: number, event: KeyboardEvent) {
-  if (
-    editing.value ||
-    locked.value ||
-    atelier.activeTool !== "select" ||
-    soleSelected.value?.id !== props.node.id ||
-    isGridChild.value
-  )
-    return;
-
-  event.preventDefault();
-  event.stopPropagation();
-
-  const step = event.shiftKey ? 10 : 1;
-  const transform = getNodeComponent(props.node.id, "core.transform");
-
-  if (!transform) return;
-
-  if (anyBound(transform.data, ["position.x", "position.y"])) return;
-
-  history.captureCurrent(`nudge:${props.node.id}`);
-
-  const { position } = renderData(props.node, "core.transform");
-
-  updateComponent(
-    withData(transform, {
-      position: {
-        ...transform.data.position,
-        x: position.x + dx * step,
-        y: position.y + dy * step,
-      },
-    }),
-  );
 }
 
 onUnmounted(clearHover);

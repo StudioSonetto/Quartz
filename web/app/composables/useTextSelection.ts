@@ -1,13 +1,28 @@
-function offsetOf(el: HTMLElement, container: Node, offset: number): number {
+function textLength(node: Node): number {
+  if (node.nodeName === "BR") return 1;
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue!.length;
+
+  return [...node.childNodes].reduce((sum, n) => sum + textLength(n), 0);
+}
+
+export function offsetOf(
+  el: HTMLElement,
+  container: Node,
+  offset: number,
+): number {
   const range = document.createRange();
 
   range.selectNodeContents(el);
   range.setEnd(container, offset);
 
-  return range.toString().length;
+  return textLength(range.cloneContents());
 }
 
-function rangeIn(el: HTMLElement, start: number, end: number): Range | null {
+export function rangeIn(
+  el: HTMLElement,
+  start: number,
+  end: number,
+): Range | null {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
 

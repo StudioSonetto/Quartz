@@ -93,16 +93,7 @@ onUnmounted(() => tween?.stop());
 const deckId = useRoute().params.id?.toString() ?? "";
 
 function insertNewSlides() {
-  const created = deckStore.insertNewSlides(deckId);
-
-  tween?.stop();
-  tween = undefined;
-
-  nextTick(() =>
-    list.value?.scrollTo({ left: list.value.scrollWidth, behavior: "smooth" }),
-  );
-
-  return created;
+  deckStore.insertNewSlides(deckId).catch(console.error);
 }
 
 useDraggable(list, slides, {

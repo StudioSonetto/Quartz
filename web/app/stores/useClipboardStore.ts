@@ -146,11 +146,17 @@ export const useClipboardStore = defineStore("clipboard", () => {
     if (linked) sync.flush();
   }
 
-  const slideClipboard = shallowRef<
-    (SlideState & { deck: string; assets: string[] }) | null
-  >(null);
+  type CopiedSlide = SlideState & { deck: string; assets: string[] };
+
+  const slideClipboard = shallowRef<CopiedSlide | null>(null);
 
   async function copySlide(id: string) {
+    const copied = await readSlide(id);
+
+    if (copied) slideClipboard.value = copied;
+  }
+
+  async function readSlide(id: string): Promise<CopiedSlide | undefined> {
     const index = deck.slides.findIndex((s) => s.id === id);
     const deckId = deck.slides[index]?.deck;
 
@@ -168,7 +174,7 @@ export const useClipboardStore = defineStore("clipboard", () => {
       fonts.filter((f) => !families.has(f.family)).map((f) => f.name),
     );
 
-    slideClipboard.value = {
+    return {
       deck: deckId,
       ...state,
       assets: usedAssets(
@@ -179,14 +185,31 @@ export const useClipboardStore = defineStore("clipboard", () => {
   }
 
   async function pasteSlide(afterIndex: number) {
-    const copied = slideClipboard.value;
-    const deckId = deck.slides[0]?.deck;
-    const root = copied?.nodes.find((n) => n.path === ROOT_PATH);
+    if (slideClipboard.value)
+      await insertSlide(slideClipboard.value, afterIndex, "Paste Slide");
+  }
 
-    if (!copied || !deckId || !root) return;
+  async function duplicateSlide(id: string) {
+    const copied = await readSlide(id);
+    const index = deck.slides.findIndex((s) => s.id === id);
+
+    if (copied && index !== -1)
+      await insertSlide(copied, index, "Duplicate Slide");
+  }
+
+  async function insertSlide(
+    copied: CopiedSlide,
+    afterIndex: number,
+    label: string,
+  ) {
+    const deckId = deck.slides[0]?.deck;
+    const root = copied.nodes.find((n) => n.path === ROOT_PATH);
+
+    if (!deckId || !root) return;
 
     const record = history.pushLater();
     const id = crypto.randomUUID();
+    const from = deck.currentSlideId;
 
     const renamed = await useAssetsStore().copyAssets(
       copied.deck,
@@ -223,10 +246,12 @@ export const useClipboardStore = defineStore("clipboard", () => {
     await deck.restoreSlide(id, snapshot);
 
     record({
-      label: "Paste Slide",
+      label,
       undo: async () => {
+        if (deck.slides.some((s) => s.id === from)) deck.currentSlideId = from;
+
         if (!(await deck.deleteSlides(id)))
-          throw new Error("Paste Slide undo did not remove the slide");
+          throw new Error(`${label} undo did not remove the slide`);
       },
       redo: () => deck.restoreSlide(id, snapshot),
     });
@@ -242,5 +267,6 @@ export const useClipboardStore = defineStore("clipboard", () => {
     paste,
     copySlide,
     pasteSlide,
+    duplicateSlide,
   };
 });

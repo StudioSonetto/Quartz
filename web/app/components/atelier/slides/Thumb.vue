@@ -53,7 +53,7 @@
 <script setup lang="ts">
 const { deleteSlides } = useDeckStore();
 const { slides, currentSlidesIndex } = storeToRefs(useDeckStore());
-const { copySlide, pasteSlide } = useClipboardStore();
+const { copySlide, pasteSlide, duplicateSlide } = useClipboardStore();
 const { slideClipboard } = storeToRefs(useClipboardStore());
 
 const props = defineProps<{
@@ -66,15 +66,18 @@ const isSelected = computed(() => currentSlidesIndex.value === props.index);
 
 const thumb = useTemplateRef<HTMLDivElement>("thumb");
 
-watch(isSelected, (selected) => {
-  if (!selected) return;
+function reveal() {
+  if (!isSelected.value) return;
 
   thumb.value?.scrollIntoView({
     behavior: "smooth",
     inline: "nearest",
     block: "nearest",
   });
-});
+}
+
+watch(isSelected, reveal);
+onMounted(reveal);
 
 function openMenu(event: MouseEvent) {
   const target = slide.value;
@@ -86,6 +89,11 @@ function openMenu(event: MouseEvent) {
       label: "Copy",
       icon: "i-carbon-copy",
       action: () => copySlide(target.id).catch(console.error),
+    },
+    {
+      label: "Duplicate",
+      icon: "i-carbon-replicate",
+      action: () => duplicateSlide(target.id).catch(console.error),
     },
     ...(slideClipboard.value
       ? [

@@ -14,14 +14,16 @@ export function useKeybindings() {
 
     if (isEditableTarget(e.target) && !ALWAYS_ALLOWED.has(combo)) return;
 
-    const command = commandForKey(combo);
+    const matches = commandsForKey(combo);
 
-    if (!command || command.native) return;
+    if (!matches.length) return;
 
-    if (ALWAYS_CLAIMED.has(command.id)) e.preventDefault();
+    if (matches.some((c) => ALWAYS_CLAIMED.has(c.id))) e.preventDefault();
 
     const ctx = buildCommandContext();
-    if (command.when && !command.when(ctx)) return;
+    const command = matches.find((c) => !c.when || c.when(ctx));
+
+    if (!command || command.native) return;
 
     e.preventDefault();
     run(command.id);

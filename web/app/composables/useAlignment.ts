@@ -1,20 +1,9 @@
 function isAlignable(node: Tree, comps: ReturnType<typeof useNodeComponents>) {
-  if (isNodeLocked(node)) return false;
-
-  const transform = comps.getNodeComponent(node.id, "core.transform");
-
-  if (!transform) return false;
-
-  if (anyBound(transform.data, ["position.x", "position.y"])) return false;
-  if (comps.isGridChild(node)) return false;
-
-  if (
-    getNodeType(node.type)?.sizing === "derived" &&
-    comps.renderData(node, "core.layout").mode !== "grid"
-  )
-    return false;
-
-  return true;
+  return (
+    isMovable(node, comps) &&
+    (getNodeType(node.type)?.sizing !== "derived" ||
+      comps.renderData(node, "core.layout").mode === "grid")
+  );
 }
 
 export function alignableNodes(nodes: Tree[]): Tree[] {

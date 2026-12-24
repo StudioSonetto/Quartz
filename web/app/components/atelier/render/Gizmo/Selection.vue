@@ -21,28 +21,20 @@
 .selection {
   @apply absolute z-45 outline outline-2 outline-accent;
   @apply cursor-move pointer-events-auto;
+
+  &.fade-fast-leave-active {
+    @apply pointer-events-none;
+  }
 }
 </style>
 
 <script setup lang="ts">
 const deck = useDeckStore();
-const { selectedNodes, unlockedSelection } = storeToRefs(deck);
+const { selectedNodes } = storeToRefs(deck);
 const comps = useNodeComponents();
+const { clear } = useNodeSelection();
 const { scale } = useCanvasScale();
 const snapping = inject(snappingKey)!;
-
-const movable = computed(() =>
-  outermostNodes(
-    unlockedSelection.value.filter((n) => {
-      const transform = comps.getNodeComponent(n.id, "core.transform");
-
-      if (!transform || anyBound(transform.data, ["position.x", "position.y"]))
-        return false;
-
-      return !comps.isGridChild(n);
-    }),
-  ),
-);
 
 const { rects } = inject(nodeRectsKey)!;
 
@@ -63,13 +55,30 @@ const box = computed<Rect | null>(() => {
   return { left, top, width: right - left, height: bottom - top };
 });
 
+const DRAG_THRESHOLD = 3;
+
 const selectionEl = useTemplateRef<HTMLElement>("selectionEl");
 const drag = usePointerDrag();
 
 function onPress(e: PointerEvent) {
   if (e.button !== 0) return forward(e);
-  if (box.value && movable.value.length) startMove(e, box.value);
+  if (!box.value) return;
+
+  const under = nodeElementAt(e);
+
+  if ((e.shiftKey || e.ctrlKey || e.metaKey) && under)
+    pass(under, "mousedown", e);
+  else
+    startMove(e, box.value, () => (under ? pass(under, "click", e) : clear()));
 }
+
+const nodeElementAt = (e: PointerEvent) =>
+  document
+    .elementsFromPoint(e.clientX, e.clientY)
+    .find((el) => el.closest("[data-node]"));
+
+const pass = (el: Element, type: "mousedown" | "click", e: PointerEvent) =>
+  el.dispatchEvent(new MouseEvent(type, e));
 
 function navigable(el: Element) {
   const type = el.id && deck.getNodeAsTree(el.id)?.type;
@@ -90,8 +99,9 @@ function forward(e: PointerEvent | WheelEvent) {
   if (target && !target.dispatchEvent(copy)) e.preventDefault();
 }
 
-function startMove(e: PointerEvent, from: Rect) {
-  const nodes = movable.value;
+function startMove(e: PointerEvent, from: Rect, onTap: () => void) {
+  const nodes = movableNodes(selectedNodes.value);
+  let moved = false;
   const s = scale();
   const starts = new Map<string, { x: number; y: number }>();
 
@@ -108,7 +118,13 @@ function startMove(e: PointerEvent, from: Rect) {
     height: from.height * s.y,
   };
 
-  drag.start("Move", (ev) => {
+  const move = (ev: PointerEvent) => {
+    const travel = Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY);
+
+    moved ||= travel > DRAG_THRESHOLD;
+
+    if (!moved || !nodes.length) return;
+
     const snapped = snapping.apply({
       ...union,
       left: union.left + (ev.clientX - e.clientX) * s.x,
@@ -133,7 +149,9 @@ function startMove(e: PointerEvent, from: Rect) {
         }),
       );
     }
-  });
+  };
+
+  drag.start("Move", move, () => moved || onTap());
 
   snapping.begin(nodes.map((n) => n.id));
 }

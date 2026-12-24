@@ -570,14 +570,14 @@ export const useDeckStore = defineStore("deck", () => {
     deck: string,
     id: string = crypto.randomUUID(),
     root: string = crypto.randomUUID(),
+    at = slides.value.length,
   ) {
     const added = !slides.value.some((s) => s.id === id);
 
     if (added)
-      slides.value = [
-        ...slides.value,
-        { id, deck, index: slides.value.length },
-      ];
+      slides.value = reindex(
+        slides.value.toSpliced(at, 0, { id, deck, index: at }),
+      );
 
     const created = createsDone.then(() =>
       apiFetch<CreatedSlide>("/api/slides", {
@@ -588,6 +588,8 @@ export const useDeckStore = defineStore("deck", () => {
 
     pendingCreates.set(id, created);
     createsDone = created.catch(() => {});
+
+    if (added && at < slides.value.length - 1) reorderSlides().catch(() => {});
 
     try {
       return await created;
@@ -600,10 +602,20 @@ export const useDeckStore = defineStore("deck", () => {
     }
   }
 
-  async function insertNewSlides(deck: string, id?: string, root?: string) {
+  async function insertNewSlides(
+    deck: string,
+    id?: string,
+    root?: string,
+    at = Math.min(currentSlidesIndex.value + 1, slides.value.length),
+  ) {
     const record = history.pushLater();
+    const from = currentSlideId.value;
 
-    const slide = await createSlide(deck, id, root);
+    const creating = createSlide(deck, id, root, at);
+
+    goToSlide(at);
+
+    const slide = await creating;
 
     record({
       label: "Add Slide",
@@ -613,6 +625,9 @@ export const useDeckStore = defineStore("deck", () => {
             "Add Slide undo cannot remove the only slide",
           );
 
+        if (slides.value.some((s) => s.id === from))
+          currentSlideId.value = from;
+
         if (!(await deleteSlides(slide.id)))
           throw new Error("Add Slide undo did not remove the slide");
       },
@@ -620,7 +635,7 @@ export const useDeckStore = defineStore("deck", () => {
         if (!slide.root)
           throw new Error("Add Slide redo does not know the slide root");
 
-        const again = await insertNewSlides(deck, slide.id, slide.root);
+        const again = await insertNewSlides(deck, slide.id, slide.root, at);
 
         if (again.root !== slide.root)
           throw new Error("Add Slide redo did not restore the slide root");
