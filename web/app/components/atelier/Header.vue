@@ -55,7 +55,7 @@
 <style scoped lang="postcss">
 .atelier-header {
   @apply flex justify-between items-center;
-  @apply bg-dark-500 h-16;
+  @apply bg-dark-700 h-16;
   @apply border-solid border-0 border-b-2 border-dark-200;
 
   form {

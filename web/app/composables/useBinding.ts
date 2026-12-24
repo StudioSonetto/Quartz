@@ -1,7 +1,7 @@
 export const bindContextKey: InjectionKey<ComputedRef<ComponentModel[]>> =
   Symbol("bindContext");
 
-function bindContext() {
+export function bindContext() {
   return inject(
     bindContextKey,
     computed(() => [] as ComponentModel[]),

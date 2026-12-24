@@ -126,6 +126,7 @@ export interface AiDeck {
 export interface ComponentTypeDef extends ComponentTypeData {
   icon: string;
   inspector: Component;
+  order?: number;
 }
 
 export type DefaultComponent =
@@ -191,7 +192,10 @@ export interface NodeTypeDef extends NodeTypeData {
   icon: string;
   renderer: NodeRenderer;
   onMount?: (nodeId: string) => void;
-  onCreate?: (nodeId: string) => void;
+  onCreate?: (
+    nodeId: string,
+    drawn?: { width: number; height: number },
+  ) => void | Promise<void>;
   onDelete?: (nodeId: string) => void;
   pick?: (node: Tree, event: MouseEvent) => Tree | undefined;
   drag?: (node: Tree, event: PointerEvent) => DragGesture | undefined;
@@ -217,6 +221,9 @@ export interface Command {
   submenu?: string;
   when?: (ctx: CommandContext) => boolean;
   native?: boolean;
+  fallback?: boolean;
+  tool?: string;
+  palette?: false;
   run: (ctx: CommandContext) => void | Promise<void>;
   undoable?: boolean;
 }

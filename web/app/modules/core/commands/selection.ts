@@ -59,6 +59,58 @@ const distributeCommands: Command[] = [
 const withoutRoot = (nodes: Tree[]) =>
   nodes.filter((n) => n.path !== ROOT_PATH).length;
 
+function nudge(
+  { history, deck, atelier }: CommandContext,
+  x: number,
+  y: number,
+) {
+  if (atelier.activeTool !== "select") return;
+
+  const comps = useNodeComponents();
+  const nodes = movableNodes(deck.selectedNodes);
+
+  if (!nodes.length) return;
+
+  const moved = nodes.map((node) => {
+    const transform = comps.getNodeComponent(node.id, "core.transform")!;
+    const { position } = comps.renderData(node, "core.transform");
+
+    return withData(transform, {
+      position: {
+        ...transform.data.position,
+        x: position.x + x,
+        y: position.y + y,
+      },
+    });
+  });
+
+  history.transact(
+    "Nudge",
+    () => moved.forEach((c) => deck.updateComponent(c)),
+    {
+      mergeKey: `nudge:${nodes.map((n) => n.id).join()}`,
+    },
+  );
+}
+
+const nudgeCommands: Command[] = [
+  { side: "left", x: -1, y: 0 },
+  { side: "right", x: 1, y: 0 },
+  { side: "up", x: 0, y: -1 },
+  { side: "down", x: 0, y: 1 },
+].flatMap(({ side, x, y }) =>
+  [1, 10].map((step) => ({
+    id: `core.selection.nudge.${side}.${step}`,
+    keys: [`${step > 1 ? "shift+" : ""}arrow${side}`],
+    title: "Nudge",
+    category: "Arrange",
+    palette: false,
+    undoable: false,
+    when: (ctx) => withoutRoot(ctx.selectedNodes) >= 1,
+    run: (ctx) => nudge(ctx, x * step, y * step),
+  })),
+);
+
 const groupCommand: Command = {
   id: "core.selection.group",
   keys: ["mod+g"],
@@ -132,6 +184,7 @@ const pasteCommand: Command = {
 export default [
   ...alignCommands,
   ...distributeCommands,
+  ...nudgeCommands,
   groupCommand,
   ungroupCommand,
   duplicateCommand,

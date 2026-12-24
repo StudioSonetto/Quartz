@@ -4,6 +4,7 @@ import data from "./data";
 export default {
   ...data,
   icon: "i-carbon-text-short-paragraph",
+  onCreate: (nodeId) => editNewText(nodeId),
   renderer: {
     element: "p",
     render: (node, ctx) => {

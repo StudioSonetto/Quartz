@@ -13,6 +13,7 @@
   <AtelierRenderGizmoMarginGuides />
   <AtelierRenderGizmoGuides />
   <AtelierRenderGizmoGhost />
+  <AtelierRenderGizmoPlacement />
 </template>
 
 <style scoped lang="postcss">

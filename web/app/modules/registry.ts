@@ -13,9 +13,13 @@ const createCommand = (def: NodeTypeDef): Command => ({
   title: `Add ${def.label}`,
   category: "Node",
   icon: def.icon,
-  when: (ctx) => canContain(ctx.soleSelected?.type ?? "core.group", def.type),
-  run: (ctx) => ctx.deck.createNode(def.label, def.type),
+  when: (ctx) => canCreate(def.type, ctx.soleSelected),
+  undoable: false,
+  run: (ctx) => ctx.deck.addNode(def.type),
 });
+
+export const canCreate = (type: NodeType, selected: Tree | null): boolean =>
+  !!nearestAccepting(selected, type) || canContain("core.group", type);
 
 export function registerModule(m: ModuleDefinition) {
   for (const n of m.nodeTypes) {
@@ -43,11 +47,6 @@ export const allNodeTypes = () => [...nodeTypes.values()];
 export const allComponentTypes = () => [...componentTypes.values()];
 export const isCreatable = (t: NodeTypeDef): boolean => t.creatable !== false;
 
-export const creatableTypesFor = (parentType: NodeType): NodeTypeDef[] =>
-  allNodeTypes().filter(
-    (t) => isCreatable(t) && canContain(parentType, t.type),
-  );
-
 export const optionalComponentsFor = (nodeType: NodeType): ComponentTypeDef[] =>
   allComponentTypes().filter(
     (c) =>
@@ -59,10 +58,10 @@ export const optionalComponentsFor = (nodeType: NodeType): ComponentTypeDef[] =>
 export const getCommand = (id: string) => commands.get(id);
 export const allCommands = (): Command[] => [...commands.values()];
 
-export function commandForKey(combo: string) {
-  for (const command of commands.values())
-    if (command.keys?.includes(combo)) return command;
-}
+export const commandsForKey = (combo: string) =>
+  allCommands()
+    .filter((command) => command.keys?.includes(combo))
+    .sort((a, b) => Number(!!a.fallback) - Number(!!b.fallback));
 
 export const setUnlockedModules = (names: string[] | "all") => {
   unlockedModules.value = names;

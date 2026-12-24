@@ -1,5 +1,10 @@
 <template>
-  <NodeComponent name="event" :icon="props.icon" :components="props.components">
+  <NodeComponent
+    name="event"
+    :icon="props.icon"
+    :components="props.components"
+    :summary="handlers.map(title).join(', ')"
+  >
     <NodeComponentRow name="handlers">
       <NodeComponentList
         v-if="component"
@@ -45,7 +50,7 @@
           <NodeComponentRow v-if="isStateAction(handler.action)" name="state">
             <NodeComponentRowFieldSelect
               :options="stateOptions"
-              :value="handler.state"
+              :value="handler.state ?? ''"
               @update:value="(state: string) => patch(index, { state })"
             />
           </NodeComponentRow>

@@ -81,13 +81,17 @@ export function applyMarks(
   runs: Run[],
   start: number,
   end: number,
-  patch: Partial<TypographyMarks>,
+  patch:
+    | Partial<TypographyMarks>
+    | ((marks: Partial<TypographyMarks>) => Partial<TypographyMarks>),
   base?: Record<string, any>,
 ): Run[] {
   if (end <= start) return runs;
 
   const marked = sliceRuns(runs, start, end).map((run) => {
-    const marks = cleanMarks({ ...run.marks, ...patch }, base);
+    const change =
+      typeof patch === "function" ? patch(run.marks ?? NO_MARKS) : patch;
+    const marks = cleanMarks({ ...run.marks, ...change }, base);
 
     return marks ? { text: run.text, marks } : { text: run.text };
   });
@@ -97,6 +101,56 @@ export function applyMarks(
     ...marked,
     ...sliceRuns(runs, end, Infinity),
   ]);
+}
+
+export type TextFormat = "bold" | "italic" | "underline";
+
+const BOLD = 700;
+
+function hasFormat(marks: Record<string, any>, format: TextFormat): boolean {
+  return format === "bold" ? marks.weight >= 600 : marks.style.includes(format);
+}
+
+function withFormat(
+  marks: Record<string, any>,
+  format: TextFormat,
+  on: boolean,
+  regular: number,
+): Partial<TypographyMarks> {
+  if (format === "bold") return { weight: on ? BOLD : regular };
+
+  const rest = marks.style.filter((style: string) => style !== format);
+
+  return { style: on ? [...rest, format] : rest };
+}
+
+export function toggleFormat(
+  data: Record<string, any>,
+  format: TextFormat,
+  regular: number,
+  selection?: { start: number; end: number } | null,
+): Record<string, any> {
+  const runs = toRuns(data.content);
+  const { start, end } = selection ?? { start: 0, end: Infinity };
+
+  if (data.weight < 600) regular = data.weight;
+
+  const parts = sliceRuns(runs, start, end);
+  const on = !(parts.length ? parts : [{ text: "" }]).every((run: Run) =>
+    hasFormat({ ...data, ...run.marks }, format),
+  );
+  const next = selection
+    ? data
+    : { ...data, ...withFormat(data, format, on, regular) };
+  const content = applyMarks(
+    runs,
+    start,
+    end,
+    (marks) => withFormat({ ...data, ...marks }, format, on, regular),
+    runBase(next),
+  );
+
+  return { ...next, content: fromRuns(content) };
 }
 
 export function selectionMark(

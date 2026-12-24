@@ -12,7 +12,7 @@ Everything is subject to change, and sorry that it looks ugly.
 
 ## Add things
 
-Everything on a slide is a **node**. Click **New node** at the top of the Hierarchy.
+Everything on a slide is a **node**. Pick one in the toolbar, or press **N** to see them all.
 
 | Node       | What it is                             |
 | ---------- | -------------------------------------- |
@@ -134,7 +134,8 @@ Click the **run** button at the top, then **Confirm** under **Local**.
 | Mod + Shift + Z / Mod + Y | Redo                  |
 | Mod + A                   | Select all            |
 | Mod + C / X / V           | Copy / cut / paste    |
-| Mod + D                   | Duplicate             |
+| Mod + D                   | Duplicate nodes/slide |
+| Mod + M                   | Add a slide           |
 | Mod + G                   | Group                 |
 | Mod + Shift + G           | Ungroup               |
 | Mod + Shift + L           | Lock / unlock         |
@@ -154,6 +155,7 @@ Click the **run** button at the top, then **Confirm** under **Local**.
 | Shift + drag corner | Resize, keep shape |
 | Ctrl + drag corner  | Rotate             |
 | Double-click text   | Edit text          |
+| Mod + B / I / U     | Style edited text  |
 | Esc                 | Stop editing text  |
 
 ### Pen

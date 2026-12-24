@@ -72,10 +72,6 @@
     @apply cursor-crosshair;
   }
 
-  &.render-tool-text {
-    @apply cursor-text;
-  }
-
   .root {
     @apply w-full h-full;
   }
@@ -101,7 +97,6 @@
 
 <script setup lang="ts">
 const deckStore = useDeckStore();
-const history = useHistoryStore();
 const { currentTree, currentSlides, currentSlidesIndex } =
   storeToRefs(deckStore);
 const { clear } = useNodeSelection();
@@ -160,8 +155,6 @@ const rootStyle = computed(() => {
 
 function onCanvasClick(event: MouseEvent) {
   if (!pressedCanvas || !props.canEdit) return;
-  if (atelier.activeTool === "text" && event.button === 0 && loaded.value)
-    return placeText(event);
   if (atelier.activeTool === "select") clear();
 }
 
@@ -170,25 +163,6 @@ function onCanvasMenu(event: MouseEvent) {
 
   onCanvasClick(event);
   openCommandMenu(event, "canvas");
-}
-
-function placeText(event: MouseEvent) {
-  const position = dropPosition(
-    { x: event.clientX, y: event.clientY },
-    renderEl.value!.getBoundingClientRect(),
-    canvasSize.value,
-    null,
-  );
-  const id = history.transact("Add text", () =>
-    deckStore.createNode("Text", "core.text", {
-      position,
-      parentId: currentTree.value!.id,
-    }),
-  );
-
-  atelier.setActiveTool("select");
-
-  if (id) editNewText(id);
 }
 
 const pathTool: { press?: (event: PointerEvent) => void } = {};
@@ -228,9 +202,7 @@ useEventListener(
     const el = event.target as Element | null;
 
     pressedCanvas =
-      el === renderEl.value ||
-      !!el?.classList.contains("marquee-detector") ||
-      (atelier.activeTool === "text" && !!renderEl.value?.contains(el));
+      el === renderEl.value || !!el?.classList.contains("marquee-detector");
   },
   { capture: true },
 );

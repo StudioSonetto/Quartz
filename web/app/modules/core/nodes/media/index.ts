@@ -15,10 +15,10 @@ export default {
   icon: "i-carbon-media-library",
   ready: frameReady,
   snapshot: mediaSnapshot,
-  onCreate: (nodeId) => {
+  onCreate: (nodeId, drawn) => {
     const first = useAssetsStore().media[0]?.name;
 
-    if (first) applyMediaAsset([nodeId], first);
+    if (first) return applyMediaAsset([nodeId], first, { drawn });
   },
   asset: {
     kind: ["image", "video"],

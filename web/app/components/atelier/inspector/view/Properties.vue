@@ -12,7 +12,7 @@
       @keydown="onKeydown"
       @contextmenu.prevent
     >
-      <div v-if="sameType" ref="panels">
+      <div ref="panels">
         <template v-for="{ type, def } in typePanels" :key="type">
           <Component
             v-if="def"
@@ -26,14 +26,11 @@
           </div>
         </template>
       </div>
-      <div v-else class="placeholder">
-        <div class="i-carbon-error"></div>
-        <p>Can't edit nodes of different types</p>
-      </div>
+      <AtelierInspectorButtonTooltip />
     </div>
     <div v-else class="placeholder" @contextmenu.prevent>
       <div class="i-carbon-error"></div>
-      <p>No nodes selected</p>
+      <p>Select a node to edit.</p>
     </div>
     <AtelierInspectorOptionalComponentsModal
       ref="addComponent"
@@ -45,36 +42,30 @@
 <style scoped lang="postcss">
 .view,
 .placeholder {
-  @apply w-full h-full;
-  @apply border-rd border-0;
+  @apply w-full h-full border-rd;
   @apply bg-dark-800 text-light-200;
 }
 
 .view {
-  @apply overflow-y-auto;
+  @apply ui-scroll;
 
-  &::-webkit-scrollbar {
-    @apply hidden;
+  &:deep(.ui-button:disabled) {
+    @apply pointer-events-auto cursor-not-allowed;
   }
 
-  &:focus-visible {
-    @apply outline-none;
+  .unavailable {
+    @apply p-6 ui-text-3 opacity-60 italic;
   }
 }
 
 .placeholder {
-  @apply flex flex-col justify-center items-center;
+  @apply flex flex-col justify-center items-center gap-6 text-center;
   @apply ui-text-3;
 
   .i-carbon-error,
   .i-carbon-locked {
-    @apply ui-text-6 mb-6;
+    @apply ui-text-6;
   }
-}
-
-.unavailable,
-.hint {
-  @apply p-6 ui-text-3 opacity-60 italic;
 }
 </style>
 
@@ -101,21 +92,41 @@ const selectedComponents = computed(() =>
   selectedNodes.value.flatMap((node) => getNodeComponents(node.id)),
 );
 
-const componentsByType = computed(() =>
-  Map.groupBy(selectedComponents.value.map(shownComponent), (c) => c.type),
+const same = (a: ShownComponent, b: ShownComponent) =>
+  a.node === b.node && a.data === b.data && a.shown === b.shown;
+
+const componentsByType = computed<Map<ComponentType, ShownComponent[]>>(
+  (previous) => {
+    const groups = Map.groupBy(
+      selectedComponents.value.map(shownComponent),
+      (c) => c.type,
+    );
+
+    for (const [type, list] of groups) {
+      const old = previous?.get(type);
+
+      if (old?.length === list.length && old.every((c, i) => same(c, list[i]!)))
+        groups.set(type, old);
+    }
+
+    return groups;
+  },
 );
 
 const typePanels = computed(() =>
-  [...componentsByType.value.keys()].map((type) => ({
-    type,
-    def: getComponentType(type),
-  })),
+  [...componentsByType.value]
+    .filter(
+      ([, shared]) =>
+        sameType.value || shared.length === selectedNodes.value.length,
+    )
+    .map(([type]) => ({ type, def: getComponentType(type) }))
+    .sort((a, b) => (a.def?.order ?? 0) - (b.def?.order ?? 0)),
 );
 
 const panels = useTemplateRef<HTMLElement>("panels");
 
 watch(
-  () => sameType.value && typePanels.value.map((p) => p.type).join(),
+  () => typePanels.value.map((p) => p.type).join(),
   () =>
     panels.value?.animate([{ opacity: 0 }, {}], {
       duration: 100,
@@ -164,11 +175,11 @@ function moveFocus(els: HTMLElement[], delta: number) {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (e.defaultPrevented) return;
+
   const view = e.currentTarget as HTMLElement;
 
   if (e.key === "Escape") {
-    if (e.defaultPrevented) return;
-
     e.preventDefault();
 
     if (isEditableTarget(e.target)) (e.target as HTMLElement).blur();

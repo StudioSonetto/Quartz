@@ -570,14 +570,14 @@ export const useDeckStore = defineStore("deck", () => {
     deck: string,
     id: string = crypto.randomUUID(),
     root: string = crypto.randomUUID(),
+    at = slides.value.length,
   ) {
     const added = !slides.value.some((s) => s.id === id);
 
     if (added)
-      slides.value = [
-        ...slides.value,
-        { id, deck, index: slides.value.length },
-      ];
+      slides.value = reindex(
+        slides.value.toSpliced(at, 0, { id, deck, index: at }),
+      );
 
     const created = createsDone.then(() =>
       apiFetch<CreatedSlide>("/api/slides", {
@@ -588,6 +588,8 @@ export const useDeckStore = defineStore("deck", () => {
 
     pendingCreates.set(id, created);
     createsDone = created.catch(() => {});
+
+    if (added && at < slides.value.length - 1) reorderSlides().catch(() => {});
 
     try {
       return await created;
@@ -600,10 +602,20 @@ export const useDeckStore = defineStore("deck", () => {
     }
   }
 
-  async function insertNewSlides(deck: string, id?: string, root?: string) {
+  async function insertNewSlides(
+    deck: string,
+    id?: string,
+    root?: string,
+    at = Math.min(currentSlidesIndex.value + 1, slides.value.length),
+  ) {
     const record = history.pushLater();
+    const from = currentSlideId.value;
 
-    const slide = await createSlide(deck, id, root);
+    const creating = createSlide(deck, id, root, at);
+
+    goToSlide(at);
+
+    const slide = await creating;
 
     record({
       label: "Add Slide",
@@ -613,6 +625,9 @@ export const useDeckStore = defineStore("deck", () => {
             "Add Slide undo cannot remove the only slide",
           );
 
+        if (slides.value.some((s) => s.id === from))
+          currentSlideId.value = from;
+
         if (!(await deleteSlides(slide.id)))
           throw new Error("Add Slide undo did not remove the slide");
       },
@@ -620,7 +635,7 @@ export const useDeckStore = defineStore("deck", () => {
         if (!slide.root)
           throw new Error("Add Slide redo does not know the slide root");
 
-        const again = await insertNewSlides(deck, slide.id, slide.root);
+        const again = await insertNewSlides(deck, slide.id, slide.root, at);
 
         if (again.root !== slide.root)
           throw new Error("Add Slide redo did not restore the slide root");
@@ -939,13 +954,33 @@ export const useDeckStore = defineStore("deck", () => {
     };
   }
 
+  function freeCentre(size: { width: unknown; height: unknown }) {
+    const { width, height } = useAtelierStore().canvasSize;
+    const middle = (canvas: number, own: unknown) =>
+      Math.round((canvas - (typeof own === "number" ? own : 0)) / 2);
+    const at = {
+      x: middle(width, size.width),
+      y: middle(height, size.height),
+    };
+    const taken = (currentComponents.value ?? [])
+      .filter((c) => c.type === "core.transform")
+      .map((c) => c.data.position);
+
+    while (taken.some((p) => p?.x === at.x && p?.y === at.y)) {
+      at.x += 24;
+      at.y += 24;
+    }
+
+    return at;
+  }
+
   function createNode(
     name: string,
     type: NodeType,
     opts: {
       parentId?: string;
       position?: { x: number; y: number };
-      seed?: boolean;
+      size?: { width: number; height: number };
     } = {},
   ) {
     if (!isModuleUnlocked(type)) {
@@ -972,17 +1007,23 @@ export const useDeckStore = defineStore("deck", () => {
     const { id } = node;
     const defaultComponents = buildDefaultComponents(id, type);
 
-    if (opts.position) {
-      const transform = defaultComponents.find(
-        (c) => c.type === "core.transform",
-      );
+    const transform = defaultComponents.find(
+      (c) => c.type === "core.transform",
+    );
 
-      if (transform)
-        transform.data.position = {
-          ...transform.data.position,
-          x: opts.position.x,
-          y: opts.position.y,
+    if (transform) {
+      const { data } = transform;
+
+      if (opts.size)
+        data.size = {
+          width: opts.size.width,
+          height: data.size.height === "auto" ? "auto" : opts.size.height,
         };
+
+      data.position = {
+        ...data.position,
+        ...(opts.position ?? freeCentre(data.size)),
+      };
     }
 
     selectNodes(
@@ -991,9 +1032,28 @@ export const useDeckStore = defineStore("deck", () => {
       ]),
     );
 
-    if (!opts.seed) getNodeType(type)?.onCreate?.(id);
-
     return id;
+  }
+
+  async function addNode(
+    type: NodeType,
+    opts?: Parameters<typeof createNode>[2],
+  ) {
+    const def = getNodeType(type);
+
+    if (!def) return;
+
+    const endAdd = history.begin(`Add ${def.label}`);
+
+    try {
+      const id = createNode(def.label, type, opts);
+
+      useAtelierStore().setActiveTool("select");
+
+      if (id) await def.onCreate?.(id, opts?.size);
+    } finally {
+      endAdd();
+    }
   }
 
   function importPlan(
@@ -1782,6 +1842,7 @@ export const useDeckStore = defineStore("deck", () => {
     reorderSlides,
     fetchAllNodes,
     createNode,
+    addNode,
     importPlan,
     updateNode,
     deleteNodes,

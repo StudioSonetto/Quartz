@@ -104,18 +104,35 @@ describe("createNode options", () => {
     expect(store.currentFlat()).toHaveLength(before);
   });
 
-  // onCreate seeds a node with the FIRST asset in the deck and resizes to fit
-  // asynchronously. Left to run alongside a dropped asset it would race it.
-  it("skips onCreate when seeded", () => {
+  // The image can still be loading when Ctrl+Z is pressed.
+  it("undoes only the node being added", async () => {
     const store = useDeckStore();
+    const history = useHistoryStore();
     seed(store);
 
-    // Both pinned to root: creating a node selects it, so without parentId the
-    // second call would parent into the first image and throw.
-    store.createNode("i", "core.media", { parentId: ROOT_ID });
-    expect(onCreate).toHaveBeenCalledTimes(1);
+    const count = () => store.currentFlat().length;
+    const before = count();
+    let loaded = () => {};
 
-    store.createNode("i", "core.media", { parentId: ROOT_ID, seed: true });
-    expect(onCreate).toHaveBeenCalledTimes(1);
+    history.transact("Add", () =>
+      store.createNode("g", "core.group", { parentId: ROOT_ID }),
+    );
+    expect(onCreate).not.toHaveBeenCalled();
+
+    onCreate.mockReturnValueOnce(new Promise<void>((r) => (loaded = r)));
+
+    const adding = store.addNode("core.media", { parentId: ROOT_ID });
+
+    await history.undo();
+    expect(count()).toBe(before + 1);
+
+    loaded();
+    await adding;
+    await history.redo();
+    expect(count()).toBe(before + 2);
+
+    await history.undo();
+    await history.undo();
+    expect(count()).toBe(before);
   });
 });

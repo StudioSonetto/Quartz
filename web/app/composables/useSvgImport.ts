@@ -56,7 +56,6 @@ export function useSvgImport() {
       const id = deck.createNode(media?.label ?? "Media", "core.media", {
         parentId: root,
         position: at,
-        seed: true,
       });
 
       if (!id) return false;

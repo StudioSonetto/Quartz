@@ -9,9 +9,7 @@ describe("classifyPaste", () => {
   it("pastes Quartz nodes only while our marker is the latest copy", () => {
     expect(classifyPaste(ours, TOKEN, true)).toBe("quartz");
     expect(classifyPaste(ours, "quartz-clipboard-new", true)).toBe("none");
-    expect(classifyPaste({ text: "hello", html: "" }, TOKEN, true)).toBe(
-      "none",
-    );
+    expect(classifyPaste(ours, null, false)).toBe("none");
   });
 
   it("escapes names in the marker html", () => {
@@ -30,7 +28,16 @@ describe("classifyPaste", () => {
     expect(
       svg('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd">\n<svg/>'),
     ).toBe("svg");
-    expect(svg("<div><svg/></div>")).toBe("none");
+    expect(svg("<div><svg/></div>")).toBe("text");
+  });
+
+  it("pastes files, but not the picture Office adds beside its text", () => {
+    const files = [new File([], "image.png")];
+    const paste = (text: string, html: string) =>
+      classifyPaste({ text, html, files }, TOKEN, true);
+
+    expect(paste("", "<img>")).toBe("files");
+    expect(paste("Total 5", "<table></table>")).toBe("text");
   });
 
   it("lets held nodes win when the marker couldn't be written", () => {

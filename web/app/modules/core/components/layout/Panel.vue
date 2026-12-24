@@ -64,8 +64,8 @@
       <NodeComponentRow name="guides">
         <NodeComponentRowFieldRadio
           :options="[
-            { value: 'off', icon: 'i-carbon-view-off' },
-            { value: 'on', icon: 'i-carbon-view' },
+            { value: 'off', icon: 'i-carbon-view-off', label: 'hide' },
+            { value: 'on', icon: 'i-carbon-view', label: 'show' },
           ]"
           :value="margins.show ? 'on' : 'off'"
           @update:value="(v) => setGuides({ show: one(v) === 'on' })"
@@ -75,8 +75,8 @@
         <NodeComponentRow name="linked">
           <NodeComponentRowFieldRadio
             :options="[
-              { value: 'off', icon: 'i-carbon-unlink' },
-              { value: 'on', icon: 'i-carbon-link' },
+              { value: 'off', icon: 'i-carbon-unlink', label: 'each side' },
+              { value: 'on', icon: 'i-carbon-link', label: 'all sides' },
             ]"
             :value="margins.linked ? 'on' : 'off'"
             @update:value="(v) => setGuides({ linked: one(v) === 'on' })"
@@ -116,11 +116,19 @@
           @update:value="(v) => set(['columns'], v)"
         />
       </NodeComponentRow>
-      <NodeComponentRow name="fill">
+      <NodeComponentRow name="stretch">
         <NodeComponentRowFieldRadio
           :options="[
-            { value: 'off', icon: 'i-carbon-fit-to-width' },
-            { value: 'on', icon: 'i-carbon-fit-to-screen' },
+            {
+              value: 'off',
+              icon: 'i-carbon-fit-to-width',
+              label: 'fit content',
+            },
+            {
+              value: 'on',
+              icon: 'i-carbon-fit-to-screen',
+              label: 'fill width',
+            },
           ]"
           :value="
             field(['fill']) === undefined

@@ -164,7 +164,9 @@ const rows = computed<Row[]>(() => {
     }));
   }
 
-  let list = enabledCommands.value;
+  let list = enabledCommands.value.filter(
+    ({ command }) => command.palette !== false,
+  );
 
   if (term.value === "" && atelier.recentCommands.length) {
     const order = new Map(atelier.recentCommands.map((id, i) => [id, i]));

@@ -1,9 +1,10 @@
 <template>
-  <div :class="{ 'opacity-100!': isOpen }" class="component">
+  <div class="component">
     <button
       type="button"
       class="header"
       :tabindex="isOpen ? -1 : undefined"
+      :aria-expanded="isOpen"
       @click="toggleComponent"
       @contextmenu.prevent="openMenu"
     >
@@ -11,9 +12,12 @@
         <div class="icon" :class="props.icon"></div>
         {{ props.name.toUpperCase() }}
       </h4>
+      <span v-if="!isOpen && props.summary" class="component-summary">
+        {{ props.summary }}
+      </span>
       <div
-        :class="isOpen ? 'i-carbon-caret-down' : 'i-carbon-caret-right'"
-        class="arrow"
+        class="arrow i-carbon-caret-right"
+        :class="{ 'arrow-open': isOpen }"
       ></div>
     </button>
     <Transition name="rows">
@@ -37,18 +41,15 @@
     @apply opacity-100;
 
     &::before {
-      @apply absolute left-0 top-0 bottom-0 w-0.5;
+      @apply absolute left-0 top-0 bottom-0 w-0.5 z-6;
       @apply bg-accent content-[''];
     }
   }
 
   .header {
-    @apply w-full bg-transparent border-none text-left text-light-200;
-    @apply flex items-center justify-between p-6 cursor-pointer;
-
-    &:focus-visible {
-      @apply outline-none;
-    }
+    @apply w-full text-left;
+    @apply flex items-center justify-between gap-3 p-6;
+    @apply sticky top-0 z-5 bg-dark-900;
 
     h4 {
       @apply ui-text-3;
@@ -56,12 +57,20 @@
       @apply flex items-center gap-3;
 
       .icon {
-        @apply ui-text-4 transition-colors;
+        @apply ui-text-4;
       }
     }
 
+    .component-summary {
+      @apply flex-1 min-w-0 truncate text-right ui-text-3 opacity-60;
+    }
+
     .arrow {
-      @apply ui-text-5 opacity-80;
+      @apply ui-text-5 opacity-80 transition-transform;
+
+      &.arrow-open {
+        @apply rotate-90;
+      }
     }
   }
 
@@ -84,27 +93,37 @@
     }
 
     &:deep(.row) {
-      @apply flex ui-text-3;
+      @apply flex text-3;
 
       &:not(:last-child) {
-        @apply mb-6;
+        @apply mb-3;
       }
 
       label {
-        @apply w-1/3;
+        @apply w-1/3 shrink-0 pr-2 py-1.5 leading-4 text-neutral-400;
       }
 
       .fields {
-        @apply flex flex-1 gap-6;
+        @apply flex flex-1 items-center min-w-0 min-h-7 gap-2;
 
         .field {
-          @apply w-full flex;
+          @apply w-full min-w-0;
 
-          > * {
-            @apply w-0 p-0 flex-1;
+          > :not(.field-prefix, [popover]) {
+            @apply w-0 flex-1;
           }
         }
       }
+    }
+
+    &:has(.bind-slot) {
+      :deep(.row:not(:has(> .bind-slot)) > .fields:has(> .field)) {
+        @apply mr-6;
+      }
+    }
+
+    &:deep(.component-section:not(:last-child)) {
+      @apply mb-3;
     }
   }
 }
@@ -116,6 +135,7 @@ const props = withDefaults(
     name: string;
     components: ComponentModel[];
     icon?: string;
+    summary?: string;
   }>(),
   { icon: "i-carbon-help" },
 );
@@ -127,7 +147,7 @@ provide(
 
 const atelier = useAtelierStore();
 const deck = useDeckStore();
-const { soleSelected, selectedNodes } = storeToRefs(deck);
+const { selectedNodes } = storeToRefs(deck);
 
 const removable = computed(() => {
   const anchor = props.components[0];
@@ -156,12 +176,10 @@ function openMenu(event: MouseEvent) {
   ]);
 }
 
-const nodeId = computed(() => soleSelected.value?.id ?? "");
-const isOpen = computed(() =>
-  atelier.isComponentOpen(nodeId.value, props.name),
-);
+const key = computed(() => props.components[0]?.type ?? props.name);
+const isOpen = computed(() => atelier.isComponentOpen(key.value));
 
 function toggleComponent() {
-  atelier.toggleComponentOpen(nodeId.value, props.name);
+  atelier.toggleComponentOpen(key.value);
 }
 </script>

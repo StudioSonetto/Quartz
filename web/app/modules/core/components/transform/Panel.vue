@@ -6,19 +6,16 @@
   >
     <NodeComponentRow name="position">
       <NodeComponentRowFieldNumber
+        label="X"
         :disabled="anyGridChild"
         :value="field(['position', 'x'])"
         @update:value="(v) => set(['position', 'x'], v)"
       />
       <NodeComponentRowFieldNumber
+        label="Y"
         :disabled="anyGridChild"
         :value="field(['position', 'y'])"
         @update:value="(v) => set(['position', 'y'], v)"
-      />
-      <NodeComponentRowFieldNumber
-        :disabled="anyGridChild"
-        :value="field(['position', 'z'])"
-        @update:value="(v) => set(['position', 'z'], v)"
       />
     </NodeComponentRow>
     <NodeComponentRow name="width">
@@ -57,16 +54,6 @@
         @update:value="(v) => set(['size', 'height'], v)"
       />
     </NodeComponentRow>
-    <NodeComponentRow v-if="!boxless" name="offset">
-      <NodeComponentRowFieldNumber
-        :value="field(['offset', 'x'])"
-        @update:value="(v) => set(['offset', 'x'], v)"
-      />
-      <NodeComponentRowFieldNumber
-        :value="field(['offset', 'y'])"
-        @update:value="(v) => set(['offset', 'y'], v)"
-      />
-    </NodeComponentRow>
     <NodeComponentRow
       v-if="!anyFreeGroup"
       name="rotation"
@@ -78,15 +65,6 @@
         :value="value"
         @update:value="(v) => update(wrapAngle(v))"
       />
-    </NodeComponentRow>
-    <NodeComponentRow
-      v-if="!anyFreeGroup"
-      name="scale"
-      path="scale"
-      kind="number"
-      v-slot="{ bind }"
-    >
-      <NodeComponentRowFieldNumber :step="0.01" v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       v-if="!boxless"
@@ -102,6 +80,36 @@
         v-bind="bind"
       />
     </NodeComponentRow>
+    <NodeComponentSection :paths="miscPaths">
+      <NodeComponentRow name="layer">
+        <NodeComponentRowFieldNumber
+          :disabled="anyGridChild"
+          :value="field(['position', 'z'])"
+          @update:value="(v) => set(['position', 'z'], v)"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow
+        v-if="!anyFreeGroup"
+        name="scale"
+        path="scale"
+        kind="number"
+        v-slot="{ bind }"
+      >
+        <NodeComponentRowFieldNumber :step="0.01" v-bind="bind" />
+      </NodeComponentRow>
+      <NodeComponentRow v-if="!boxless" name="offset">
+        <NodeComponentRowFieldNumber
+          label="X"
+          :value="field(['offset', 'x'])"
+          @update:value="(v) => set(['offset', 'x'], v)"
+        />
+        <NodeComponentRowFieldNumber
+          label="Y"
+          :value="field(['offset', 'y'])"
+          @update:value="(v) => set(['offset', 'y'], v)"
+        />
+      </NodeComponentRow>
+    </NodeComponentSection>
   </NodeComponent>
 </template>
 
@@ -127,6 +135,12 @@ const anyFreeGroup = computed(() => props.nodes.some(isFreeGroup));
 const boxless = computed(() =>
   props.nodes.some((n) => isFreeGroup(n) && isGridChild(n)),
 );
+
+const miscPaths = computed(() => [
+  "position.z",
+  ...(anyFreeGroup.value ? [] : ["scale"]),
+  ...(boxless.value ? [] : ["offset"]),
+]);
 
 const sizingOf = (n: Tree) => getNodeType(n.type)?.sizing ?? "free";
 

@@ -58,37 +58,13 @@
       />
     </NodeComponentRow>
     <NodeComponentRow
-      name="line height"
-      path="lineHeight"
-      kind="number"
+      name="colour"
+      path="colour"
+      kind="colour"
+      :override="marks?.colour"
       v-slot="{ bind }"
     >
-      <NodeComponentRowFieldNumber :step="0.01" :min="0" v-bind="bind" />
-    </NodeComponentRow>
-    <NodeComponentRow
-      name="letter spacing"
-      path="letterSpacing"
-      kind="number"
-      :override="marks?.letterSpacing"
-      v-slot="{ bind }"
-    >
-      <NodeComponentRowFieldNumber :step="0.1" v-bind="bind" />
-    </NodeComponentRow>
-    <NodeComponentRow
-      name="transform"
-      path="textTransform"
-      :override="marks?.textTransform"
-      v-slot="{ bind }"
-    >
-      <NodeComponentRowFieldRadio
-        :options="[
-          { value: 'none', icon: 'i-carbon-text-font' },
-          { value: 'uppercase', icon: 'i-carbon-text-all-caps' },
-          { value: 'lowercase', icon: 'i-carbon-text-small-caps' },
-          { value: 'capitalize', icon: 'i-carbon-text-selection' },
-        ]"
-        v-bind="bind"
-      />
+      <NodeComponentRowFieldColour v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       v-if="marks"
@@ -103,15 +79,6 @@
         :max="1"
         v-bind="bind"
       />
-    </NodeComponentRow>
-    <NodeComponentRow
-      name="colour"
-      path="colour"
-      kind="colour"
-      :override="marks?.colour"
-      v-slot="{ bind }"
-    >
-      <NodeComponentRowFieldColour v-bind="bind" />
     </NodeComponentRow>
     <NodeComponentRow
       name="style"
@@ -140,6 +107,43 @@
         v-bind="bind"
       />
     </NodeComponentRow>
+    <NodeComponentSection
+      :paths="['lineHeight', 'letterSpacing', 'textTransform']"
+    >
+      <NodeComponentRow
+        name="line height"
+        path="lineHeight"
+        kind="number"
+        v-slot="{ bind }"
+      >
+        <NodeComponentRowFieldNumber :step="0.01" :min="0" v-bind="bind" />
+      </NodeComponentRow>
+      <NodeComponentRow
+        name="letter spacing"
+        path="letterSpacing"
+        kind="number"
+        :override="marks?.letterSpacing"
+        v-slot="{ bind }"
+      >
+        <NodeComponentRowFieldNumber :step="0.1" v-bind="bind" />
+      </NodeComponentRow>
+      <NodeComponentRow
+        name="case"
+        path="textTransform"
+        :override="marks?.textTransform"
+        v-slot="{ bind }"
+      >
+        <NodeComponentRowFieldRadio
+          :options="[
+            { value: 'none', icon: 'i-carbon-text-font', label: 'as typed' },
+            { value: 'uppercase', icon: 'i-carbon-text-all-caps' },
+            { value: 'lowercase', icon: 'i-carbon-text-small-caps' },
+            { value: 'capitalize', icon: 'i-carbon-text-selection' },
+          ]"
+          v-bind="bind"
+        />
+      </NodeComponentRow>
+    </NodeComponentSection>
   </NodeComponent>
 </template>
 

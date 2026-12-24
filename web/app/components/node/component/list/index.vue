@@ -8,7 +8,7 @@
       <template v-if="props.movable">
         <UIButton
           variant="icon"
-          title="Move up"
+          aria-label="Move up"
           :disabled="!selected"
           @click="move(-1)"
         >
@@ -16,19 +16,19 @@
         </UIButton>
         <UIButton
           variant="icon"
-          title="Move down"
+          aria-label="Move down"
           :disabled="selected === null || selected === props.count - 1"
           @click="move(1)"
         >
           <div class="i-carbon-arrow-down"></div>
         </UIButton>
       </template>
-      <UIButton variant="icon" title="Add" @click="add">
+      <UIButton variant="icon" aria-label="Add" @click="add">
         <div class="i-carbon-add"></div>
       </UIButton>
       <UIButton
         variant="icon"
-        title="Remove"
+        aria-label="Remove"
         :disabled="selected === null"
         @click="remove"
       >
@@ -40,7 +40,7 @@
 
 <style scoped lang="postcss">
 .component-list {
-  @apply flex flex-col w-full ui-text-3;
+  @apply flex flex-col w-full py-1.5 text-3;
 
   .component-list-entries {
     @apply flex flex-col gap-3 [--unfold-gap:-0.75rem];
@@ -51,7 +51,7 @@
   }
 
   .component-list-footer {
-    @apply flex justify-end gap-1 mt-6;
+    @apply flex justify-end gap-1 mt-3;
   }
 }
 </style>

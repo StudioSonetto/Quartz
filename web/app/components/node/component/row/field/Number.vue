@@ -1,10 +1,13 @@
 <template>
-  <div class="field">
+  <div class="field number-field">
+    <span v-if="props.label" class="field-prefix" aria-hidden="true">
+      {{ props.label }}
+    </span>
     <input
+      :aria-label="props.label"
+      :class="{ 'number-draggable': shown() && !props.disabled }"
       type="text"
       inputmode="decimal"
-      class="disabled:opacity-40 disabled:cursor-not-allowed"
-      :class="{ 'cursor-ew-resize': dragging }"
       ref="input"
       :value="draft"
       :disabled="props.disabled"
@@ -19,12 +22,35 @@
   </div>
 </template>
 
+<style scoped lang="postcss">
+.number-field {
+  @apply ui-well;
+
+  .field-prefix {
+    @apply pl-2 text-neutral-400 pointer-events-none;
+  }
+
+  input {
+    @apply px-2 py-1 text-3 border-none;
+
+    &.number-draggable:not(:focus) {
+      @apply cursor-ew-resize;
+    }
+
+    &:disabled {
+      @apply cursor-not-allowed;
+    }
+  }
+}
+</style>
+
 <script setup lang="ts">
 import { clamp } from "@vueuse/core";
 
 const props = withDefaults(
   defineProps<{
     value?: string | number;
+    label?: string;
     min?: number;
     max?: number;
     step?: number;
@@ -42,7 +68,6 @@ const gesture = useHistoryGesture("Drag value");
 const input = ref<HTMLInputElement | null>(null);
 const shown = () => String(props.value ?? "");
 const draft = ref(shown());
-const dragging = ref(false);
 
 watch(
   () => props.value,
@@ -126,7 +151,6 @@ function onPointerDown(event: PointerEvent) {
         if (Math.abs(ev.clientX - event.clientX) < 3) return;
 
         last = ev.clientX;
-        dragging.value = true;
         input.value?.setPointerCapture(event.pointerId);
         gesture.start();
       }
@@ -139,8 +163,6 @@ function onPointerDown(event: PointerEvent) {
       commit(Math.round(value / props.step) * props.step);
     },
     () => {
-      dragging.value = false;
-
       if (last !== null) return gesture.stop();
 
       input.value?.focus();

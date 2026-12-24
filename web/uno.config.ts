@@ -25,7 +25,7 @@ export default defineConfig({
   },
   theme: {
     colors: {
-      accent: "#4a6578",
+      accent: { DEFAULT: "#4a6578", light: "#8fb0c7" },
     },
     breakpoints: {
       sm: "640px",
@@ -46,6 +46,17 @@ export default defineConfig({
     "ui-text-6": "text-5.5 3xl:text-6",
     "ui-text-7": "text-6.5 3xl:text-7",
     "ui-text-8": "text-4xl lg:text-5xl",
+    "ui-well":
+      "flex items-center min-h-7 text-3 transition-colors " +
+      "bg-dark-900 border-solid border-1 border-dark-200 border-rd " +
+      "hover:border-neutral-500 has-[:focus-visible]:border-accent-light " +
+      "has-[:disabled]:opacity-40",
+    "ui-scroll":
+      "overflow-y-auto [scrollbar-width:thin] " +
+      "[scrollbar-color:#4a4a4a_transparent]",
+    "ui-tooltip":
+      "p-2 bg-dark-200 border-rd ui-text-3 whitespace-nowrap " +
+      "pointer-events-none [font-variant-ligatures:none]",
     "ui-muted": "ui-text-3 text-light-200/60",
   },
 });

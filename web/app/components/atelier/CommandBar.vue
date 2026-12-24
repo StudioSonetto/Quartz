@@ -1,16 +1,28 @@
 <template>
   <div class="bar" @contextmenu.prevent>
-    <Tooltip v-for="tool in tools" :key="tool.id" :description="tool.label">
-      <UIButton variant="chip" @click="run(tool.id)">
-        <div
-          :class="[
-            tool.icon,
-            { 'opacity-60': tool.id !== `core.tool.${activeTool}` },
-          ]"
-        ></div>
+    <template v-for="(group, i) in [tools, placers]" :key="i">
+      <div v-if="i" class="divider"></div>
+      <Tooltip v-for="tool in group" :key="tool.id" :description="tool.label">
+        <UIButton
+          variant="chip"
+          :aria-label="tool.label"
+          :aria-pressed="tool.tool === activeTool"
+          @click="run(tool.id)"
+        >
+          <div :class="tool.icon"></div>
+        </UIButton>
+      </Tooltip>
+    </template>
+    <Tooltip description="Add (N)">
+      <UIButton
+        variant="chip"
+        aria-label="Add (N)"
+        aria-haspopup="dialog"
+        @click="run('core.view.addNode')"
+      >
+        <div class="i-carbon-add-alt"></div>
       </UIButton>
     </Tooltip>
-    <div class="divider"></div>
     <AtelierSelectionActions />
     <AtelierModeLabel />
   </div>
@@ -24,6 +36,10 @@
     @apply transition-opacity duration-200!;
   }
 
+  button[aria-pressed="false"] [class*="i-"] {
+    @apply opacity-60;
+  }
+
   .divider {
     @apply w-px h-4 mx-1 bg-dark-200;
   }
@@ -34,10 +50,15 @@
 const { activeTool } = storeToRefs(useAtelierStore());
 const { run } = useCommands();
 
-const tools = allCommands()
-  .filter((c) => c.category === "Tools")
+const all = allCommands()
+  .filter((c) => c.tool)
   .map((c) => ({
     ...c,
     label: c.keys ? `${c.title} (${formatShortcut(c.keys[0])})` : c.title,
   }));
+
+const places = ({ tool }: { tool?: string }) => !!getNodeType(tool as NodeType);
+
+const tools = all.filter((tool) => !places(tool));
+const placers = all.filter(places);
 </script>
