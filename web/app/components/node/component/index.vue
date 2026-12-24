@@ -116,12 +116,6 @@
       }
     }
 
-    &:has(.bind-slot) {
-      :deep(.row:not(:has(> .bind-slot)) > .fields:has(> .field)) {
-        @apply mr-6;
-      }
-    }
-
     &:deep(.component-section:not(:last-child)) {
       @apply mb-3;
     }

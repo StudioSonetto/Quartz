@@ -33,6 +33,16 @@ export function buildScope(
   };
 }
 
+export function literalSource(value: unknown): string | undefined {
+  if (typeof value !== "string" && typeof value !== "number") return undefined;
+
+  return [String(value), hole(JSON.stringify(value))].find((source) => {
+    const result = resolveSource(source, buildScope([], {}));
+
+    return result.ok && result.value === value;
+  });
+}
+
 export function writeBind(
   data: Record<string, any>,
   path: string,

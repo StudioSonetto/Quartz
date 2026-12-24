@@ -66,8 +66,10 @@ Move the **camera** on the 3D Canvas to change the view.
 
 Save a value once, use it everywhere.
 
-1. Add a variable in **Base → variables**.
-2. Type `{{ name }}` to use it.
+1. Click a field's name and pick **Custom**.
+2. Click another field's name to use it there.
+
+To mix one with text, pick **Syntax**: `Page {{ slides.index + 1 }}`. Rename or remove variables in **Base → variables**.
 
 Built in: `{{ slides.index }}`, `{{ slides.count }}`, `{{ deck.title }}`, `{{ date }}`.
 

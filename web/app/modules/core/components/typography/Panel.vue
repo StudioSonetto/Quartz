@@ -150,7 +150,11 @@
 <script setup lang="ts">
 import type { TypographyMarks } from "./types";
 
-type Override = { value: any; update: (next: unknown) => void };
+type Override = {
+  value: any;
+  update: (next: unknown) => void;
+  partial: true;
+};
 
 const props = defineProps<{
   components: ComponentModel[];
@@ -218,6 +222,7 @@ const marks = computed(() => {
     MARK_KEYS.map((key) => [
       key,
       {
+        partial: true,
         value: selectionMark(current, start, end, key, base),
         update: (next: unknown) =>
           set(

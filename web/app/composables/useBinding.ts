@@ -20,44 +20,68 @@ export function useBoundSource(path: () => string | undefined) {
   return { components, source };
 }
 
+type Candidate = { name: string; value?: Value };
+type BindResult = { ok: true } | { ok: false; error: string };
+
+const refuse = (error: string): BindResult => ({ ok: false, error });
+
 export function useBinding(
   path: () => string,
   kind: () => VariableKind | undefined,
 ) {
+  const deck = useDeckStore();
+  const history = useHistoryStore();
   const { components, source } = useBoundSource(path);
-  const { updateComponent } = useDeckStore();
-  const { selectedNodes } = storeToRefs(useDeckStore());
   const { chainFor, scopeFor } = useVariableScope();
 
-  const scopeNode = computed(() => selectedNodes.value[0] ?? null);
+  const scopeNode = computed(() => deck.selectedNodes[0] ?? null);
 
-  const candidates = computed<VariableDef[]>(() => {
-    const node = scopeNode.value;
+  const fits = (own: VariableKind) => {
     const wanted = kind();
+
+    return (
+      !wanted || own === wanted || (wanted === "string" && own === "number")
+    );
+  };
+
+  const candidates = computed<Candidate[]>(() => {
+    const node = scopeNode.value;
 
     if (!node) return [];
 
-    const seen = new Map<string, VariableDef>();
+    const scope = scopeFor(node);
+    const nearest = new Map<string, VariableDef>();
 
-    for (const level of chainFor(node)) {
-      for (const entry of level) {
-        if (!entry.name || seen.has(entry.name)) continue;
-        if (wanted && entry.kind !== wanted) continue;
+    for (const entry of chainFor(node).flat())
+      if (entry.name && !nearest.has(entry.name))
+        nearest.set(entry.name, entry);
 
-        seen.set(entry.name, entry);
-      }
-    }
+    const own = [...nearest.values()]
+      .filter((entry) => fits(entry.kind))
+      .map(({ name }) => {
+        const result = resolveSource(hole(name), scope);
 
-    return [...seen.values()];
+        return { name, value: result.ok ? result.value : undefined };
+      });
+    const builtins = Object.entries(deck.builtins)
+      .filter(([, value]) => fits(typeof value as VariableKind))
+      .map(([name, value]) => ({ name, value }));
+
+    return [...own, ...builtins];
+  });
+
+  const resolved = computed(() => {
+    const node = scopeNode.value;
+
+    return source.value && node
+      ? resolveSource(source.value, scopeFor(node))
+      : undefined;
   });
 
   const error = computed(() => {
-    const node = scopeNode.value;
+    const result = resolved.value;
 
-    if (!source.value || !node) return null;
-
-    const result = resolveSource(source.value, scopeFor(node));
-
+    if (!result) return null;
     if (!result.ok) return result.error;
 
     // Stored sources predate the current kind, and nothing re-checks them: a
@@ -65,23 +89,35 @@ export function useBinding(
     return kindProblem(result.value, kind());
   });
 
-  function bind(
-    expression: string,
-  ): { ok: true } | { ok: false; error: string } {
-    const node = scopeNode.value;
+  const value = computed(() =>
+    resolved.value?.ok ? resolved.value.value : undefined,
+  );
 
-    if (expression && node) {
-      const result = resolveSource(expression, scopeFor(node));
+  const literal = computed(() =>
+    kind() && !source.value
+      ? literalSource(mergedValue(components.value, path().split(".")))
+      : undefined,
+  );
 
-      if (!result.ok) return result;
+  const canSave = computed(() => literal.value !== undefined);
 
-      const problem = kindProblem(result.value, kind());
+  function usable(expression: string, node: Tree): Resolved {
+    const result = resolveSource(expression, scopeFor(node));
+    const problem = result.ok ? kindProblem(result.value, kind()) : null;
 
-      if (problem) return { ok: false, error: problem };
+    return problem ? { ok: false, error: problem } : result;
+  }
+
+  function bind(expression: string): BindResult {
+    for (const component of components.value) {
+      const node = deck.getNodeAsTree(component.node);
+      const result = node && usable(expression, node);
+
+      if (result && !result.ok) return result;
     }
 
     for (const component of components.value) {
-      updateComponent({
+      deck.updateComponent({
         ...component,
         data: writeBind(component.data, path(), expression),
       });
@@ -90,5 +126,60 @@ export function useBinding(
     return { ok: true };
   }
 
-  return { source, candidates, error, bind };
+  function unlink() {
+    const wanted = kind();
+
+    history.transact("Unlink variable", () => {
+      for (const component of components.value) {
+        const node = deck.getNodeAsTree(component.node);
+        const own = bindsOf(component.data)[path()];
+        const data = writeBind(component.data, path(), "");
+        const result = node && own ? usable(own, node) : undefined;
+
+        deck.updateWithContent({
+          ...component,
+          data: result?.ok
+            ? setNested(
+                data,
+                path().split("."),
+                wanted === "string" ? String(result.value) : result.value,
+              )
+            : data,
+        });
+      }
+    });
+  }
+
+  function save(name: string): BindResult {
+    const root = deck.currentTree;
+    const base = root && deck.getComponent(root.id, "core.base");
+    const expression = literal.value;
+    const own = kind();
+
+    if (!base || !own || expression === undefined)
+      return refuse("This value can't be saved");
+    if (isNodeLocked(root)) return refuse("Unlock the slide first");
+
+    const taken = deck.selectedNodes.some((node) =>
+      scopeFor(node).variable(name),
+    );
+
+    if (taken) return refuse(`"${name}" is already used`);
+
+    const variables: VariableDef[] = [
+      ...(base.data.variables ?? []),
+      { name, kind: own, expression },
+    ];
+    const problem = variableProblems(variables).get(variables.length - 1);
+
+    if (problem) return refuse(problem);
+
+    return history.transact("Add variable", () => {
+      deck.updateComponent(withData(base, { variables }));
+
+      return bind(hole(name));
+    });
+  }
+
+  return { source, candidates, value, canSave, error, bind, unlink, save };
 }

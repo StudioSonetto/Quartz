@@ -1,34 +1,32 @@
 <template>
   <div class="row">
-    <label>{{ label }}</label>
-    <div class="fields">
-      <span v-if="source" class="row-bound-source">{{ source }}</span>
+    <NodeComponentRowBind
+      v-if="path && (source || (kind && !override?.partial))"
+      :name="label"
+      :path="path"
+      :kind="kind"
+    />
+    <label v-else>{{ label }}</label>
+    <div v-if="!source" class="fields">
       <slot
-        v-else
         :value="value"
         :update="update"
         :bind="{ value, 'onUpdate:value': update }"
       />
     </div>
-    <NodeComponentRowBind v-if="path && kind" :path="path" :kind="kind" />
   </div>
 </template>
-
-<style scoped lang="postcss">
-.row {
-  .row-bound-source {
-    @apply ui-well block flex-1 w-0 px-2 leading-6.5 truncate;
-    @apply border-accent text-accent-light;
-  }
-}
-</style>
 
 <script setup lang="ts">
 const props = defineProps<{
   name: string;
   path?: string;
   kind?: VariableKind;
-  override?: { value: any; update: (next: unknown) => void };
+  override?: {
+    value: any;
+    update: (next: unknown) => void;
+    partial?: boolean;
+  };
 }>();
 
 const label = computed(() =>

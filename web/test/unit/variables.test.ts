@@ -28,6 +28,19 @@ describe("renameAcross", () => {
   });
 });
 
+describe("literalSource", () => {
+  it.each([48, 0.5, "#5b8cff", "Satoshi", "048", 'say "hi"', "{{ size }}"])(
+    "reads back as the same value: %s",
+    (value) => {
+      const scope = buildScope([], {});
+      const source = literalSource(value);
+
+      if (source === undefined) expect(value).toContain("}");
+      else expect(resolveSource(source, scope)).toEqual({ ok: true, value });
+    },
+  );
+});
+
 describe("applyBindings", () => {
   const scope = buildScope([[v("brand.primary", "#151515")]], {});
 

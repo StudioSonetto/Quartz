@@ -457,8 +457,6 @@ export type Resolved =
   | { ok: true; value: Value }
   | { ok: false; error: string };
 
-// The one place that decides what a hole looks like. Everything downstream —
-// the resolver, rename, the panel's colour picker — asks rather than re-tests.
 export function isLiteral(source: string): boolean {
   return !source.includes("{{");
 }
@@ -467,8 +465,10 @@ export function hole(expression: string): string {
   return `{{ ${expression} }}`;
 }
 
-// Text with no holes is a value, not a formula: `Satoshi` is a font name and
-// `theme.primary` is eleven characters until someone braces it.
+export function holeName(source: string): string {
+  return SOLO_HOLE.exec(source.trim())?.[1]?.trim() ?? source;
+}
+
 export function literalValue(source: string): Value {
   const trimmed = source.trim();
 
@@ -500,8 +500,6 @@ export function resolveSource(
 
   const solo = SOLO_HOLE.exec(source.trim());
 
-  // A source that is nothing but one hole keeps the value's type; without this
-  // every number-kind binding resolves to a string.
   if (solo) return evaluateHole(solo[1]!.trim(), scope, seen);
 
   let out = "";
@@ -517,7 +515,6 @@ export function resolveSource(
 
   const tail = source.slice(cursor);
 
-  // An unclosed hole would otherwise render its own braces onto the slide.
   if (tail.includes("{{")) return { ok: false, error: "Unclosed {{" };
 
   const text = joined(out + tail);

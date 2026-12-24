@@ -1,118 +1,321 @@
 <template>
   <div ref="slot" class="bind-slot">
+    <label>
+      <button
+        ref="trigger"
+        type="button"
+        class="bind-trigger"
+        :class="{ 'bind-linked': source }"
+        :data-tooltip="action"
+        :aria-label="`${name}: ${action}`"
+        :aria-expanded="open"
+        @click="toggle"
+      >
+        {{ name }}
+      </button>
+    </label>
     <button
+      v-if="source"
       type="button"
-      class="bind-indicator"
-      :class="{ 'bind-indicator-active': !!source }"
-      :aria-label="source ? `Uses ${source}` : 'Use a variable'"
-      :aria-expanded="open"
-      @click="open = !open"
+      class="bind-chip"
+      :class="{ 'bind-broken': error }"
+      :data-tooltip="error ?? action"
+      @click="toggle"
     >
-      <span class="bind-mark"></span>
+      <span
+        v-if="colourOf(value)"
+        class="bind-swatch"
+        :style="{ backgroundColor: colourOf(value) }"
+      ></span>
+      <span class="bind-name">{{ label }}</span>
+      <span v-if="!colourOf(value)" class="bind-value">{{ value }}</span>
     </button>
-    <div v-if="open" class="bind-popover">
-      <button
-        v-for="entry in candidates"
-        :key="entry.name"
-        type="button"
-        class="bind-option"
-        @click="commit(hole(entry.name))"
-      >
-        {{ entry.name }}
-      </button>
-      <input
-        class="bind-expression"
-        :value="source ?? ''"
-        :placeholder="hole('expression')"
-        @change="commit(($event.target as HTMLInputElement).value)"
-      />
-      <p v-if="refused ?? error" class="bind-error">{{ refused ?? error }}</p>
-      <button
-        v-if="source"
-        type="button"
-        class="bind-clear"
-        data-tooltip="Stop using this variable"
-        @click="commit('')"
-      >
-        unbind
-      </button>
+    <div ref="popover" popover="manual" class="bind-popover">
+      <template v-if="mounted">
+        <input
+          ref="input"
+          v-model="text"
+          class="bind-input"
+          role="combobox"
+          aria-autocomplete="list"
+          :aria-expanded="!!options.length"
+          :aria-controls="`${id}-list`"
+          :aria-activedescendant="
+            options.length ? `${id}-${active}` : undefined
+          "
+          :aria-label="placeholder"
+          :placeholder="placeholder"
+          @keydown="onKeydown"
+        />
+        <div
+          v-show="options.length"
+          :id="`${id}-list`"
+          ref="list"
+          role="listbox"
+          class="bind-options"
+        >
+          <div
+            v-for="(option, i) in options"
+            :id="`${id}-${i}`"
+            :key="option.key"
+            role="option"
+            class="bind-option"
+            :class="{ 'bind-option-active': i === active }"
+            :aria-selected="option.key === source"
+            @pointermove="active = i"
+            @pointerdown.prevent
+            @click="option.run()"
+          >
+            <div v-if="option.icon" :class="option.icon"></div>
+            <span
+              v-if="colourOf(option.value)"
+              class="bind-swatch"
+              :style="{ backgroundColor: colourOf(option.value) }"
+            ></span>
+            <span class="bind-name">{{ option.label }}</span>
+            <span class="bind-value">{{ option.value }}</span>
+          </div>
+        </div>
+        <p v-if="refused ?? error" class="bind-error">{{ refused ?? error }}</p>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped lang="postcss">
 .bind-slot {
-  @apply relative shrink-0;
+  @apply contents;
 
-  .bind-indicator {
-    @apply w-6 h-7 pl-1 flex items-center justify-center;
+  .bind-trigger {
+    @apply text-left leading-4 text-neutral-400;
+    @apply cursor-pointer transition-colors;
 
-    .bind-mark {
-      @apply w-1.75 h-1.75 rotate-45 transition-colors;
-      @apply border-solid border-1 border-neutral-500;
+    &.bind-linked {
+      @apply text-accent-light;
     }
 
     &:hover,
-    &:focus-visible {
-      .bind-mark {
-        @apply border-light-200;
-      }
+    &:focus-visible,
+    &[aria-expanded="true"] {
+      @apply text-light-200 underline underline-dotted underline-offset-4;
     }
+  }
 
-    &.bind-indicator-active {
-      .bind-mark {
-        @apply bg-accent-light border-accent-light;
-      }
+  .bind-swatch {
+    @apply shrink-0 w-3.5 h-3.5;
+    @apply border-solid border-1 border-neutral-600 border-rd-sm;
+  }
+
+  .bind-name {
+    @apply truncate;
+  }
+
+  .bind-value {
+    @apply ml-auto pl-2 max-w-1/2 shrink-0 truncate text-neutral-500;
+  }
+
+  .bind-chip {
+    @apply ui-well flex-1 self-center min-w-0 gap-2 px-2 text-left;
+    @apply border-accent text-accent-light;
+
+    &.bind-broken {
+      @apply border-red-400 text-red-400;
     }
   }
 
   .bind-popover {
-    @apply absolute right-0 top-full z-10 mt-1 p-2 w-48;
-    @apply bg-dark-900 border-solid border-2 border-dark-200;
-    @apply flex flex-col gap-1;
+    @apply fixed inset-auto w-60 p-1 text-3 text-light-200;
+    @apply bg-dark-900 border-rd border-solid border-1 border-dark-200;
 
-    .bind-option,
-    .bind-clear {
-      @apply text-left;
-    }
-
-    .bind-expression {
+    .bind-input {
       @apply ui-well w-full px-2 py-1;
     }
 
+    .bind-options {
+      @apply max-h-64 mt-1 ui-scroll;
+
+      .bind-option {
+        @apply flex items-center gap-2 px-2 py-1.5 text-neutral-400;
+        @apply border-rd-sm cursor-pointer select-none;
+
+        &.bind-option-active {
+          @apply bg-dark-200 text-light-200;
+        }
+
+        &[aria-selected="true"] {
+          @apply text-accent-light;
+        }
+      }
+    }
+
     .bind-error {
-      @apply text-red-400;
+      @apply px-2 py-1.5 text-red-400;
     }
   }
 }
 </style>
 
 <script setup lang="ts">
+type Option = {
+  key: string;
+  label: string;
+  value?: Value;
+  icon?: string;
+  run: () => void;
+};
+
+const PLACEHOLDERS = {
+  pick: "Search",
+  name: "Name",
+  formula: "eg: {{ slides.count * 2 }}",
+};
+
 const props = defineProps<{
+  name: string;
   path: string;
   kind?: VariableKind;
 }>();
 
-const open = ref(false);
-const refused = ref<string | null>(null);
+const id = useId();
 const slot = useTemplateRef<HTMLElement>("slot");
+const trigger = useTemplateRef<HTMLElement>("trigger");
+const popover = useTemplateRef<HTMLElement>("popover");
+const input = useTemplateRef<HTMLInputElement>("input");
+const list = useTemplateRef<HTMLElement>("list");
 
-onClickOutside(slot, () => {
-  open.value = false;
-  refused.value = null;
-});
+const mode = ref<keyof typeof PLACEHOLDERS>("pick");
+const text = ref("");
+const active = ref(0);
+const refused = ref<string | null>(null);
 
-const { source, candidates, error, bind } = useBinding(
-  () => props.path,
-  () => props.kind,
+const { source, candidates, value, canSave, error, bind, unlink, save } =
+  useBinding(
+    () => props.path,
+    () => props.kind,
+  );
+
+const { open, mounted, show, close, dismiss } = useFieldPopover(
+  slot,
+  trigger,
+  popover,
+  "translateY(-0.25rem)",
+  (el, anchor) => placeBelow(el, anchor.parentElement!),
 );
 
-// A refused bind keeps the popover open, otherwise the reason vanishes with it.
-function commit(expression: string) {
-  const result = bind(expression);
+const placeholder = computed(() => PLACEHOLDERS[mode.value]);
 
-  refused.value = result.ok ? null : result.error;
+const action = computed(() =>
+  source.value ? "Change variable" : "Use a variable",
+);
 
-  if (result.ok) open.value = false;
+const label = computed(() => source.value && holeName(source.value));
+
+const colourOf = (shown?: Value) =>
+  props.kind === "colour" &&
+  typeof shown === "string" &&
+  !kindProblem(shown, "colour")
+    ? shown
+    : undefined;
+
+const options = computed<Option[]>(() => {
+  if (mode.value !== "pick") return [];
+
+  const query = text.value.trim();
+  const found: Option[] = fuzzyFilter(
+    candidates.value,
+    query,
+    ({ name }) => name,
+  ).map(({ name, value }) => ({
+    key: hole(name),
+    label: name,
+    value,
+    run: () => finish(bind(hole(name))),
+  }));
+
+  if (canSave.value && !candidates.value.some(({ name }) => name === query))
+    found.push({
+      key: "new",
+      label: query ? `Save as "${query}"` : "Custom",
+      icon: "i-carbon-add",
+      run: () => (query ? finish(save(query)) : enter("name")),
+    });
+
+  if (query) return found;
+
+  found.push({
+    key: "formula",
+    label: source.value ? "Edit syntax" : "Syntax",
+    icon: "i-carbon-code",
+    run: () => enter("formula", source.value),
+  });
+
+  if (source.value)
+    found.push({
+      key: "unlink",
+      label: "Unlink",
+      icon: "i-carbon-unlink",
+      run: () => {
+        dismiss();
+        unlink();
+      },
+    });
+
+  return found;
+});
+
+watch(text, reset);
+
+function reset() {
+  active.value = 0;
+  refused.value = null;
+}
+
+function enter(next: keyof typeof PLACEHOLDERS, start = "") {
+  mode.value = next;
+  text.value = start;
+  reset();
+  input.value?.focus();
+}
+
+async function toggle() {
+  if (open.value) return close();
+
+  enter("pick");
+  await show();
+
+  input.value?.focus({ preventScroll: true });
+}
+
+// A refused choice keeps the popover open, so its reason stays readable.
+function finish(result: ReturnType<typeof bind>) {
+  if (result.ok) dismiss();
+  else refused.value = result.error;
+}
+
+function submit() {
+  const entry = text.value.trim();
+
+  if (mode.value === "pick") options.value[active.value]?.run();
+  else if (entry)
+    finish(mode.value === "name" ? save(entry) : bind(text.value));
+}
+
+function move(step: number) {
+  const last = options.value.length - 1;
+
+  active.value = Math.max(0, Math.min(last, active.value + step));
+  list.value?.children[active.value]?.scrollIntoView({ block: "nearest" });
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.key === "Tab") return void dismiss();
+
+  if (event.key === "Enter") submit();
+  else if (event.key === "ArrowDown") move(1);
+  else if (event.key === "ArrowUp") move(-1);
+  else return;
+
+  event.preventDefault();
 }
 </script>
