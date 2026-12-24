@@ -1,6 +1,6 @@
 // @unocss-include
 
-type Tool = "select" | "pen" | "point" | "text";
+type Tool = "select" | "pen" | "point" | NodeType;
 
 export type NoticeAction = { label: string; run: () => void };
 

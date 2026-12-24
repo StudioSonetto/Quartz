@@ -1,6 +1,12 @@
-import { fitWithin } from "./size";
+import { fillWithin, fitWithin } from "./size";
 
-export async function applyMediaAsset(nodeIds: string[], name: string) {
+type Size = { width: number; height: number };
+
+export async function applyMediaAsset(
+  nodeIds: string[],
+  name: string,
+  added?: { drawn?: Size },
+) {
   const { getComponent, updateWithContent } = useDeckStore();
   const { getNodeComponent } = useNodeComponents();
   const { activeState } = useAnimationState();
@@ -35,12 +41,10 @@ export async function applyMediaAsset(nodeIds: string[], name: string) {
 
   if (!natural) return;
 
-  const size = fitWithin(
-    natural.width,
-    natural.height,
-    canvasSize.value.width,
-    canvasSize.value.height,
-  );
+  const { width, height } = canvasSize.value;
+  const size = added?.drawn
+    ? fillWithin(natural, added.drawn)
+    : fitWithin(natural.width, natural.height, width, height);
 
   for (const { transform, size: before, state } of started) {
     const latest = getComponent(transform.node, "core.transform") ?? transform;
@@ -52,6 +56,18 @@ export async function applyMediaAsset(nodeIds: string[], name: string) {
     )
       continue;
 
-    updateWithContent({ ...latest, data: { ...latest.data, size } });
+    const { position } = latest.data;
+    const centred = added && {
+      position: {
+        ...position,
+        x: position.x + Math.round((before.width - size.width) / 2),
+        y: position.y + Math.round((before.height - size.height) / 2),
+      },
+    };
+
+    updateWithContent({
+      ...latest,
+      data: { ...latest.data, size, ...centred },
+    });
   }
 }

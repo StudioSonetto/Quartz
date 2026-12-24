@@ -337,5 +337,5 @@ export function useAssetDrag() {
     );
   }
 
-  return { preview, start, end, leave, over, drop };
+  return { preview, start, end, leave, over, drop, nodeUnderPoint };
 }

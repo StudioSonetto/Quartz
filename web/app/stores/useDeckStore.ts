@@ -939,12 +939,33 @@ export const useDeckStore = defineStore("deck", () => {
     };
   }
 
+  function freeCentre(size: { width: unknown; height: unknown }) {
+    const { width, height } = useAtelierStore().canvasSize;
+    const middle = (canvas: number, own: unknown) =>
+      Math.round((canvas - (typeof own === "number" ? own : 0)) / 2);
+    const at = {
+      x: middle(width, size.width),
+      y: middle(height, size.height),
+    };
+    const taken = (currentComponents.value ?? [])
+      .filter((c) => c.type === "core.transform")
+      .map((c) => c.data.position);
+
+    while (taken.some((p) => p?.x === at.x && p?.y === at.y)) {
+      at.x += 24;
+      at.y += 24;
+    }
+
+    return at;
+  }
+
   function createNode(
     name: string,
     type: NodeType,
     opts: {
       parentId?: string;
       position?: { x: number; y: number };
+      size?: { width: number; height: number };
       seed?: boolean;
     } = {},
   ) {
@@ -972,17 +993,23 @@ export const useDeckStore = defineStore("deck", () => {
     const { id } = node;
     const defaultComponents = buildDefaultComponents(id, type);
 
-    if (opts.position) {
-      const transform = defaultComponents.find(
-        (c) => c.type === "core.transform",
-      );
+    const transform = defaultComponents.find(
+      (c) => c.type === "core.transform",
+    );
 
-      if (transform)
-        transform.data.position = {
-          ...transform.data.position,
-          x: opts.position.x,
-          y: opts.position.y,
+    if (transform) {
+      const { data } = transform;
+
+      if (opts.size)
+        data.size = {
+          width: opts.size.width,
+          height: data.size.height === "auto" ? "auto" : opts.size.height,
         };
+
+      data.position = {
+        ...data.position,
+        ...(opts.position ?? freeCentre(data.size)),
+      };
     }
 
     selectNodes(

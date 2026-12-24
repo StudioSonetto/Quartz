@@ -16,6 +16,7 @@ const addNode: Command = {
   keys: ["n"],
   title: "Add Node…",
   category: "View",
+  palette: false,
   menu: { canvas: 30 },
   icon: "i-carbon-add",
   undoable: false,

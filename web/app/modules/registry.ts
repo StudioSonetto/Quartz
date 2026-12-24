@@ -13,9 +13,12 @@ const createCommand = (def: NodeTypeDef): Command => ({
   title: `Add ${def.label}`,
   category: "Node",
   icon: def.icon,
-  when: (ctx) => canContain(ctx.soleSelected?.type ?? "core.group", def.type),
+  when: (ctx) => canCreate(def.type, ctx.soleSelected),
   run: (ctx) => ctx.deck.createNode(def.label, def.type),
 });
+
+export const canCreate = (type: NodeType, selected: Tree | null): boolean =>
+  !!nearestAccepting(selected, type) || canContain("core.group", type);
 
 export function registerModule(m: ModuleDefinition) {
   for (const n of m.nodeTypes) {
@@ -42,11 +45,6 @@ export const getComponentType = (t: ComponentType) => componentTypes.get(t);
 export const allNodeTypes = () => [...nodeTypes.values()];
 export const allComponentTypes = () => [...componentTypes.values()];
 export const isCreatable = (t: NodeTypeDef): boolean => t.creatable !== false;
-
-export const creatableTypesFor = (parentType: NodeType): NodeTypeDef[] =>
-  allNodeTypes().filter(
-    (t) => isCreatable(t) && canContain(parentType, t.type),
-  );
 
 export const optionalComponentsFor = (nodeType: NodeType): ComponentTypeDef[] =>
   allComponentTypes().filter(

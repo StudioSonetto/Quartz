@@ -3,7 +3,6 @@ import {
   registerModule,
   getNodeType,
   getComponentType,
-  creatableTypesFor,
   __resetRegistry,
   setUnlockedModules,
 } from "~/modules/registry";
@@ -62,30 +61,6 @@ describe("registry", () => {
 
     expect(canContain("core.group", "webgl.canvas")).toBe(true);
     expect(canContain("webgl.canvas", "core.group")).toBe(false);
-  });
-
-  it("creatableTypesFor includes a child that qualifies only via parents", () => {
-    registerModule({
-      id: "core",
-      nodeTypes: [
-        { ...node("core.group"), accepts: ["core.text"] },
-        { ...node("core.text"), accepts: [] },
-      ],
-      componentTypes: [],
-    });
-    registerModule({
-      id: "webgl",
-      nodeTypes: [
-        { ...node("webgl.canvas"), accepts: [], parents: ["core.group"] },
-      ],
-      componentTypes: [],
-    });
-
-    expect(
-      creatableTypesFor("core.group")
-        .map((t) => t.type)
-        .sort(),
-    ).toEqual(["core.text", "webgl.canvas"]);
   });
 
   it("canContain returns false for an unregistered parent type", () => {
