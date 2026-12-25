@@ -6,7 +6,7 @@
         type="button"
         class="bind-trigger"
         :class="{ 'bind-linked': source }"
-        :data-tooltip="action"
+        :data-tooltip="source ? '' : action"
         :aria-label="`${name}: ${action}`"
         :aria-expanded="open"
         @click="toggle"
@@ -19,7 +19,7 @@
       type="button"
       class="bind-chip"
       :class="{ 'bind-broken': error }"
-      :data-tooltip="error ?? action"
+      :data-tooltip="error"
       @click="toggle"
     >
       <span
