@@ -25,8 +25,7 @@ const clampSpan = (span: number) => clamp(span, MIN_SPAN, limit.value);
 const clampStart = (start: number, span: number) =>
   Math.max(Math.min(start, limit.value - span), 0);
 
-const editors = ref(0);
-const editing = computed(() => editors.value > 0);
+let editors = 0;
 
 let glider: AnimationPlaybackControls | undefined;
 
@@ -123,12 +122,12 @@ function seek(to: number, hold = false) {
 function reset() {
   stop();
   time.value = 0;
-  resting.value = editing.value;
+  resting.value = editors > 0;
 }
 
 function restByDefault(on: boolean) {
-  editors.value = Math.max(0, editors.value + (on ? 1 : -1));
-  resting.value = editing.value;
+  editors = Math.max(0, editors + (on ? 1 : -1));
+  resting.value = editors > 0;
 }
 
 const nodeTime = (anim?: any) =>
@@ -157,7 +156,7 @@ function setLength(ms: number, hasKeys: boolean, loops = false) {
   canPlay.value = hasKeys;
   endless.value = loops;
 
-  if (!hasKeys && editing.value) reset();
+  if (!hasKeys && editors) reset();
 }
 
 export function usePlayhead() {
@@ -169,7 +168,6 @@ export function usePlayhead() {
     endless: readonly(endless),
     resting: readonly(resting),
     restByDefault,
-    editing,
     duration,
     view: readonly(view),
     limit,

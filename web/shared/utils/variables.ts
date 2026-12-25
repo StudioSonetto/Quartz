@@ -60,15 +60,19 @@ export function writeBind(
     : Object.fromEntries(Object.entries(data).filter(([k]) => k !== BIND_KEY));
 }
 
+export const fieldScope = (scope: Scope, type: string, path: string) =>
+  within(within(scope, type), path);
+
 export function applyBindings(
   data: Record<string, any>,
   bind: Record<string, string>,
+  type: ComponentType,
   scope: Scope,
 ): Record<string, any> {
   let out = data;
 
   for (const [path, source] of Object.entries(bind)) {
-    const result = resolveSource(source, within(scope, path));
+    const result = resolveSource(source, fieldScope(scope, type, path));
 
     if (!result.ok) continue;
 
@@ -87,7 +91,7 @@ export function resolveData(
 ): Record<string, any> {
   const bind = data?.[BIND_KEY];
 
-  return bind ? applyBindings(data, bind, within(scope(), type)) : data;
+  return bind ? applyBindings(data, bind, type, scope()) : data;
 }
 
 export function isBound(
@@ -240,7 +244,7 @@ export function kindProblem(
 
 const TRIES = 64;
 
-// `pick` and `random` show one result while editing, so try others too.
+// `pick` and `random` show one result at a time, so try others too.
 export function formulaProblem(
   source: string,
   scope: Scope,

@@ -12,7 +12,7 @@
       :index="index"
       :entry="entry"
       :problem="index === refusal?.index ? refusal.reason : problems.get(index)"
-      :scope="scope"
+      :scope="scopes?.[index]"
       @rename="(to) => renameVariable(index, to)"
       @patch="(changes) => patch(index, changes)"
     />
@@ -61,9 +61,14 @@ const problems = computed(() =>
   ),
 );
 
-const scope = computed(() =>
-  ownerNode.value ? scopeFor(ownerNode.value) : undefined,
-);
+const scopes = computed(() => {
+  const node = ownerNode.value;
+  const scope = node && scopeFor(node);
+
+  return (
+    scope && list.value.map(({ name }) => inVariable(scope, name, node.id))
+  );
+});
 
 function write(next: VariableDef[]) {
   const target = component.value;

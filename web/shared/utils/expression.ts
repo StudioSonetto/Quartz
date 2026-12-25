@@ -348,7 +348,7 @@ export interface Scope {
   variable(name: string): VariableDef | undefined;
   builtin(name: string): Value | undefined;
   resolved?: Map<string, Value>;
-  // Missing while editing, so nothing changes under the person's hands.
+  // Missing for the connector, so what Claude reads stays the same.
   draw?(place?: string): number;
   // Where the source being read is written, so each `random` gets its own number.
   place?: string;
@@ -356,6 +356,15 @@ export interface Scope {
 
 export const within = (scope: Scope, part: string | number): Scope =>
   scope.draw ? { ...scope, place: `${scope.place ?? ""}/${part}` } : scope;
+
+export const inVariable = (
+  scope: Scope,
+  name: string,
+  node: string | undefined,
+): Scope => ({
+  ...scope,
+  place: `${name}@${node}`,
+});
 
 export interface EvalError {
   error: string;
@@ -429,7 +438,7 @@ export function evaluate(
 
       const inner = resolveSource(
         variable.expression,
-        { ...scope, place: `${ast.value}@${variable.node}` },
+        inVariable(scope, ast.value, variable.node),
         new Set(seen).add(ast.value),
       );
 

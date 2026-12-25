@@ -45,7 +45,7 @@ const functionSentence = [
   `A \`{{ }}\` can also call these functions: ${Object.keys(FUNCTIONS).map(functionUsage).join(", ")}.`,
   "at counts from 1, like slides.index, and starts over past the end; mix takes an amount from 0 to 1.",
   "pick and random choose again each time the slide opens. Every pick on a slide chooses the same position, so lists of equal length match, such as a background and its text colour; each random gets its own whole number.",
-  "While editing and in what you read, pick shows its first option and random the middle of its range.",
+  "In what you read, pick shows its first option and random the middle of its range.",
 ].join(" ");
 
 class Refusal extends Error {}

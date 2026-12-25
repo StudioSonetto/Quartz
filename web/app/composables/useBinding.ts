@@ -36,6 +36,9 @@ export function useBinding(
 
   const scopeNode = computed(() => deck.selectedNodes[0] ?? null);
 
+  const scopeHere = (node: Tree) =>
+    fieldScope(scopeFor(node), components.value[0]?.type ?? "", path());
+
   const fits = (own: VariableKind) => {
     const wanted = kind();
 
@@ -74,7 +77,7 @@ export function useBinding(
     const node = scopeNode.value;
 
     return source.value && node
-      ? resolveSource(source.value, scopeFor(node))
+      ? resolveSource(source.value, scopeHere(node))
       : undefined;
   });
 
@@ -102,7 +105,7 @@ export function useBinding(
   const canSave = computed(() => literal.value !== undefined);
 
   function usable(expression: string, node: Tree): Resolved {
-    const scope = scopeFor(node);
+    const scope = scopeHere(node);
     const problem = formulaProblem(expression, scope, (value) =>
       kindProblem(value, kind()),
     );

@@ -91,7 +91,7 @@ Pick **Syntax** to see them all. Click one to add it.
 
 A new background each time: `{{ pick(#1A2338, #6B8A95, #C96F4A) }}`. Lists of the same length match, so a text colour with its own `pick` stays with its background.
 
-The editor always shows the first `pick` and the middle of `random`. Present to see them change.
+The editor picks when you open a slide too, and keeps it while you edit.
 
 ## Shared nodes
 

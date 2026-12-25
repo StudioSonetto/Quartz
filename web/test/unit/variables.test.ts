@@ -48,6 +48,7 @@ describe("applyBindings", () => {
     const out = applyBindings(
       { colour: "#FFF" },
       { colour: "{{ missing }}" },
+      "core.shape",
       scope,
     );
     expect(out.colour).toBe("#FFF");
@@ -55,7 +56,7 @@ describe("applyBindings", () => {
 
   it("does not mutate the stored data", () => {
     const data = { colour: "#FFF" };
-    applyBindings(data, { colour: "{{ brand.primary }}" }, scope);
+    applyBindings(data, { colour: "{{ brand.primary }}" }, "core.shape", scope);
     expect(data.colour).toBe("#FFF");
   });
 });
