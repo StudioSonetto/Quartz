@@ -172,7 +172,7 @@ type Option = {
 const PLACEHOLDERS = {
   pick: "Search",
   name: "Name",
-  formula: "eg: {{ slides.count * 2 }}",
+  formula: "slides.count * 2",
 };
 
 const props = defineProps<{
@@ -207,7 +207,13 @@ const { open, mounted, show, close, dismiss } = useFieldPopover(
   (el, anchor) => placeBelow(el, anchor.parentElement!),
 );
 
-const placeholder = computed(() => PLACEHOLDERS[mode.value]);
+const placeholder = computed(() => {
+  const text = PLACEHOLDERS[mode.value];
+
+  if (mode.value !== "formula") return text;
+
+  return `eg: ${takesBare(props.kind) ? text : hole(text)}`;
+});
 
 const action = computed(() =>
   source.value ? "Change variable" : "Use a variable",
@@ -222,7 +228,10 @@ const colourOf = (shown?: Value) =>
     ? shown
     : undefined;
 
-const { word, matches, track, insert } = useFunctionList(() => input.value);
+const { word, matches, track, insert } = useFunctionList(
+  () => input.value,
+  () => props.kind,
+);
 
 const options = computed<Option[]>(() => {
   if (mode.value === "name") return [];
@@ -314,7 +323,11 @@ function submit() {
 
   if (option) option.run();
   else if (entry && mode.value !== "pick")
-    finish(mode.value === "name" ? save(entry) : bind(text.value));
+    finish(
+      mode.value === "name"
+        ? save(entry)
+        : bind(typedSource(text.value, props.kind)),
+    );
 }
 
 function move(step: number) {

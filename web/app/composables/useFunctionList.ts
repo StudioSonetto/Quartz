@@ -2,6 +2,7 @@ const NAMES = Object.keys(FUNCTIONS);
 
 export function useFunctionList(
   input: () => HTMLInputElement | HTMLTextAreaElement | null | undefined,
+  kind: () => VariableKind | undefined,
 ) {
   const before = ref("");
 
@@ -11,10 +12,16 @@ export function useFunctionList(
     before.value = box?.value.slice(0, box.selectionStart ?? undefined) ?? "";
   }
 
-  const word = computed(() => before.value.match(/[\w.]*$/)![0]);
+  const word = computed(
+    () => before.value.match(/(?<![#\w.])[\w.]*$/)?.[0] ?? "",
+  );
+
+  const bare = computed(() => takesBare(kind()) && isLiteral(before.value));
 
   const inside = computed(
-    () => before.value.lastIndexOf("{{") > before.value.lastIndexOf("}}"),
+    () =>
+      bare.value ||
+      before.value.lastIndexOf("{{") > before.value.lastIndexOf("}}"),
   );
 
   const matches = computed(() =>
@@ -31,7 +38,7 @@ export function useFunctionList(
     if (!box) return;
 
     const usage = functionUsage(name);
-    const added = inside.value && start ? usage : hole(usage);
+    const added = bare.value || (inside.value && start) ? usage : hole(usage);
     const from = start + added.indexOf("(") + 1;
 
     box.focus();

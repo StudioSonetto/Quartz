@@ -32,10 +32,10 @@
         <NodeComponentRowFieldFormula
           label="Value"
           :maxlength="120"
-          :single="props.entry.kind !== 'string'"
+          :kind="props.entry.kind"
           :suggestions="props.entry.kind === 'font' ? fontChoices : undefined"
           :value="props.entry.expression"
-          @update:value="(expression: string) => patch({ expression })"
+          @update:value="write"
         />
       </div>
     </div>
@@ -101,6 +101,9 @@ function setKind(kind: VariableKind) {
     ...(misfit && { expression: VARIABLE_STARTERS[kind] }),
   });
 }
+
+const write = (text: string) =>
+  patch({ expression: typedSource(text, props.entry.kind) });
 
 function patch(changes: Partial<VariableDef>) {
   const { kind, expression } = { ...props.entry, ...changes };

@@ -100,7 +100,7 @@ const props = defineProps<{
   value: string;
   label: string;
   maxlength?: number;
-  single?: boolean;
+  kind: VariableKind;
   suggestions?: string[];
 }>();
 
@@ -121,6 +121,7 @@ const text = ref("");
 
 const { names, before, word, inside, matches, track, insert } = useFunctionList(
   () => box.value,
+  () => props.kind,
 );
 
 const { open, mounted, show, close } = useFieldPopover(
@@ -133,12 +134,19 @@ const { open, mounted, show, close } = useFieldPopover(
 
 const literal = computed(() => isLiteral(text.value));
 
+const replaces = computed(
+  () =>
+    props.kind !== "string" &&
+    literal.value &&
+    !kindProblem(literalValue(text.value), props.kind),
+);
+
 const options = computed<Option[]>(() => {
   if (browsing.value)
     return names.map((name) => ({
       label: functionUsage(name),
       run: () =>
-        props.single && literal.value
+        replaces.value
           ? insert(name, 0, text.value.length)
           : insert(name, before.value.length),
     }));

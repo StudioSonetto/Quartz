@@ -41,6 +41,20 @@ describe("literalSource", () => {
   );
 });
 
+describe("typedSource", () => {
+  it.each([
+    ["10 * slides.index", "number", "{{ 10 * slides.index }}"],
+    ["pick(#FFF, #000)", "colour", "{{ pick(#FFF, #000) }}"],
+    ["-5", "number", "-5"],
+    ["#FFF", "colour", "#FFF"],
+    ["{{ a }}", "colour", "{{ a }}"],
+    ["10 *", "number", "10 *"],
+    ["accent", "font", "accent"],
+  ] as const)("reads %s in a %s field as %s", (text, kind, source) => {
+    expect(typedSource(text, kind)).toBe(source);
+  });
+});
+
 describe("applyBindings", () => {
   const scope = buildScope([[v("brand.primary", "#151515")]], {});
 

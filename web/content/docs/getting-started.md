@@ -69,7 +69,7 @@ Save a value once, use it everywhere.
 1. Click a field's name and pick **Custom**.
 2. Click another field's name to use it there.
 
-To mix one with text, pick **Syntax**: `Page {{ slides.index }}`. Rename or remove variables in **Base → variables**.
+To mix one with text, pick **Syntax**: `Page {{ slides.index }}`. Number and colour fields don't need the `{{ }}`. Rename or remove variables in **Base → variables**.
 
 Built in: `{{ slides.index }}` (from 1), `{{ slides.count }}`, `{{ deck.title }}`, `{{ date }}`.
 

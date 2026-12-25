@@ -242,6 +242,20 @@ export function kindProblem(
     : "Expected text";
 }
 
+export const takesBare = (kind?: VariableKind) =>
+  kind === "number" || kind === "colour";
+
+export function typedSource(text: string, kind?: VariableKind): string {
+  const bare = text.trim();
+
+  return takesBare(kind) &&
+    isLiteral(bare) &&
+    kindProblem(literalValue(bare), kind) &&
+    !isParseError(parse(bare))
+    ? hole(bare)
+    : text;
+}
+
 const TRIES = 64;
 
 // `pick` and `random` show one result at a time, so try others too.
