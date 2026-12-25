@@ -1,13 +1,4 @@
-import { toBytes, toHex, type Channels } from "./colour";
-
 const HEX = /^#[0-9a-f]{6}$/i;
-
-function blendHex(from: string, to: string, t: number): string {
-  const end = toBytes(to);
-
-  // Spring and back easings overshoots.
-  return toHex(toBytes(from).map((a, i) => a + (end[i]! - a) * t) as Channels);
-}
 
 export const isBlendable = (value: unknown) =>
   typeof value === "number" || (typeof value === "string" && HEX.test(value));

@@ -2,9 +2,9 @@
   <div ref="root" class="component-list">
     <div class="component-list-entries">
       <slot />
-      <p v-if="!props.count" class="component-list-empty">none</p>
     </div>
     <div class="component-list-footer">
+      <p v-if="!props.count" class="component-list-empty">none</p>
       <template v-if="props.movable">
         <UIButton
           variant="icon"
@@ -40,18 +40,18 @@
 
 <style scoped lang="postcss">
 .component-list {
-  @apply flex flex-col w-full py-1.5 text-3;
+  @apply flex flex-col w-full text-3;
 
   .component-list-entries {
-    @apply flex flex-col gap-3 [--unfold-gap:-0.75rem];
-  }
-
-  .component-list-empty {
-    @apply m-0 opacity-60;
+    @apply flex flex-col -mx-[calc(0.5rem+1px)];
   }
 
   .component-list-footer {
-    @apply flex justify-end gap-1 mt-3;
+    @apply flex items-center justify-end gap-1 h-7;
+
+    .component-list-empty {
+      @apply m-0 mr-auto opacity-60;
+    }
   }
 }
 </style>

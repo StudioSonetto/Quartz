@@ -160,7 +160,7 @@ textarea {
   @apply grid grid-rows-[1fr];
 
   > * {
-    @apply min-h-0 min-w-0 [--unfold-gap:0px];
+    @apply min-h-0 min-w-0;
   }
 }
 
@@ -176,7 +176,7 @@ textarea {
 
 .unfold-enter-from,
 .unfold-leave-to {
-  @apply grid-rows-[0fr] opacity-0 mt-[var(--unfold-gap,0px)]!;
+  @apply grid-rows-[0fr] opacity-0 mt-0!;
 }
 
 .sortable-ghost {

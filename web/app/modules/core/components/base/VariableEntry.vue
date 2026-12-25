@@ -6,52 +6,62 @@
     :preview="preview"
     :swatch="swatch"
   >
-    <NodeComponentRow name="name">
-      <NodeComponentRowFieldText
-        lazy
-        :value="props.entry.name"
-        @update:value="(v: string) => emit('rename', v.trim())"
-      />
-    </NodeComponentRow>
-    <NodeComponentRow name="kind">
-      <NodeComponentRowFieldSelect
-        :options="VARIABLE_KINDS"
-        :value="props.entry.kind"
-        @update:value="
-          (v: string) => emit('patch', { kind: v as VariableKind })
-        "
-      />
-    </NodeComponentRow>
-    <NodeComponentRow name="value">
-      <div class="variable-value">
+    <div class="variable-fields">
+      <div class="variable-line">
+        <NodeComponentRowFieldText
+          lazy
+          :value="props.entry.name"
+          :input-attrs="{ 'aria-label': 'Name', placeholder: 'Name' }"
+          @update:value="(v: string) => emit('rename', v.trim())"
+        />
+        <NodeComponentRowFieldSelect
+          role="group"
+          aria-label="Kind"
+          :options="KINDS"
+          :value="props.entry.kind"
+          @update:value="(v: string) => setKind(v as VariableKind)"
+        />
+      </div>
+      <div class="variable-line">
         <NodeComponentRowFieldColour
           v-if="literalColour"
           class="variable-swatch-field"
           :value="props.entry.expression"
-          @update:value="(v: string) => emit('patch', { expression: v })"
+          @update:value="(expression: string) => patch({ expression })"
         />
-        <NodeComponentRowFieldText
-          lazy
+        <NodeComponentRowFieldFormula
+          label="Value"
           :maxlength="120"
+          :single="props.entry.kind !== 'string'"
+          :suggestions="props.entry.kind === 'font' ? fontChoices : undefined"
           :value="props.entry.expression"
-          @update:value="(v: string) => emit('patch', { expression: v })"
+          @update:value="(expression: string) => patch({ expression })"
         />
       </div>
-    </NodeComponentRow>
+    </div>
   </NodeComponentListEntry>
 </template>
 
 <style scoped lang="postcss">
-.variable-value {
-  @apply flex gap-2 w-full;
+.variable-fields {
+  @apply flex flex-col gap-3;
 
-  .variable-swatch-field {
-    @apply flex-none w-8!;
+  .variable-line {
+    @apply flex items-start gap-2;
+
+    .variable-swatch-field {
+      @apply flex-none w-8!;
+    }
   }
 }
 </style>
 
 <script setup lang="ts">
+const KINDS = VARIABLE_KINDS.map((kind) => ({
+  value: kind,
+  label: kind === "string" ? "text" : kind,
+}));
+
 const props = defineProps<{
   index: number;
   entry: VariableDef;
@@ -64,21 +74,41 @@ const emit = defineEmits<{
   patch: [changes: Partial<VariableDef>];
 }>();
 
+const { fontChoices } = storeToRefs(useAssetsStore());
+
 const resolved = computed(() =>
   props.scope ? resolveSource(props.entry.expression, props.scope) : undefined,
 );
 
-const issue = computed(() => {
-  if (props.problem) return props.problem;
+function problemAs(kind: VariableKind) {
+  return (
+    props.scope &&
+    formulaProblem(props.entry.expression, props.scope, (value) =>
+      kind === "font" && !fontChoices.value.includes(String(value))
+        ? `No font called "${value}"`
+        : kindProblem(value, kind),
+    )
+  );
+}
 
-  const result = resolved.value;
+const issue = computed(() => props.problem ?? problemAs(props.entry.kind));
 
-  if (!result) return undefined;
+function setKind(kind: VariableKind) {
+  const misfit = resolved.value?.ok && problemAs(kind);
 
-  return result.ok
-    ? (kindProblem(result.value, props.entry.kind) ?? undefined)
-    : result.error;
-});
+  patch({
+    kind,
+    ...(misfit && { expression: VARIABLE_STARTERS[kind] }),
+  });
+}
+
+function patch(changes: Partial<VariableDef>) {
+  const { kind, expression } = { ...props.entry, ...changes };
+
+  if (kind === "font") ensureFonts([expression, ...fontsInFormula(expression)]);
+
+  emit("patch", changes);
+}
 
 const preview = computed(() =>
   resolved.value?.ok ? String(resolved.value.value) : "",

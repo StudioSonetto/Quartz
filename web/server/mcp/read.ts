@@ -96,7 +96,7 @@ export function readTree(
 
       return {
         slide: index,
-        builtins: { "slides.index": index },
+        builtins: { "slides.index": index + 1 },
         nodes: (tree.id ? [tree] : tree.children).map(read),
       };
     })

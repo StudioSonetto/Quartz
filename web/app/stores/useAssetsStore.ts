@@ -68,6 +68,10 @@ export const useAssetsStore = defineStore("assets", () => {
       })),
   );
 
+  const fontChoices = computed(() =>
+    [...new Set([...FONT_CATALOGUE, ...fontFamilies.value.keys()])].sort(),
+  );
+
   const fontFamilies = computed(
     () =>
       new Map(
@@ -358,6 +362,7 @@ export const useAssetsStore = defineStore("assets", () => {
     isVideo,
     fonts,
     fontFamilies,
+    fontChoices,
     models,
     isImage,
     isFont,

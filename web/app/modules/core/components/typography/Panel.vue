@@ -28,7 +28,7 @@
       v-slot="{ value, update }"
     >
       <NodeComponentRowFieldDropdown
-        :options="[...new Set([...fonts, ...fontAssets])].sort()"
+        :options="fontChoices"
         :value="value"
         @update:value="(font: string) => setFont(font, update)"
       />
@@ -175,7 +175,7 @@ const sole = computed(() =>
 
 const runs = computed(() => toRuns(sole.value?.data.content));
 
-const fontAssets = computed(() => [...useAssetsStore().fontFamilies.keys()]);
+const { fontChoices } = storeToRefs(useAssetsStore());
 
 const text = computed(() => {
   const component = sole.value;

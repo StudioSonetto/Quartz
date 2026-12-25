@@ -69,9 +69,29 @@ Save a value once, use it everywhere.
 1. Click a field's name and pick **Custom**.
 2. Click another field's name to use it there.
 
-To mix one with text, pick **Syntax**: `Page {{ slides.index + 1 }}`. Rename or remove variables in **Base → variables**.
+To mix one with text, pick **Syntax**: `Page {{ slides.index }}`. Rename or remove variables in **Base → variables**.
 
-Built in: `{{ slides.index }}`, `{{ slides.count }}`, `{{ deck.title }}`, `{{ date }}`.
+Built in: `{{ slides.index }}` (from 1), `{{ slides.count }}`, `{{ deck.title }}`, `{{ date }}`.
+
+### Functions
+
+Pick **Syntax** to see them all. Click one to add it.
+
+| Function | Gives |
+| --- | --- |
+| `pick(#1A2338, #C96F4A)` | One of the list, chosen when the slide opens |
+| `random(0, 255)` | A whole number, chosen when the slide opens |
+| `at(slides.index, #1A2338, #C96F4A)` | The item at a position, counted from 1, then around again |
+| `mix(#1A2338, #C96F4A, 0.5)` | A colour between two, from 0 to 1 |
+| `rgb(26, 35, 56)` | A colour from red, green and blue, 0 to 255 |
+| `hsl(220, 60, 30)` | A colour from hue, 0 to 360, then saturation and lightness, 0 to 100 |
+| `round(3.14159, 2)` | 3.14 |
+| `min(4, 9)`, `max(4, 9)` | The smallest, the largest |
+| `clamp(300, 0, 255)` | The value, kept between two limits |
+
+A new background each time: `{{ pick(#1A2338, #6B8A95, #C96F4A) }}`. Lists of the same length match, so a text colour with its own `pick` stays with its background.
+
+The editor always shows the first `pick` and the middle of `random`. Present to see them change.
 
 ## Shared nodes
 

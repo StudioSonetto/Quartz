@@ -50,6 +50,13 @@ const hex2 = (n: number) =>
 
 export const toHex = (bytes: Channels) => `#${bytes.map(hex2).join("")}`;
 
+export function blendHex(from: string, to: string, t: number): string {
+  const end = toBytes(to);
+
+  // Spring and back easings overshoots.
+  return toHex(toBytes(from).map((a, i) => a + (end[i]! - a) * t) as Channels);
+}
+
 export const COLOUR_MODELS = {
   rgb: {
     labels: ["R", "G", "B"],

@@ -47,7 +47,11 @@ const client = useSupabaseClient();
 
 type RealtimeChannel = ReturnType<typeof client.channel>;
 
-const { fetchDeck, fetchAllSlides, openDeck, enterSlide } = useDeckStore();
+const { fetchDeck, fetchAllSlides, openDeck, enterSlide, reseed } =
+  useDeckStore();
+
+reseed();
+
 const { slides, currentSlidesIndex, deckTitle, openedDeck, visitor } =
   storeToRefs(useDeckStore());
 const { fetchAssets } = useAssetsStore();

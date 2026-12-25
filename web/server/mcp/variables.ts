@@ -9,6 +9,7 @@ export interface LoadedDeck {
 }
 
 export interface DeckScope {
+  deckBuiltins: Record<string, Value>;
   builtins(slide: string): Record<BuiltinName, Value>;
   // Variables by level: the node's own, then each ancestor's.
   chain(node: NodeModel): VariableDef[][];
@@ -28,14 +29,18 @@ export function deckScope({
 }: LoadedDeck): DeckScope {
   const { chain, declaring } = declarationsIn(nodes, rows);
   const index = new Map(slides.map((slide) => [slide.id, slide.index]));
-  const builtins = (slide: string) => ({
-    "slides.index": index.get(slide) ?? 0,
+  const deckBuiltins = {
     "slides.count": slides.length,
     "deck.title": deck.title,
     date: new Date().toISOString().slice(0, 10),
+  };
+  const builtins = (slide: string) => ({
+    "slides.index": (index.get(slide) ?? 0) + 1,
+    ...deckBuiltins,
   });
 
   return {
+    deckBuiltins,
     builtins,
     chain,
     scope: (node) => buildScope(chain(node), builtins(node.slides)),
@@ -158,21 +163,19 @@ export function planVariables(
     if (problem) return problem;
 
     const { kind, expression } = list[index]!;
-    const result = resolveSource(
+
+    return formulaProblem(
       expression,
       buildScope([list, ...above], scope.builtins(node.slides)),
+      (value) => {
+        if (kind === "colour" && !colourSchema.safeParse(value).success)
+          return "Expected a colour like #1A1A1A";
+
+        return kind === "font"
+          ? fontProblem(String(value), fonts)
+          : kindProblem(value, kind);
+      },
     );
-
-    if (!result.ok) return result.error;
-
-    const { value } = result;
-
-    if (kind === "colour" && !colourSchema.safeParse(value).success)
-      return "Expected a colour like #1A1A1A";
-
-    return kind === "font"
-      ? fontProblem(String(value), fonts)
-      : kindProblem(value, kind);
   }
 
   function apply({ node: id, name, value, kind }: VariableEdit) {

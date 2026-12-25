@@ -58,14 +58,14 @@
 
 <style scoped lang="postcss">
 .states {
-  @apply flex flex-col gap-3 [--unfold-gap:-0.75rem] w-full;
+  @apply flex flex-col w-full;
 
   .states-add {
     @apply self-end;
   }
 
   .states-default {
-    @apply text-3 text-inherit text-left transition-colors;
+    @apply h-7 pl-3 text-3 text-inherit text-left transition-colors;
 
     &.is-active {
       @apply text-accent-light;

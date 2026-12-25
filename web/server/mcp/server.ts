@@ -41,6 +41,13 @@ import {
   statePatch,
 } from "./schemas";
 
+const functionSentence = [
+  `A \`{{ }}\` can also call these functions: ${Object.keys(FUNCTIONS).map(functionUsage).join(", ")}.`,
+  "at counts from 1, like slides.index, and starts over past the end; mix takes an amount from 0 to 1.",
+  "pick and random choose again each time the slide opens. Every pick on a slide chooses the same position, so lists of equal length match, such as a background and its text colour; each random gets its own whole number.",
+  "While editing and in what you read, pick shows its first option and random the middle of its range.",
+].join(" ");
+
 class Refusal extends Error {}
 
 function refuse(message: string): never {
@@ -204,12 +211,11 @@ async function readDeck(
   ]);
   const paid = await lockedTypes(userId, typesOf(loaded.nodes));
   const scope = deckScope(loaded);
-  const { "slides.index": _, ...builtins } = scope.builtins("");
 
   return {
     deck,
     title: loaded.deck.title,
-    builtins,
+    builtins: scope.deckBuiltins,
     slides: readTree(
       loaded.nodes,
       loaded.rows,
@@ -377,7 +383,8 @@ export function buildServer(event: H3Event, userId: string) {
       readOnlySentence(),
       "A node's `variables` are the values it declares for itself and every node inside it: fill them with set_variables. `bound` lists fields that follow variables, with what they show now; the value in `fields` is hidden while they do.",
       "`states` are poses a node can take, each listing only what differs from `fields`, its Default look; `timeline` says when it moves between them. `enter` is the pose it arrives from and `hover` its look under the pointer. Change all four with set_states.",
-      "`builtins` are values any `{{ }}` can use: slides.index is the slide's 0-based index, so a slide number is {{ slides.index + 1 }}.",
+      "`builtins` are values any `{{ }}` can use: slides.index is the slide's number, counted from 1, unlike the `slide` in this result and the slide indexes tools take, which count from 0.",
+      functionSentence,
       "A node with `locked` can't be changed; tell the user why.",
     ]
       .filter(Boolean)
@@ -585,7 +592,7 @@ export function buildServer(event: H3Event, userId: string) {
               .record(z.string())
               .optional()
               .describe(
-                'fields that should follow variables, e.g. {"core.shape.fill.value": "{{ accent }}"}; "" unbinds',
+                'fields that should follow variables, e.g. {"core.shape.fill.value": "{{ accent }}"} or {"core.layout.background.value": "{{ pick(#1A2338, #6B8A95) }}"}; "" unbinds',
               ),
           }),
         )

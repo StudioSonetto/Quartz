@@ -34,6 +34,14 @@ export const useDeckStore = defineStore("deck", () => {
     set: (i) => goToSlide(i),
   });
 
+  const seed = ref(0);
+
+  function reseed() {
+    seed.value = Math.floor(Math.random() * 2 ** 32);
+  }
+
+  watch(() => currentSlides.value?.id, reseed, { flush: "sync" });
+
   const trees = ref<Map<string, Tree>>(new Map());
   const components = ref<Map<string, ComponentModel[]>>(new Map());
 
@@ -110,6 +118,7 @@ export const useDeckStore = defineStore("deck", () => {
     nextSlides,
     prevSlides,
   } = useSlideNavigation({
+    seed,
     slides,
     currentSlideId,
     currentSlidesIndex,
@@ -211,19 +220,21 @@ export const useDeckStore = defineStore("deck", () => {
   const variablesByNode = computed(() => {
     const map = new Map<string, VariableDef[]>();
 
-    for (const component of currentComponents.value ?? []) {
-      if (component.type !== "core.base") continue;
+    for (const [node, data] of baseData.value) {
+      const list = data?.variables;
 
-      const list = component.data?.variables;
-
-      if (Array.isArray(list) && list.length) map.set(component.node, list);
+      if (Array.isArray(list) && list.length)
+        map.set(
+          node,
+          list.map((entry) => ({ ...entry, node })),
+        );
     }
 
     return map;
   });
 
   const builtins = computed<Record<BuiltinName, Value>>(() => ({
-    "slides.index": currentSlidesIndex.value,
+    "slides.index": currentSlidesIndex.value + 1,
     "slides.count": slides.value.length,
     "deck.title": deckTitle.value,
     date: TODAY,
@@ -1791,6 +1802,8 @@ export const useDeckStore = defineStore("deck", () => {
     onSlideEnter,
     onSlideLeave,
     whenEntered,
+    seed,
+    reseed,
     slides,
     deckTitle,
     isDeckPublic,

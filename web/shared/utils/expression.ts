@@ -17,7 +17,8 @@ export type Ast =
   | { kind: "name"; value: string }
   | { kind: "unary"; op: "-"; operand: Ast }
   | { kind: "binary"; op: BinaryOp; left: Ast; right: Ast }
-  | { kind: "ternary"; test: Ast; then: Ast; otherwise: Ast };
+  | { kind: "ternary"; test: Ast; then: Ast; otherwise: Ast }
+  | { kind: "call"; name: string; args: Ast[]; position: number };
 
 export interface ParseError {
   error: string;
@@ -49,6 +50,7 @@ const OPERATORS = [
   ":",
   "(",
   ")",
+  ",",
 ];
 
 class ParseFailure extends Error {
@@ -175,9 +177,8 @@ class Parser {
 
   parseExpression(): Ast {
     const test = this.parseBinary(0);
-    const token = this.peek();
 
-    if (token?.type === "op" && token.value === "?") {
+    if (this.at("?")) {
       this.next();
 
       const then = this.parseExpression();
@@ -213,9 +214,7 @@ class Parser {
   }
 
   private parseUnary(): Ast {
-    const token = this.peek();
-
-    if (token?.type === "op" && token.value === "-") {
+    if (this.at("-")) {
       this.next();
 
       return { kind: "unary", op: "-", operand: this.parseUnary() };
@@ -232,7 +231,11 @@ class Parser {
     }
     if (token.type === "string") return { kind: "string", value: token.value };
     if (token.type === "colour") return { kind: "colour", value: token.value };
-    if (token.type === "name") return { kind: "name", value: token.value };
+    if (token.type === "name") {
+      return this.at("(")
+        ? this.parseCall(token)
+        : { kind: "name", value: token.value };
+    }
 
     if (token.value === "(") {
       const inner = this.parseExpression();
@@ -242,6 +245,37 @@ class Parser {
     }
 
     throw new ParseFailure(`Unexpected "${token.value}"`, token.position);
+  }
+
+  private at(value: string): boolean {
+    const token = this.peek();
+
+    return token?.type === "op" && token.value === value;
+  }
+
+  private parseCall({ value: name, position }: Token): Ast {
+    if (!Object.hasOwn(FUNCTIONS, name)) {
+      throw new ParseFailure(`Unknown function "${name}"`, position);
+    }
+
+    const { min, max } = FUNCTIONS[name]!;
+    const args: Ast[] = [];
+
+    this.expect("(");
+
+    while (!this.at(")")) {
+      if (args.length) this.expect(",");
+
+      args.push(this.parseExpression());
+    }
+
+    this.expect(")");
+
+    if (args.length < min || args.length > max) {
+      throw new ParseFailure(`Write it as ${functionUsage(name)}`, position);
+    }
+
+    return { kind: "call", name, args, position };
   }
 
   atEnd(): boolean {
@@ -306,13 +340,22 @@ export interface VariableDef {
   name: string;
   kind: VariableKind;
   expression: string;
+  // Added on load, never stored: the node declaring it.
+  node?: string;
 }
 
 export interface Scope {
   variable(name: string): VariableDef | undefined;
   builtin(name: string): Value | undefined;
   resolved?: Map<string, Value>;
+  // Missing while editing, so nothing changes under the person's hands.
+  draw?(place?: string): number;
+  // Where the source being read is written, so each `random` gets its own number.
+  place?: string;
 }
+
+export const within = (scope: Scope, part: string | number): Scope =>
+  scope.draw ? { ...scope, place: `${scope.place ?? ""}/${part}` } : scope;
 
 export interface EvalError {
   error: string;
@@ -386,7 +429,7 @@ export function evaluate(
 
       const inner = resolveSource(
         variable.expression,
-        scope,
+        { ...scope, place: `${ast.value}@${variable.node}` },
         new Set(seen).add(ast.value),
       );
 
@@ -419,6 +462,25 @@ export function evaluate(
 
       return evaluate(test ? ast.then : ast.otherwise, scope, seen);
     }
+
+    case "call": {
+      const args: Value[] = [];
+
+      for (const arg of ast.args) {
+        const value = evaluate(arg, scope, seen);
+        if (isEvalError(value)) return value;
+
+        args.push(value);
+      }
+
+      const { draw, run } = FUNCTIONS[ast.name]!;
+
+      if (!draw) return run(...args);
+
+      const place = draw.own ? `${scope.place}:${ast.position}` : undefined;
+
+      return run(scope.draw?.(place) ?? draw.rest, ...args);
+    }
   }
 }
 
@@ -439,6 +501,8 @@ export function dependencies(ast: Ast): string[] {
         walk(node.test);
         walk(node.then);
         return walk(node.otherwise);
+      case "call":
+        return node.args.forEach(walk);
       default:
         return;
     }
@@ -506,7 +570,11 @@ export function resolveSource(
   let cursor = 0;
 
   for (const match of source.matchAll(HOLE)) {
-    const result = evaluateHole(match[1]!.trim(), scope, seen);
+    const result = evaluateHole(
+      match[1]!.trim(),
+      within(scope, match.index),
+      seen,
+    );
     if (!result.ok) return result;
 
     out += source.slice(cursor, match.index) + String(result.value);

@@ -50,7 +50,7 @@ describe("deckScope", () => {
 
   it("gives built-ins per slide", () => {
     expect(scopeOf(nodes, []).builtins("s2")).toEqual({
-      "slides.index": 1,
+      "slides.index": 2,
       "slides.count": 2,
       "deck.title": "My deck",
       date: new Date().toISOString().slice(0, 10),
@@ -78,7 +78,9 @@ describe("reading variables", () => {
     expect(top.variables).toEqual([
       { name: "title", kind: "string", value: "Kiln" },
     ]);
-    expect(slide.builtins).toEqual({ "slides.index": 0 });
+    expect(slide.builtins).toEqual({
+      "slides.index": 1,
+    });
   });
 
   it("reads a binding with its resolved value", () => {

@@ -1,5 +1,3 @@
-import { parseHex, toHex } from "./colour";
-
 export type SkipReason =
   | "gradient"
   | "text"

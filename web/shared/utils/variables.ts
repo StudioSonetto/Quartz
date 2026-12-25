@@ -17,8 +17,10 @@ const BUILTINS = new Set<string>(BUILTIN_NAMES);
 export function buildScope(
   chain: VariableDef[][],
   builtins: Record<string, Value>,
+  random: Pick<Scope, "draw" | "place"> = {},
 ): Scope {
   return {
+    ...random,
     resolved: new Map(),
     variable(name) {
       for (const level of chain) {
@@ -66,7 +68,7 @@ export function applyBindings(
   let out = data;
 
   for (const [path, source] of Object.entries(bind)) {
-    const result = resolveSource(source, scope);
+    const result = resolveSource(source, within(scope, path));
 
     if (!result.ok) continue;
 
@@ -80,11 +82,12 @@ export function applyBindings(
 
 export function resolveData(
   data: Record<string, any>,
+  type: ComponentType,
   scope: () => Scope,
 ): Record<string, any> {
   const bind = data?.[BIND_KEY];
 
-  return bind ? applyBindings(data, bind, scope()) : data;
+  return bind ? applyBindings(data, bind, within(scope(), type)) : data;
 }
 
 export function isBound(
@@ -235,6 +238,43 @@ export function kindProblem(
     : "Expected text";
 }
 
+const TRIES = 64;
+
+// `pick` and `random` show one result while editing, so try others too.
+export function formulaProblem(
+  source: string,
+  scope: Scope,
+  check: (value: Value) => string | null | undefined,
+): string | undefined {
+  const shown = resolveSource(source, scope);
+  const problem = shown.ok ? check(shown.value) : shown.error;
+
+  if (problem) return problem;
+
+  let draws = false;
+
+  for (let i = 0; i < TRIES && (draws || !i); i++) {
+    const result = resolveSource(source, {
+      ...scope,
+      resolved: new Map(),
+      draw(place) {
+        draws = true;
+
+        if (!i) return 0;
+        if (i === TRIES - 1) return 1 - Number.EPSILON;
+
+        return place === undefined ? i / TRIES : drawFrom(i, place);
+      },
+    });
+
+    if (!result.ok) return result.error;
+
+    const problem = check(result.value);
+
+    if (problem) return `${problem} (it can also give ${result.value})`;
+  }
+}
+
 function printAst(ast: Ast, rename: (name: string) => string): string {
   switch (ast.kind) {
     case "number":
@@ -251,6 +291,8 @@ function printAst(ast: Ast, rename: (name: string) => string): string {
       return `(${printAst(ast.left, rename)} ${ast.op} ${printAst(ast.right, rename)})`;
     case "ternary":
       return `(${printAst(ast.test, rename)} ? ${printAst(ast.then, rename)} : ${printAst(ast.otherwise, rename)})`;
+    case "call":
+      return `${ast.name}(${ast.args.map((arg) => printAst(arg, rename)).join(", ")})`;
   }
 }
 

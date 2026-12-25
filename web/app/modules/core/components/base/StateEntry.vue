@@ -41,18 +41,19 @@
         @update:value="(v: string) => emit('rename', v.trim())"
       />
     </NodeComponentRow>
-    <NodeComponentRow name="easing">
-      <NodeComponentRowFieldSelect
-        :options="EASING_NAMES"
-        :value="enter?.easing ?? state?.easing ?? DEFAULT_STATE_EASING"
-        @update:value="setEasing"
-      />
-    </NodeComponentRow>
-    <div v-if="!builtIn">
-      <NodeComponentRow name="timeline">
+    <div>
+      <NodeComponentRow name="easing">
+        <NodeComponentRowFieldSelect
+          :options="EASING_NAMES"
+          :value="enter?.easing ?? state?.easing ?? DEFAULT_STATE_EASING"
+          @update:value="setEasing"
+        />
+      </NodeComponentRow>
+      <NodeComponentRow v-if="!builtIn" name="timeline">
         <div class="state-entry-timeline">
           <UIButton
             variant="ghost"
+            class="state-entry-timeline-button"
             data-tooltip="Add to the timeline"
             :disabled="!canPlace(props.node, props.name)"
             @click.stop="place(props.node, props.name)"
@@ -61,6 +62,7 @@
           </UIButton>
           <UIButton
             variant="ghost"
+            class="state-entry-timeline-button"
             :data-tooltip="starts ? 'Start at Default' : 'Start in this state'"
             @click.stop="
               startWith(props.node, starts ? BASE_STATE : props.name)
@@ -95,6 +97,10 @@
 <style scoped lang="postcss">
 .state-entry-timeline {
   @apply flex gap-2 flex-1;
+
+  .state-entry-timeline-button {
+    @apply h-7 px-2 py-0 text-3;
+  }
 }
 
 .state-entry-change {

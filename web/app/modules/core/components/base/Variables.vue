@@ -99,6 +99,9 @@ function remove(index: number) {
 }
 
 function add() {
-  write([...list.value, { name: "", kind: "colour", expression: "#151515" }]);
+  write([
+    ...list.value,
+    { name: "", kind: "colour", expression: VARIABLE_STARTERS.colour },
+  ]);
 }
 </script>

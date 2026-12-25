@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 
 type WatchState = {
   slide: string | null;
+  seed: number;
   time: number;
   playing: boolean;
   states: Record<string, string>;
@@ -57,6 +58,7 @@ export function usePresenterSync(
 
     const body = JSON.stringify({
       slide: currentSlides.value?.id ?? null,
+      seed: deck.seed,
       time: playhead.time.value,
       playing: playhead.playing.value,
       states: snapshot(),
@@ -94,11 +96,14 @@ export function usePresenterSync(
 
   let latest = 0;
 
-  async function apply({ slide, time, playing, states }: WatchState) {
+  async function apply({ slide, seed, time, playing, states }: WatchState) {
     const turn = ++latest;
 
     if (slide)
-      await deck.goToSlide(deck.slides.findIndex((s) => s.id === slide));
+      await deck.goToSlide(
+        deck.slides.findIndex((s) => s.id === slide),
+        seed,
+      );
 
     // Lets a slide change start the store's enter step, whose reset must land first.
     await nextTick();

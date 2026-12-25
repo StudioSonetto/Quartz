@@ -81,6 +81,12 @@ describe("variableProblems", () => {
 });
 
 describe("renameInSource", () => {
+  it("renames variables inside a call, but not the function", () => {
+    expect(renameInSource("{{ round(round * 2, a) }}", "round", "size")).toBe(
+      "{{ round((size * 2), a) }}",
+    );
+  });
+
   it("leaves a longer name that merely starts the same alone", () => {
     expect(
       renameInSource(

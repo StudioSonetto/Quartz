@@ -42,7 +42,7 @@ export function useElementRenderer() {
     const ctx: RenderContext = {
       findComponent,
       data: (node: Tree, type: ComponentType) =>
-        resolveData(stagedData(node, type), () => cachedScope(node)),
+        resolveData(stagedData(node, type), type, () => cachedScope(node)),
       optional: (node: Tree, type: ComponentType) =>
         findComponent(node, type)?.data,
       scale: scale.value,

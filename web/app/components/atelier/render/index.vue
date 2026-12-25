@@ -134,7 +134,7 @@ const rootLayout = computed(() => {
 
   const data = getNodeComponent(root.id, "core.layout")?.data;
 
-  return data && resolveData(data, () => scopeFor(root));
+  return data && resolveData(data, "core.layout", () => scopeFor(root));
 });
 
 const rootStyle = computed(() => {

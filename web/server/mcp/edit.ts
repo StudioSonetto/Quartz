@@ -78,20 +78,26 @@ function checkBind(
   if (!expression) return {};
   if (!deck) return { problem: "variables need the deck" };
 
-  const result = resolveSource(expression, deck.scope.scope(node));
+  const scope = deck.scope.scope(node);
+  const result = resolveSource(expression, scope);
 
   if (!result.ok) return { problem: `${path}: ${result.error}` };
 
-  const { value } = result;
-  const patch = patchAt(data, path.split("."), value);
-  const asText = () => patchAt(data, path.split("."), String(value));
-  const problem = problemIn(patch);
+  const patchOf = (value: Value) => patchAt(data, path.split("."), value);
 
-  // Text fields show a number as text.
-  if (problem && (typeof value !== "number" || problemIn(asText())))
-    return { problem };
+  const problem = formulaProblem(expression, scope, (value) => {
+    const problem = problemIn(patchOf(value));
+
+    // Text fields show a number as text.
+    return typeof value === "number" && !problemIn(patchOf(String(value)))
+      ? undefined
+      : problem;
+  });
+
+  if (problem) return { problem };
 
   // Only a paint needs its stored value to change before a bind shows.
+  const patch = patchOf(result.value);
   const paint = patch[field];
 
   return isPlainObject(paint) && "type" in paint ? { paint: patch } : {};

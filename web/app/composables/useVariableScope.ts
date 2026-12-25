@@ -1,5 +1,6 @@
 export function useVariableScope() {
   const deck = useDeckStore();
+  const { editing } = usePlayhead();
 
   function chainFor(node: Tree): VariableDef[][] {
     const chain: VariableDef[][] = [];
@@ -18,7 +19,13 @@ export function useVariableScope() {
   }
 
   function scopeFor(node: Tree): Scope {
-    return buildScope(chainFor(node), deck.builtins);
+    return buildScope(
+      chainFor(node),
+      deck.builtins,
+      editing.value
+        ? {}
+        : { draw: (place) => drawFrom(deck.seed, place), place: node.id },
+    );
   }
 
   function inheritedNames(node: Tree): Set<string> {

@@ -1,4 +1,5 @@
 interface Deck {
+  seed: Ref<number>;
   slides: Ref<SlidesModel[]>;
   currentSlideId: Ref<string | null>;
   currentSlidesIndex: Ref<number>;
@@ -9,6 +10,7 @@ interface Deck {
 }
 
 export function useSlideNavigation({
+  seed,
   slides,
   currentSlideId,
   currentSlidesIndex,
@@ -42,27 +44,35 @@ export function useSlideNavigation({
   let arrived: Promise<unknown> = Promise.resolve();
   let navigating = 0;
 
-  function goToSlide(index: number) {
+  function goToSlide(index: number, drawn?: number) {
     const target = slides.value[index];
 
     if (!target) return arrived;
 
     const turn = ++navigating;
 
-    if (target.id === currentSlideId.value) return arrived;
+    if (target.id === currentSlideId.value) {
+      if (drawn !== undefined) seed.value = drawn;
+
+      return arrived;
+    }
 
     const held = [...slideLeaveHooks].flatMap((hook) => hook() ?? []);
 
     if (held.length)
       arrived = Promise.all(held).then(() => {
-        if (turn === navigating) return showSlide(target.id, turn);
+        if (turn === navigating) return showSlide(target.id, turn, drawn);
       });
-    else showSlide(target.id, turn);
+    else showSlide(target.id, turn, drawn);
 
     return arrived;
   }
 
-  function showSlide(id: string, turn: number): Promise<unknown> | undefined {
+  function showSlide(
+    id: string,
+    turn: number,
+    drawn?: number,
+  ): Promise<unknown> | undefined {
     const index = slides.value.findIndex((s) => s.id === id);
 
     if (index === -1) return;
@@ -76,7 +86,11 @@ export function useSlideNavigation({
         { tree: next, components: componentsAt(index) },
       );
     const change = () => {
-      if (turn === navigating) currentSlideId.value = id;
+      if (turn !== navigating) return;
+
+      currentSlideId.value = id;
+
+      if (drawn !== undefined) seed.value = drawn;
     };
 
     if (plan && "startViewTransition" in document)

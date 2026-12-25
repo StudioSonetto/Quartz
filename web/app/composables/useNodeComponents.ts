@@ -74,7 +74,7 @@ export function useNodeComponents() {
   }
 
   function renderData(node: Tree, type: ComponentType) {
-    return resolveData(stagedData(node, type), () => scopeFor(node));
+    return resolveData(stagedData(node, type), type, () => scopeFor(node));
   }
 
   function getNodeComponents(node: string): ComponentModel[] {

@@ -102,10 +102,14 @@ export function useBinding(
   const canSave = computed(() => literal.value !== undefined);
 
   function usable(expression: string, node: Tree): Resolved {
-    const result = resolveSource(expression, scopeFor(node));
-    const problem = result.ok ? kindProblem(result.value, kind()) : null;
+    const scope = scopeFor(node);
+    const problem = formulaProblem(expression, scope, (value) =>
+      kindProblem(value, kind()),
+    );
 
-    return problem ? { ok: false, error: problem } : result;
+    return problem
+      ? { ok: false, error: problem }
+      : resolveSource(expression, scope);
   }
 
   function bind(expression: string): BindResult {
@@ -115,6 +119,8 @@ export function useBinding(
 
       if (result && !result.ok) return result;
     }
+
+    ensureFonts(fontsInFormula(expression));
 
     for (const component of components.value) {
       deck.updateComponent({

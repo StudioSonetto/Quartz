@@ -9,6 +9,7 @@
     </div>
     <textarea
       ref="input"
+      :class="{ 'text-grow': props.grow }"
       :disabled="props.disabled"
       @keydown.enter.exact.prevent="handleEnter"
       @keydown.escape="handleEscape"
@@ -16,11 +17,13 @@
       @select="readSelection"
       @mouseup="readSelection"
       :rows="props.isParagraph ? 5 : 1"
+      :wrap="props.isParagraph || props.grow ? 'soft' : 'off'"
       :maxlength="props.maxlength ?? (props.isParagraph ? 300 : 30)"
       :value="draft"
       :placeholder="props.value === undefined ? 'Mixed' : undefined"
+      v-bind="props.inputAttrs"
       @input="onInput"
-      @change="onChange"
+      @blur="commit"
     />
   </div>
 </template>
@@ -41,6 +44,12 @@
 
   textarea {
     @apply relative z-1 px-2 py-1.5 text-3 border-none;
+    @apply ui-scroll;
+
+    &.text-grow,
+    &[wrap="off"] {
+      @apply overflow-hidden;
+    }
 
     &:disabled {
       @apply cursor-not-allowed;
@@ -56,6 +65,8 @@ const props = defineProps<{
   disabled?: boolean;
   maxlength?: number;
   lazy?: boolean;
+  grow?: boolean;
+  inputAttrs?: Record<string, unknown>;
   highlight?: { start: number; end: number } | null;
 }>();
 
@@ -77,6 +88,13 @@ watch(
     draft.value = value ?? "";
   },
 );
+
+useTextareaAutosize({
+  element: computed(() => (props.grow ? input.value : null)),
+  input: draft,
+});
+
+defineExpose({ input });
 
 function syncScroll() {
   if (mirror.value && input.value)
@@ -145,7 +163,7 @@ function onInput(event: Event) {
   emit("update:value", draft.value);
 }
 
-async function onChange() {
+async function commit() {
   if (!props.lazy || !flush()) return;
 
   await nextTick();

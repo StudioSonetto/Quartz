@@ -41,11 +41,14 @@
           :aria-expanded="!!options.length"
           :aria-controls="`${id}-list`"
           :aria-activedescendant="
-            options.length ? `${id}-${active}` : undefined
+            options[active] ? `${id}-${active}` : undefined
           "
           :aria-label="placeholder"
           :placeholder="placeholder"
           @keydown="onKeydown"
+          @input="track"
+          @keyup="track"
+          @click="track"
         />
         <div
           v-show="options.length"
@@ -73,7 +76,9 @@
               :style="{ backgroundColor: colourOf(option.value) }"
             ></span>
             <span class="bind-name">{{ option.label }}</span>
-            <span class="bind-value">{{ option.value }}</span>
+            <span v-if="option.value !== undefined" class="bind-value">{{
+              option.value
+            }}</span>
           </div>
         </div>
         <p v-if="refused ?? error" class="bind-error">{{ refused ?? error }}</p>
@@ -102,7 +107,7 @@
   }
 
   .bind-swatch {
-    @apply shrink-0 w-3.5 h-3.5;
+    @apply shrink-0 w-3 h-3;
     @apply border-solid border-1 border-neutral-600 border-rd-sm;
   }
 
@@ -217,8 +222,16 @@ const colourOf = (shown?: Value) =>
     ? shown
     : undefined;
 
+const { word, matches, track, insert } = useFunctionList(() => input.value);
+
 const options = computed<Option[]>(() => {
-  if (mode.value !== "pick") return [];
+  if (mode.value === "name") return [];
+  if (mode.value === "formula")
+    return matches.value.map((name) => ({
+      key: name,
+      label: functionUsage(name),
+      run: () => insert(name),
+    }));
 
   const query = text.value.trim();
   const found: Option[] = fuzzyFilter(
@@ -263,10 +276,13 @@ const options = computed<Option[]>(() => {
   return found;
 });
 
-watch(text, reset);
+watch(text, track, { flush: "post" });
+watch([text, word], reset);
+
+const first = computed(() => (mode.value === "formula" ? -1 : 0));
 
 function reset() {
-  active.value = 0;
+  active.value = first.value;
   refused.value = null;
 }
 
@@ -286,7 +302,6 @@ async function toggle() {
   input.value?.focus({ preventScroll: true });
 }
 
-// A refused choice keeps the popover open, so its reason stays readable.
 function finish(result: ReturnType<typeof bind>) {
   if (result.ok) dismiss();
   else refused.value = result.error;
@@ -295,15 +310,17 @@ function finish(result: ReturnType<typeof bind>) {
 function submit() {
   const entry = text.value.trim();
 
-  if (mode.value === "pick") options.value[active.value]?.run();
-  else if (entry)
+  const option = options.value[active.value];
+
+  if (option) option.run();
+  else if (entry && mode.value !== "pick")
     finish(mode.value === "name" ? save(entry) : bind(text.value));
 }
 
 function move(step: number) {
   const last = options.value.length - 1;
 
-  active.value = Math.max(0, Math.min(last, active.value + step));
+  active.value = Math.max(first.value, Math.min(last, active.value + step));
   list.value?.children[active.value]?.scrollIntoView({ block: "nearest" });
 }
 

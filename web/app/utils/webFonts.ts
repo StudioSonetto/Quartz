@@ -27,8 +27,18 @@ function fontshareCssUrl(family: string): string {
   return `${base}?f[]=${fontSlug(family)}&display=swap`;
 }
 
-export const fontsInComponents = (components: readonly ComponentModel[]) =>
-  fontsIn(components);
+export const fontsInFormula = (source: string) =>
+  [...source.matchAll(/(["'])(.*?)\1/g)].map((match) => match[2]!);
+
+export const fontsInComponents = (components: readonly ComponentModel[]) => [
+  ...fontsIn(components),
+  ...components
+    .flatMap(({ data }) => [
+      ...Object.values(bindsOf(data)),
+      ...((data?.variables ?? []) as VariableDef[]).map((v) => v.expression),
+    ])
+    .flatMap(fontsInFormula),
+];
 
 export function fontWeights(family: string): [number, number][] | null {
   if (!import.meta.client || (CATALOGUE.has(family) && !served.get(family)))
