@@ -1,7 +1,7 @@
 <template>
   <LandingNavbar />
   <LandingHero>
-    <LandingProduct />
+    <LandingFeatures />
     <LandingPricing />
     <LandingRoadmap />
     <LandingFAQ />

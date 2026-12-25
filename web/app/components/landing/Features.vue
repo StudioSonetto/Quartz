@@ -1,16 +1,16 @@
 <template>
   <LandingSection
-    id="product"
-    title="Product"
-    description="Everything you need, all in one browser tab."
+    id="features"
+    title="Features"
+    description="Everything you need are all in this browser tab."
   >
-    <div class="product-grid">
+    <div class="features-grid">
       <div v-for="feature in features" :key="feature.title">
         <component
           :is="hasMedia(feature) ? 'button' : 'div'"
           :type="hasMedia(feature) ? 'button' : undefined"
           data-reveal
-          class="product-media"
+          class="feature-media"
           :aria-label="
             hasMedia(feature) ? `Enlarge: ${feature.title}` : undefined
           "
@@ -43,10 +43,10 @@
 </template>
 
 <style scoped lang="postcss">
-.product-grid {
+.features-grid {
   @apply grid md:grid-cols-2 gap-x-6 gap-y-14;
 
-  .product-media {
+  .feature-media {
     @apply block w-full aspect-video p-0 border-none;
     @apply bg-dark-500 border-rd overflow-hidden;
 
@@ -87,8 +87,9 @@ const hasMedia = (feature: Feature) => !!(feature.image || feature.video);
 
 const features: Feature[] = [
   {
-    title: "Node based editor with modern UI & UX.",
-    text: "Flexible and reusable. Empower your slides with nodes using dynamic and scriptable values and states.",
+    title: "Variables and functions.",
+    text: "Empower your slides with dynamic and scriptable values and functions.",
+    video: "/videos/product-random-colour.mp4",
   },
   {
     title: "Realtime 3D rendering.",

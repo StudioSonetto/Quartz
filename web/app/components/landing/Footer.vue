@@ -68,7 +68,7 @@ const groups: { title: string; links: Link[] }[] = [
   {
     title: "Product",
     links: [
-      { label: "Features", to: "/#product" },
+      { label: "Features", to: "/#features" },
       { label: "Pricing", to: "/#pricing" },
       { label: "Roadmap", to: "/#roadmap" },
       { label: "FAQ", to: "/#faq" },
