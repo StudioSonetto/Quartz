@@ -66,6 +66,9 @@ export function useFieldPopover(
       useEventListener(field, "keydown", onKeydown),
       useEventListener("scroll", onScroll, { capture: true, passive: true }),
       useEventListener("resize", close),
+      useResizeObserver(popover, () => {
+        if (popover.value && field.value) place(popover.value, field.value);
+      }).stop,
     ];
 
     onCleanup(() => stops.forEach((stop) => stop()));

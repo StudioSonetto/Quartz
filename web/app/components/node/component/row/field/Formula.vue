@@ -78,7 +78,7 @@
   }
 
   .formula-popover {
-    @apply fixed inset-auto max-h-64 p-1 ui-scroll;
+    @apply fixed inset-auto max-h-44 p-1 ui-scroll overscroll-contain;
     @apply bg-dark-900 border-rd border-solid border-1 border-dark-200;
 
     .formula-option {
@@ -214,15 +214,6 @@ function choose(option: Option) {
   choosing = false;
   hide();
 }
-
-watch(
-  options,
-  () => {
-    if (open.value && popover.value && field.value)
-      placeBelow(popover.value, field.value);
-  },
-  { flush: "post" },
-);
 
 function move(step: number) {
   const last = options.value.length - 1;

@@ -67,7 +67,7 @@
   }
 
   .select-list {
-    @apply fixed inset-auto w-max max-w-80 max-h-64 p-1 ui-scroll;
+    @apply fixed inset-auto w-max max-w-80 max-h-64 p-1 ui-scroll overscroll-contain;
     @apply bg-dark-900 border-rd border-solid border-1 border-dark-200;
 
     .select-option {

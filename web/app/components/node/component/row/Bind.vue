@@ -137,7 +137,7 @@
     }
 
     .bind-options {
-      @apply max-h-64 mt-1 ui-scroll;
+      @apply max-h-44 mt-1 ui-scroll overscroll-contain;
 
       .bind-option {
         @apply flex items-center gap-2 px-2 py-1.5 text-neutral-400;
