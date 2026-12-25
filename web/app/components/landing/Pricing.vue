@@ -9,6 +9,7 @@
         <h3 class="pricing-name">Basic</h3>
         <p class="pricing-price">Free</p>
         <ul class="pricing-features">
+          <li>3D: import models, position and animate them</li>
           <li>Animations, events and scripting</li>
           <li>10 decks</li>
           <li>10 MB of assets</li>
@@ -21,11 +22,12 @@
         <h3 class="pricing-name">Pro</h3>
         <p class="pricing-price">
           ${{ PRO_PRICE }}
-          <span class="pricing-period">USD / month</span>
+          <span class="pricing-period">USD / 3 months</span>
+          <span class="pricing-monthly">${{ PRO_PRICE / 3 }} a month</span>
         </p>
         <ul class="pricing-features">
           <li>Everything in Basic</li>
-          <li>Full 3D: import models, animate them, shaders</li>
+          <li>Shaders and particles</li>
           <li>Unlimited decks</li>
           <li>100 MB of assets</li>
         </ul>
@@ -67,11 +69,15 @@
       }
 
       .pricing-price {
-        @apply flex items-baseline gap-4 mt-6;
+        @apply flex flex-wrap items-baseline gap-x-4 gap-y-2 mt-6;
         @apply ui-text-7 tracking-tight;
 
         .pricing-period {
           @apply ui-text-4 leading-none tracking-normal text-light-200/60;
+        }
+
+        .pricing-monthly {
+          @apply ui-text-3 leading-none tracking-normal text-light-200/60;
         }
       }
 

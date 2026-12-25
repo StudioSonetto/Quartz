@@ -12,6 +12,7 @@ const createCommand = (def: NodeTypeDef): Command => ({
   id: `${def.type}.create`,
   title: `Add ${def.label}`,
   category: "Node",
+  paid: def.paid,
   icon: def.icon,
   when: (ctx) => canCreate(def.type, ctx.soleSelected),
   undoable: false,
@@ -69,9 +70,18 @@ export const setUnlockedModules = (names: string[] | "all") => {
 
 export const getUnlockedModules = () => unlockedModules.value;
 
-export const isModuleUnlocked = (type: string) =>
+const hasModuleOf = (id: string) =>
   unlockedModules.value === "all" ||
-  moduleUnlocked(moduleOf(type), unlockedModules.value);
+  unlockedModules.value.includes(moduleOf(id));
+
+export const isTypeUnlocked = (type: string) =>
+  !isPaid(type) || hasModuleOf(type);
+
+export const isCommandUnlocked = (command: Command) =>
+  !command.paid || hasModuleOf(command.id);
+
+export const commandHint = (command: Command) =>
+  isCommandUnlocked(command) ? formatShortcut(command.keys?.[0]) : "Pro";
 
 export const getModuleApi = <T>(moduleId: string) =>
   apis.get(moduleId) as T | undefined;

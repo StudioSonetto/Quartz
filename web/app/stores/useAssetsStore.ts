@@ -128,10 +128,10 @@ export const useAssetsStore = defineStore("assets", () => {
   function storageFull() {
     if (getUnlockedModules().length) {
       alert("Storage full. Pro includes 100 MB.");
-    } else if (
-      confirm("Storage full. Basic includes 10 MB. Upgrade to Pro for 100 MB?")
-    ) {
-      window.location.assign("/api/billing/checkout");
+    } else {
+      offerPro(
+        "Storage full. Basic includes 10 MB. Upgrade to Pro for 100 MB?",
+      );
     }
   }
 

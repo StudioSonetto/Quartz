@@ -184,7 +184,7 @@ const rows = computed<Row[]>(() => {
     key: command.id,
     title: command.title,
     icon: command.icon,
-    hint: formatShortcut(command.keys?.[0]),
+    hint: commandHint(command),
     category: command.category,
     enabled,
     invoke: () => {

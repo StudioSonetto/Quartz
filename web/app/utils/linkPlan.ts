@@ -1,11 +1,7 @@
-// What a node contributes to a link decision: its type, plus the state peers
-// must hold in common — name and component data, never children or position
-// in the tree.
 export interface LinkCandidate {
   id: string;
   type: string;
   name: string;
-  // Not synced state; here only to enforce one peer per slide.
   slides: string;
   data: Record<string, Record<string, any>>;
 }
@@ -20,8 +16,13 @@ function sameState(a: LinkCandidate, b: LinkCandidate): boolean {
   return a.name === b.name && deepEqual(a.data, b.data);
 }
 
-// Decide what committing `key` on `selection` should do. Judges the whole
-// prospective group: a multi-selection can be divergent with no peers at all.
+export const lockedApart = (group: LinkCandidate[]): string[] =>
+  [...new Set(group.flatMap((c) => Object.keys(c.data)))].filter(
+    (type) =>
+      !isTypeUnlocked(type) &&
+      !group.every((c) => deepEqual(c.data[type], group[0]!.data[type])),
+  );
+
 export function planLink(
   selection: LinkCandidate[],
   peers: LinkCandidate[],
@@ -40,8 +41,6 @@ export function planLink(
     };
   }
 
-  // Peers converge on `core.transform`, so two on one slide would sit on top of
-  // each other and drag as one. Paste guards this too, by clearing the key.
   const bySlides = new Set<string>();
   for (const c of group) {
     if (bySlides.has(c.slides)) {

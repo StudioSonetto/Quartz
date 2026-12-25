@@ -3,9 +3,18 @@ import type { H3Event } from "h3";
 import { db } from "~~/server/db";
 import { slides } from "~~/server/db/schema";
 
-export async function deleteSlide(event: H3Event, deck: string, id: string) {
+export async function deleteSlide(
+  event: H3Event,
+  deck: string,
+  id: string,
+  userId: string,
+) {
+  const locked = await lockedTypesIn(userId, paidTypes());
+
   await db.transaction(async (tx) => {
     await touchDeck(tx, deck);
+
+    const settlePaid = await trackPaid(tx, [deck], locked);
 
     const [total] = await tx
       .select({ value: count() })
@@ -30,6 +39,8 @@ export async function deleteSlide(event: H3Event, deck: string, id: string) {
       .update(slides)
       .set({ index: sql`${slides.index} - 1` })
       .where(and(eq(slides.deck, deck), gt(slides.index, gone.index)));
+
+    await settlePaid();
   });
 
   await removeSnapshots(event, [`${deck}/${id}.png`]);

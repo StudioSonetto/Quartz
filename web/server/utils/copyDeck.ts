@@ -45,7 +45,10 @@ export async function copyDeck(
         lapidarist: owner,
         title: source.title,
         template: source.id,
-        module_allowance: paidCounts(sourceNodes.map((n) => n.type)),
+        module_allowance: paidCounts(
+          sourceNodes.map((n) => n.type),
+          sourceComponents.map((c) => c.type),
+        ),
         ...fields,
       })
       .returning()

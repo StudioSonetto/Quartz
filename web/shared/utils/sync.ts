@@ -15,6 +15,10 @@ export function unsyncedOf(node: SyncTarget): string[] {
   return node.unsynced ?? (node.path === ROOT_PATH ? ROOT_UNSYNCED : []);
 }
 
+export const withUnsynced = (node: SyncTarget, channels: string[]) => [
+  ...new Set([...unsyncedOf(node), ...channels]),
+];
+
 export function syncs(node: SyncTarget, channel: SyncChannel): boolean {
   return !unsyncedOf(node).includes(channel);
 }

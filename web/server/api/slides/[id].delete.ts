@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
 
   const { deck } = await requireSlideOwner(id, user.id);
 
-  await deleteSlide(event, deck, id);
+  await deleteSlide(event, deck, id, user.id);
 
   setResponseStatus(event, 204);
 });

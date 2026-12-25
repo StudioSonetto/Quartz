@@ -93,7 +93,15 @@ export default defineEventHandler(async (event) => {
   ];
   const foreignNodeIds = componentNodeIds.filter((id) => !upsertIds.has(id));
 
-  const [ownedSlides, ownedNodes, lockedModules] = await Promise.all([
+  const changesPaid =
+    nodesToDelete.length > 0 ||
+    componentsToDelete.some((component) => isPaid(component.type)) ||
+    nodesToUpsert.some((node) => isPaid(node.type)) ||
+    componentsToUpsert.some((component) => isPaid(component.type));
+  const mayChangePaid =
+    changesPaid || nodesToUpsert.some((node) => node.reference);
+
+  const [ownedSlides, ownedNodes, lockedTypes] = await Promise.all([
     slideIds.length
       ? db
           .select({ id: slides.id, deck: slides.deck })
@@ -116,10 +124,7 @@ export default defineEventHandler(async (event) => {
             ),
           )
       : [],
-    lockedModulesIn(
-      user.id,
-      nodesToUpsert.map((node) => node.type),
-    ),
+    mayChangePaid ? lockedTypesIn(user.id, paidTypes()) : [],
   ]);
 
   if (
@@ -157,6 +162,12 @@ export default defineEventHandler(async (event) => {
       keyedUpserts.map((node) => node.id).filter((id) => !storedNodes.has(id)),
     );
 
+    const settlePaid = await trackPaid(
+      tx,
+      deckIds,
+      changesPaid || created.size ? lockedTypes : [],
+    );
+
     const renamed = keyedUpserts.filter(
       (node) => storedNodes.get(node.id)?.name !== node.name,
     );
@@ -190,9 +201,6 @@ export default defineEventHandler(async (event) => {
       if (written.length !== batch.length)
         throw createError({ statusCode: 403 });
     }
-
-    if (lockedModules.length)
-      await requireAllowance(tx, deckIds, lockedModules);
 
     for (const node of nodesToDelete) {
       await tx
@@ -252,5 +260,7 @@ export default defineEventHandler(async (event) => {
           and(inArray(components.node, [...ids]), eq(components.type, type)),
         );
     }
+
+    await settlePaid();
   });
 });

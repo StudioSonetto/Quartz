@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { planLink, type LinkCandidate } from "~/utils/linkPlan";
+import { lockedApart, planLink, type LinkCandidate } from "~/utils/linkPlan";
+import {
+  registerModule,
+  setUnlockedModules,
+  __resetRegistry,
+} from "~/modules/registry";
 
 const node = (
   id: string,
@@ -41,4 +46,23 @@ describe("planLink", () => {
     const peer = node("b", { slides: "slide-1" });
     expect(planLink([a], [peer], "footer").kind).toBe("reject");
   });
+});
+
+it("finds the locked types linked nodes do not share", () => {
+  registerModule({
+    id: "paid",
+    nodeTypes: [],
+    componentTypes: [{ type: "paid.fx", paid: true } as any],
+  });
+  setUnlockedModules([]);
+
+  const plain = node("a");
+  const fx = (v: number) =>
+    node("b", { data: { ...plain.data, "paid.fx": { v } } });
+  const fancy = fx(1);
+
+  expect(lockedApart([plain, fancy])).toEqual(["paid.fx"]);
+  expect(lockedApart([fancy, fx(2)])).toEqual(["paid.fx"]);
+  expect(lockedApart([fancy, fancy])).toEqual([]);
+  __resetRegistry();
 });

@@ -4,7 +4,7 @@ title: "Terms of Service"
 
 # Terms of Service
 
-Last updated: 16 September 2026
+Last updated: 25 December 2026
 
 These terms are an agreement between you and Sonetto ("we", "us") for using Quartz at quartz.graphics (the "Service"). By creating an account or using the Service, you agree to them. If you don't agree, don't use the Service.
 
@@ -41,7 +41,7 @@ We may remove content or suspend accounts that break these rules.
 
 The Basic plan is free and has the limits shown on our pricing page. We may change those limits, and we will give notice before a change reduces what you already have.
 
-Paid plans are billed in advance, monthly, through our payment provider, which acts as the seller of record and handles tax and invoices. Your plan renews until you cancel. Cancelling stops the next renewal; you keep paid features until the end of the period you paid for.
+Paid plans are billed in advance, every three months, through our payment provider, which acts as the seller of record and handles tax and invoices. Your plan renews until you cancel. Cancelling stops the next renewal; you keep paid features until the end of the period you paid for.
 
 Payments are not refunded for partial periods, except where the law requires it.
 

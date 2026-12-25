@@ -24,13 +24,13 @@ export const useClipboardStore = defineStore("clipboard", () => {
     const flat = stripTree(deck.currentFlat());
     const slideComps = toRaw(deck.currentComponents ?? []);
     const clones = roots.map((r) => {
-      const clone = withoutLockedModules(
-        cloneSubtree(flat, slideComps, r.id, { offset: CLONE_OFFSET }),
-      );
+      const clone = cloneSubtree(flat, slideComps, r.id, {
+        offset: CLONE_OFFSET,
+      });
 
       for (const n of clone.nodes) n.reference = null;
 
-      return { ...clone, at: parentPath(r.path) };
+      return { ...withoutLockedTypes(clone), at: parentPath(r.path) };
     });
 
     deck.selectNodes(deck.insertClones(clones));
@@ -95,8 +95,11 @@ export const useClipboardStore = defineStore("clipboard", () => {
     const sameDeck = deck.slides.some(
       (s) => s.id === nodeClipboard.value![0]!.nodes[0]?.slides,
     );
-    const strip =
-      cutPending && sameDeck ? <T>(e: T) => e : withoutLockedModules;
+    // Undoing the cut brings the original back, so this would be a copy.
+    const moving =
+      cutPending &&
+      sameDeck &&
+      !nodeClipboard.value.some((e) => deck.nodeIndex.has(e.rootId));
 
     for (const entry of nodeClipboard.value) {
       const source = entry.nodes.find((n) => n.id === entry.rootId);
@@ -120,25 +123,28 @@ export const useClipboardStore = defineStore("clipboard", () => {
       const steps = pasteSlots.get(slotKey) ?? (detach ? 1 : 0);
       pasteSlots.set(slotKey, steps + 1);
 
-      const src = detach ? entry : deck.withLivePeers(entry);
-
-      const clone = strip(
-        cloneSubtree(src.nodes, src.components, entry.rootId, {
-          offset: detach
-            ? { x: CLONE_OFFSET.x * steps, y: CLONE_OFFSET.y * steps }
-            : undefined,
-        }),
+      const src = withoutLockedTypes(
+        detach
+          ? {
+              ...entry,
+              nodes: entry.nodes.map((n) => ({ ...n, reference: null })),
+            }
+          : deck.withLivePeers(entry),
+        moving ? entry : undefined,
       );
 
-      for (const n of clone.nodes) {
-        if (detach) n.reference = null;
-        taken.add(n.reference);
-      }
+      const clone = cloneSubtree(src.nodes, src.components, entry.rootId, {
+        offset: detach
+          ? { x: CLONE_OFFSET.x * steps, y: CLONE_OFFSET.y * steps }
+          : undefined,
+      });
+
+      for (const n of clone.nodes) taken.add(n.reference);
 
       clones.push({ ...clone, at: destPath });
     }
 
-    cutPending = false;
+    if (clones.length) cutPending = false;
 
     deck.selectNodes(deck.insertClones(clones));
 
@@ -217,23 +223,23 @@ export const useClipboardStore = defineStore("clipboard", () => {
       copied.assets,
     );
 
-    const clone = withoutLockedModules(
-      cloneSubtree(copied.nodes, copied.components, root.id, {
-        newSlides: id,
-      }),
-    );
+    const clone = cloneSubtree(copied.nodes, copied.components, root.id, {
+      newSlides: id,
+    });
 
     // Roots are linked deck-wide, so the source's background would
     // overwrite the target deck's.
-    const { nodes, components } = deck.withLivePeers({
-      ...clone,
-      components: clone.components.map((c) => ({
-        ...c,
-        data: JSON.parse(JSON.stringify(c.data), (_, v) =>
-          typeof v === "string" ? (renamed.get(v) ?? v) : v,
-        ),
-      })),
-    });
+    const { nodes, components } = withoutLockedTypes(
+      deck.withLivePeers({
+        ...clone,
+        components: clone.components.map((c) => ({
+          ...c,
+          data: JSON.parse(JSON.stringify(c.data), (_, v) =>
+            typeof v === "string" ? (renamed.get(v) ?? v) : v,
+          ),
+        })),
+      }),
+    );
 
     const order = deck.slides.map((s) => s.id);
 

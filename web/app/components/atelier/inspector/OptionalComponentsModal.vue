@@ -9,6 +9,7 @@
       >
         <div :class="def.icon"></div>
         {{ label(def.type) }}
+        <span v-if="!isTypeUnlocked(def.type)" class="option-pro">Pro</span>
       </UIButton>
     </div>
   </Modal>
@@ -17,6 +18,10 @@
 <style scoped lang="postcss">
 .options {
   @apply flex flex-col gap-1;
+
+  .option-pro {
+    @apply ml-auto opacity-60;
+  }
 }
 </style>
 
@@ -31,9 +36,11 @@ const modal = ref<{ open: () => void; close: () => void }>();
 const label = (type: ComponentType) => type.split(".").at(-1) ?? type;
 
 function add(type: ComponentType) {
-  for (const node of selectedNodes.value) deck.addComponent(node.id, type);
-
   modal.value?.close();
+
+  if (!isTypeUnlocked(type)) return offerPro();
+
+  for (const node of selectedNodes.value) deck.addComponent(node.id, type);
 }
 
 defineExpose({ open: () => modal.value?.open() });

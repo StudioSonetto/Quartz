@@ -119,8 +119,21 @@ function peersFor(key: string, excluding: Set<string>): LinkCandidate[] {
   return out;
 }
 
-function applyKey(ids: string[], key: string) {
+function applyKey(ids: string[], key: string, peers: LinkCandidate[]) {
   for (const id of ids) updateNode(id, { reference: key || null });
+
+  if (!key) return;
+
+  const group = [...ids.flatMap((id) => candidate(id) ?? []), ...peers];
+  const apart = lockedApart(group);
+
+  if (!apart.length) return;
+
+  for (const { id } of group) {
+    const node = deck.getNodeAsTree(id);
+
+    if (node) updateNode(id, { unsynced: withUnsynced(node, apart) });
+  }
 }
 
 function converge(sourceId: string) {
@@ -159,7 +172,7 @@ function commitReference(value: string) {
   }
 
   if (plan.kind === "clear" || plan.kind === "link") {
-    applyKey(ids, key);
+    applyKey(ids, key, peers);
 
     return;
   }
@@ -175,7 +188,7 @@ function resolveLink(choice: "adopt" | "push" | "cancel") {
 
   if (choice === "cancel") return;
 
-  applyKey(request.ids, request.key);
+  applyKey(request.ids, request.key, request.peers);
 
   if (choice === "push") {
     const anchor = request.ids.find((id) => id === deck.anchorId);

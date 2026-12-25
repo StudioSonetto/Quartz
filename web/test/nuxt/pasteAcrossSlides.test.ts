@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { setActivePinia, createPinia } from "pinia";
 import { useDeckStore } from "~/stores/useDeckStore";
-import { registerModule, __resetRegistry } from "~/modules/registry";
+import {
+  registerModule,
+  setUnlockedModules,
+  __resetRegistry,
+} from "~/modules/registry";
 
 const hoisted = vi.hoisted(() => {
   const calls: Array<{ url: string; body: any; resolve: (v: any) => void }> =
@@ -77,6 +81,17 @@ function seed() {
   return store;
 }
 
+function lockPaidFx() {
+  registerModule({
+    id: "paid",
+    nodeTypes: [],
+    componentTypes: [
+      { type: "paid.fx", paid: true, defaultData: () => ({}) } as any,
+    ],
+  });
+  setUnlockedModules([]);
+}
+
 describe("paste across slides", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -109,6 +124,66 @@ describe("paste across slides", () => {
     expect(pasted.reference).toBe("footer");
     const comp = store.getComponent(pasted.id, "core.transform")!;
     expect(comp.data.position).toEqual({ x: 10, y: 20 });
+  });
+
+  it("drops a locked component from a linked copy and stops syncing it", () => {
+    lockPaidFx();
+
+    const store = seed();
+    store.components.get(SLIDE_A)!.push({
+      node: N,
+      type: "paid.fx",
+      data: {},
+    } as any);
+    store.selectedNodeIds = [N];
+    useClipboardStore().copySelection();
+
+    store.currentSlidesIndex = 1;
+    store.selectedNodeIds = [ROOT_B];
+    useClipboardStore().paste();
+
+    const pasted = store.currentFlat().find((n: any) => n.id !== ROOT_B)!;
+    expect(pasted.reference).toBe("footer");
+    expect(pasted.unsynced).toContain("paid.fx");
+    expect(store.getComponent(pasted.id, "paid.fx" as any)).toBeFalsy();
+    expect(store.getComponent(pasted.id, "core.transform")).toBeTruthy();
+  });
+
+  it("cutting keeps a node's own locked component but takes none from a peer", () => {
+    lockPaidFx();
+
+    const SLIDE_C = "slide-c";
+    const M = "22222222-2222-2222-2222-222222222222";
+    const fx = (node: string) => ({ node, type: "paid.fx", data: {} }) as any;
+    const cutTo = (holder: string) => {
+      const store = seed();
+      store.slides.push({ id: SLIDE_C } as any);
+      store.trees.set(
+        SLIDE_C,
+        buildTree([
+          mk("root-c", SLIDE_C, ROOT_PATH, 0, "core.group"),
+          mk(M, SLIDE_C, childPath(ROOT_PATH, M), 0, "core.text", "footer"),
+        ] as any),
+      );
+      store.components.set(SLIDE_C, [transform(M, 0, 0)] as any);
+      store.components.get(holder === N ? SLIDE_A : SLIDE_C)!.push(fx(holder));
+      store.selectedNodeIds = [N];
+      useClipboardStore().cutSelection();
+      store.currentSlidesIndex = 1;
+      store.selectedNodeIds = [ROOT_B];
+      useClipboardStore().paste();
+
+      const pasted = store.currentFlat().find((n: any) => n.id !== ROOT_B)!;
+
+      return {
+        unsynced: pasted.unsynced ?? [],
+        kept: !!store.getComponent(pasted.id, "paid.fx" as any),
+      };
+    };
+
+    expect(cutTo(M)).toEqual({ unsynced: ["paid.fx"], kept: false });
+    setActivePinia(createPinia());
+    expect(cutTo(N).kept).toBe(true);
   });
 
   it("steps a repeat paste off the copy already on that slide", () => {

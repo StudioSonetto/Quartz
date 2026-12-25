@@ -23,7 +23,7 @@ Quartz is a fast and modern slides editor for presentations that move, with feat
 - **Linked nodes**: edit once, update on every slide
 - **Present in Discord**: everyone in the voice channel follows your slides live
 - **Media**: images, GIFs and video
-- **3D scenes** (Pro): models, cameras and shaders inside your slides
+- **3D scenes**: models and cameras inside your slides, plus shaders and particles with Pro
 
 ## Open core
 

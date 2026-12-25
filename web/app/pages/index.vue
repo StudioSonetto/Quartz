@@ -107,7 +107,7 @@ useHead({
                   priceCurrency: "USD",
                   referenceQuantity: {
                     "@type": "QuantitativeValue",
-                    value: 1,
+                    value: 3,
                     unitCode: "MON",
                   },
                 },

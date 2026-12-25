@@ -166,9 +166,9 @@ async function saveFields(
 }
 
 async function lockedTypes(userId: string, types: string[], tx?: Tx) {
-  const locked = await lockedModulesIn(userId, types, tx);
+  const locked = await lockedTypesIn(userId, types, tx);
 
-  return (type: NodeType) => locked.includes(moduleOf(type));
+  return (type: NodeType) => locked.includes(type);
 }
 
 const typesOf = (deckNodes: NodeModel[]) => [
@@ -896,7 +896,7 @@ export function buildServer(event: H3Event, userId: string) {
         }
 
         try {
-          await deleteSlide(event, deck, id);
+          await deleteSlide(event, deck, id, userId);
           removed++;
         } catch (error) {
           if (errorCode(error) !== "last-slide") throw error;

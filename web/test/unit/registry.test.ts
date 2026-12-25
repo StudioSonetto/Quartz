@@ -72,11 +72,22 @@ describe("registry", () => {
 describe("unlocked modules", () => {
   beforeEach(__resetRegistry);
 
-  it("treats a node of a locked module as locked", () => {
+  it("locks only the paid types of a locked module", () => {
+    registerModule({
+      id: "paid",
+      nodeTypes: [node("paid.object"), { ...node("paid.effect"), paid: true }],
+      componentTypes: [],
+    });
+    const placed = (type: string) => ({
+      ...node(type),
+      locked: false,
+      path: "root.a",
+    });
+
     setUnlockedModules([]);
-    const node = { type: "paid.canvas", locked: false, path: "root.a" } as any;
-    expect(isNodeLocked(node)).toBe(true);
+    expect(isNodeLocked(placed("paid.object"))).toBe(false);
+    expect(isNodeLocked(placed("paid.effect"))).toBe(true);
     setUnlockedModules(["paid"]);
-    expect(isNodeLocked(node)).toBe(false);
+    expect(isNodeLocked(placed("paid.effect"))).toBe(false);
   });
 });

@@ -415,8 +415,7 @@ export const useDeckStore = defineStore("deck", () => {
     if (err.data?.data?.code === "storage-full")
       return useAssetsStore().storageFull();
 
-    if (confirm("Basic includes 10 decks. Upgrade to Pro for unlimited?"))
-      window.location.assign("/api/billing/checkout");
+    offerPro("Basic includes 10 decks. Upgrade to Pro for unlimited?");
   }
 
   async function insertNewDeck() {
@@ -994,10 +993,7 @@ export const useDeckStore = defineStore("deck", () => {
       size?: { width: number; height: number };
     } = {},
   ) {
-    if (!isModuleUnlocked(type)) {
-      window.location.assign("/api/billing/checkout");
-      return;
-    }
+    if (!isTypeUnlocked(type)) return offerPro();
 
     if (!currentSlides.value) return;
 
@@ -1234,7 +1230,7 @@ export const useDeckStore = defineStore("deck", () => {
   ) {
     const located = locateNode(id);
 
-    if (!located || !isModuleUnlocked(located.node.type)) return;
+    if (!located || !isTypeUnlocked(located.node.type)) return;
 
     const target = located.node;
 
@@ -1544,7 +1540,7 @@ export const useDeckStore = defineStore("deck", () => {
     located = locateNode(component.node),
     whole = false,
   ) {
-    if (isNodeLocked(located?.node)) return;
+    if (isNodeLocked(located?.node) || !isTypeUnlocked(component.type)) return;
 
     const { node, type } = component;
     const own = (type: ComponentType) =>
@@ -1621,7 +1617,9 @@ export const useDeckStore = defineStore("deck", () => {
     component: ComponentModel,
     located = locateNode(component.node),
   ) {
-    if (!isNodeLocked(located?.node)) writeStored(component, located);
+    if (isNodeLocked(located?.node) || !isTypeUnlocked(component.type)) return;
+
+    writeStored(component, located);
   }
 
   function writeStored(component: ComponentModel, located: Located | null) {

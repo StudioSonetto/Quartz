@@ -87,7 +87,7 @@ const items = [
   },
   {
     q: "What does subscribing the Pro plan gives?",
-    a: "Currently only 3D features such as importing objects, animating them, and shader support. Animation is included in the Free/Basic plan.",
+    a: "Shaders, particles, unlimited decks and 100 MB of assets. Importing 3D models, positioning them and animating them is free.",
   },
   {
     q: "Can I animate my slides?",
@@ -99,7 +99,7 @@ const items = [
   },
   {
     q: "What if my Pro plan expires afterwards?",
-    a: "No worries at all, Pro plan related nodes are still available for presentations, but you can't add edit them.",
+    a: "Your decks keep working, including their shaders and particles. You can still edit everything else, but you can't add or change those effects.",
   },
 ];
 

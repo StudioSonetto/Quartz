@@ -6,12 +6,7 @@ export function openCommandMenu(event: MouseEvent, menu: CommandMenu) {
   const items: ContextMenuItem[] = [];
 
   const commands = allCommands()
-    .filter(
-      (c) =>
-        c.menu?.[menu] !== undefined &&
-        isModuleUnlocked(c.id) &&
-        (!c.when || c.when(ctx)),
-    )
+    .filter((c) => c.menu?.[menu] !== undefined && (!c.when || c.when(ctx)))
     .sort((a, b) => a.menu![menu]! - b.menu![menu]!);
 
   for (const command of commands) {
@@ -19,7 +14,7 @@ export function openCommandMenu(event: MouseEvent, menu: CommandMenu) {
       id: command.id,
       label: command.title,
       icon: command.icon,
-      shortcut: formatShortcut(command.keys?.[0]),
+      shortcut: commandHint(command),
       danger: command.danger,
       action: () => run(command.id),
     };

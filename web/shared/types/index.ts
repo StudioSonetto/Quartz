@@ -83,6 +83,7 @@ export interface NodeRenderer {
 
 export interface ComponentTypeData {
   type: ComponentType;
+  paid?: true;
   defaultData: () => Record<string, any>;
   optional?: boolean;
   only?: NodeType[];
@@ -176,6 +177,7 @@ export interface NavigateGesture {
 export interface NodeTypeData {
   type: NodeType;
   label: string;
+  paid?: true;
   accepts: NodeType[];
   parents?: NodeType[];
   defaultComponents: DefaultComponent[];
@@ -215,6 +217,7 @@ export interface Command {
   keys?: readonly string[];
   title: string;
   category: string;
+  paid?: true;
   icon?: string;
   danger?: boolean;
   menu?: Partial<Record<CommandMenu, number>>;

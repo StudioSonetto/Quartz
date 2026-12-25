@@ -15,12 +15,22 @@
       <div ref="panels">
         <template v-for="{ type, def } in typePanels" :key="type">
           <Component
-            v-if="def"
+            v-if="def && isTypeUnlocked(type)"
             :is="def.inspector"
             :components="componentsByType.get(type) ?? []"
             :nodes="selectedNodes"
             :icon="def.icon"
           />
+          <NodeComponent
+            v-else-if="def"
+            :name="type.split('.').at(-1)!"
+            :icon="def.icon"
+            :components="componentsByType.get(type) ?? []"
+          >
+            <p class="pro-locked">
+              Part of Pro. Right-click the header to remove.
+            </p>
+          </NodeComponent>
           <div v-else class="unavailable">
             Unavailable component: {{ type }}
           </div>
@@ -53,6 +63,10 @@
     @apply pointer-events-auto cursor-not-allowed;
   }
 
+  .pro-locked {
+    @apply ui-text-3 opacity-60;
+  }
+
   .unavailable {
     @apply p-6 ui-text-3 opacity-60 italic;
   }
@@ -81,7 +95,7 @@ const lockedSelection = computed(
 );
 
 const proRequired = computed(() =>
-  selectedNodes.value.some((n) => !isModuleUnlocked(n.type)),
+  selectedNodes.value.some((n) => !isTypeUnlocked(n.type)),
 );
 
 const sameType = computed(
