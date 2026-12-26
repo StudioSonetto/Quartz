@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "~~/server/db";
 import { decks } from "~~/server/db/schema";
-import type { ComponentRow } from "~~/server/utils/peers";
 
 const owned = (tx: Pick<Tx, "select">, userId: string, deck: string) =>
   tx
@@ -37,8 +36,6 @@ export async function lockAndLoad(tx: Tx, userId: string, deck: string) {
 
 export async function loadForEdit(tx: Tx, userId: string, deck: string) {
   const loaded = await lockAndLoad(tx, userId, deck);
-  const relocated: ComponentRow[] = [];
-  const rows = normaliseComponents(loaded.nodes, loaded.rows, relocated);
 
-  return { ...loaded, rows, relocated };
+  return { ...loaded, rows: normaliseComponents(loaded.nodes, loaded.rows) };
 }

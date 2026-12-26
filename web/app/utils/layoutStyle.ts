@@ -8,12 +8,6 @@ export type Background =
 const NONE: Background = { type: "none" };
 
 export function coerceBackground(background: unknown): Background {
-  if (typeof background === "string") {
-    return background === "" || background === "transparent"
-      ? NONE
-      : { type: "colour", value: background };
-  }
-
   if (background && typeof background === "object") {
     const bg = background as Record<string, any>;
 

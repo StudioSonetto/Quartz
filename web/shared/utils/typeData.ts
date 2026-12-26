@@ -70,7 +70,3 @@ export function effectiveDefaults(
   const override = typeof entry === "string" || !entry ? {} : entry.data;
   return deepMerge(base, override);
 }
-
-export function migrated(type: ComponentType, data: Record<string, any>) {
-  return componentData(type)?.migrate?.(data) ?? data;
-}

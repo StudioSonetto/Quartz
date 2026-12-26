@@ -3,23 +3,7 @@ import { backgroundStyle, coerceBackground } from "~/utils/layoutStyle";
 
 const resolve = (name: string) => `http://x/${name}`;
 
-// Legacy stored shapes the current editor can no longer produce.
 describe("coerceBackground", () => {
-  it("maps the legacy 'transparent' string to none", () => {
-    expect(coerceBackground("transparent")).toEqual({ type: "none" });
-  });
-
-  it("maps an empty string to none", () => {
-    expect(coerceBackground("")).toEqual({ type: "none" });
-  });
-
-  it("maps any other legacy string to a colour", () => {
-    expect(coerceBackground("#ff0000")).toEqual({
-      type: "colour",
-      value: "#ff0000",
-    });
-  });
-
   it("maps undefined and null to none", () => {
     expect(coerceBackground(undefined)).toEqual({ type: "none" });
     expect(coerceBackground(null)).toEqual({ type: "none" });

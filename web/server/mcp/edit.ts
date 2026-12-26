@@ -167,30 +167,6 @@ export const movesRoot = (
     Array.isArray(patch.tracks) &&
     patch.tracks.some((track) => track?.type === "core.transform"));
 
-// Linked copies receive the edited node's `settled`, so they convert with it.
-export function convertedFor(
-  write: ComponentRow[],
-  nodes: NodeModel[],
-  relocated: ComponentRow[],
-) {
-  const written = new Set(write.map((row) => row.node));
-  const references = new Set(
-    nodes.flatMap(({ id, reference }) =>
-      written.has(id) && reference ? [reference] : [],
-    ),
-  );
-  const touched = new Set(
-    nodes
-      .filter(
-        ({ id, reference }) =>
-          written.has(id) || (!!reference && references.has(reference)),
-      )
-      .map((node) => node.id),
-  );
-
-  return relocated.filter((row) => touched.has(row.node));
-}
-
 export function planFields(
   nodes: NodeModel[],
   rows: ComponentRow[],

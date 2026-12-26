@@ -144,7 +144,6 @@ describe("editing an animated node", () => {
         node: "n",
         type: "core.base",
         data: {
-          settled: true,
           states: { big: { overrides: { "core.transform": { scale: 2 } } } },
         },
       } as any);

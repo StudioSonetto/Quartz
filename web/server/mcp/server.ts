@@ -14,7 +14,6 @@ import { outline, planText } from "./deckText";
 import {
   aiDeck,
   asEdits,
-  convertedFor,
   editedFields,
   merged,
   planFields,
@@ -108,7 +107,6 @@ async function writeFields(
   edits: Edit[],
   write: ComponentRow[],
   cleared: string[],
-  converted: ComponentRow[] = [],
 ) {
   const written = new Set(write.map((row) => componentKey(row.node, row.type)));
   const roots = new Set(
@@ -131,11 +129,9 @@ async function writeFields(
 
   const peers = await lookupPeers(
     tx,
-    [...converted, ...write].map((row) => row.node),
+    write.map((row) => row.node),
   );
 
-  // Apart, or a copy's converted row would keep the edit from reaching it.
-  await writeWithPeers(tx, converted, peers);
   await writeWithPeers(tx, write, peers);
 
   if (!cleared.length) return;
@@ -159,9 +155,7 @@ async function saveFields(
 ) {
   if (!write.length) return;
 
-  const converted = convertedFor(write, loaded.nodes, loaded.relocated);
-
-  await writeFields(tx, loaded.nodes, edits, write, cleared, converted);
+  await writeFields(tx, loaded.nodes, edits, write, cleared);
   await touchDeck(tx, loaded.deck.id);
 }
 

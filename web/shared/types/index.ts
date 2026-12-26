@@ -87,7 +87,6 @@ export interface ComponentTypeData {
   defaultData: () => Record<string, any>;
   optional?: boolean;
   only?: NodeType[];
-  migrate?: (data: Record<string, any>) => Record<string, any>;
   // Fields auto-key never animates.
   unkeyed?: string[];
   kinds?: string[];

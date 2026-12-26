@@ -31,7 +31,7 @@ describe("states from Claude", () => {
 
   const load = (written: ComponentRow[] = []) =>
     normaliseComponents(nodes, [
-      row("card", "core.animation", { tracks: [track], settled: true }),
+      row("card", "core.animation", { tracks: [track] }),
       row("copy", "core.event", { handlers: [handler] }),
       ...written,
     ]);

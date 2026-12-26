@@ -529,7 +529,6 @@ export const useDeckStore = defineStore("deck", () => {
     openedDeck.value = id;
     visitor.value = false;
     setSlides([], false);
-    converted = [];
     currentSlideId.value = null;
     selectedNodeIds.value = [];
     anchorId.value = null;
@@ -809,30 +808,13 @@ export const useDeckStore = defineStore("deck", () => {
     reorderSlides().catch(() => {});
   }
 
-  let loads = 0;
-  let converted: ComponentModel[] = [];
-
-  async function loadSlides(ids: string[]) {
-    loads++;
-
-    try {
-      await loadRows(ids);
-    } finally {
-      if (!--loads) {
-        for (const c of converted) sync.enqueueComponent(c.node, c.type);
-
-        converted = [];
-      }
-    }
-  }
-
   async function fetchAllNodes(index = currentSlidesIndex.value) {
     const slide = slides.value[index];
 
     if (slide) await loadSlides([slide.id]);
   }
 
-  async function loadRows(ids: string[]) {
+  async function loadSlides(ids: string[]) {
     await Promise.all(ids.map((id) => pendingCreates.get(id)?.catch(() => {})));
 
     const wanted = slides.value.filter((s) => ids.includes(s.id));
@@ -847,7 +829,7 @@ export const useDeckStore = defineStore("deck", () => {
       (s) => ids.includes(s.id) && !trees.value.get(s.id)?.id,
     );
 
-    converted.push(...storeSlides(missing, nodes, rows));
+    storeSlides(missing, nodes, rows);
   }
 
   function storeSlides(
@@ -858,25 +840,21 @@ export const useDeckStore = defineStore("deck", () => {
     const nodesBySlide = Map.groupBy(nodes, (n) => n.slides);
     const rowsBySlide = Map.groupBy(rows, (row) => row.slide);
 
-    return stored.flatMap(({ id }) =>
+    for (const { id } of stored)
       storeSlide(
         id,
         nodesBySlide.get(id) ?? [],
         rowsBySlide.get(id)?.map(({ slide: _, ...row }) => row) ?? [],
-      ),
-    );
+      );
   }
 
   function storeSlide(id: string, data: NodeModel[], raw: ComponentModel[]) {
-    const relocated: ComponentModel[] = [];
-    const slideComponents = normaliseComponents(data, raw, relocated);
+    const slideComponents = normaliseComponents(data, raw);
 
     components.value.set(id, slideComponents);
     trees.value.set(id, buildTree(data));
 
     ensureFonts(fontsInComponents(slideComponents));
-
-    return relocated;
   }
 
   async function loadPublicDeck(id: string, pass?: string) {

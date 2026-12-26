@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ComponentRow } from "~~/server/utils/peers";
-import { convertedFor, planFields } from "~~/server/mcp/edit";
+import { planFields } from "~~/server/mcp/edit";
 import { linkedRootMode, planTree } from "~~/server/mcp/build";
 import { withPeers } from "~~/server/mcp/derived";
 import { readTree } from "~~/server/mcp/read";
@@ -69,94 +69,6 @@ describe("planFields", () => {
         { node: "a", component: "core.typography", patch: { content: "x" } },
       ]).skipped[0]!.reason,
     ).toBe("core.typography.content: bound to a variable");
-  });
-
-  it("writes an animated field's finished look, converting the node once", () => {
-    const fades = [
-      ...rows,
-      row("a", "core.transform", { opacity: 0 }),
-      row("a", "core.animation", {
-        tracks: [
-          {
-            type: "core.transform",
-            path: ["opacity"],
-            keys: [
-              { t: 0, value: 0 },
-              { t: 400, value: 1 },
-            ],
-          },
-          {
-            type: "core.typography",
-            path: ["size"],
-            keys: [{ t: 0, value: 30 }],
-          },
-        ],
-        stateKeys: [],
-      }),
-    ];
-    const relocated: ComponentRow[] = [];
-    const { write, skipped } = planFields(
-      nodes,
-      normaliseComponents(nodes, fades, relocated),
-      [{ node: "a", component: "core.typography", patch: { size: 40 } }],
-    );
-    const saved = [
-      ...convertedFor(write, nodes, relocated).filter(
-        (r) => r.type !== "core.typography",
-      ),
-      ...write,
-    ];
-    const of = (type: string) => saved.filter((r) => r.type === type);
-
-    expect(skipped).toEqual([]);
-    expect(of("core.typography").map((r) => r.data.size)).toEqual([40]);
-    expect(of("core.transform").map((r) => r.data.opacity)).toEqual([1]);
-
-    const again: ComponentRow[] = [];
-    const next = normaliseComponents(nodes, saved, again);
-
-    expect(again).toEqual([]);
-    expect(
-      next.find((r) => r.node === "a" && r.type === "core.typography")!.data
-        .size,
-    ).toBe(40);
-  });
-
-  it("converts every linked copy along with the edited one", () => {
-    const copy = { reference: "title", unsynced: ["core.transform"] };
-    const linked = [
-      node("a", copy),
-      node("b", { ...copy, slides: "s2" }),
-      node("other"),
-    ];
-    const keys = [
-      { t: 0, value: 0 },
-      { t: 400, value: 1 },
-    ];
-    const tracks = [{ type: "core.transform", path: ["opacity"], keys }];
-    const relocated: ComponentRow[] = [];
-
-    normaliseComponents(
-      linked,
-      linked.flatMap(({ id }) => [
-        row(id, "core.transform", { opacity: 0 }),
-        row(id, "core.animation", { tracks, stateKeys: [] }),
-      ]),
-      relocated,
-    );
-
-    const saved = convertedFor(
-      [row("a", "core.typography", {})],
-      linked,
-      relocated,
-    );
-
-    expect(new Set(saved.map((r) => r.node))).toEqual(new Set(["a", "b"]));
-    expect(
-      saved
-        .filter((r) => r.type === "core.transform")
-        .map((r) => r.data.opacity),
-    ).toEqual([1, 1]);
   });
 
   it("changes Default under a state that sets the field", () => {
@@ -486,36 +398,6 @@ describe("optional components", () => {
 });
 
 describe("planTree", () => {
-  it("marks a node Claude animates as settled, so it's never converted", () => {
-    const keys = [
-      { t: 0, value: 10 },
-      { t: 400, value: 40 },
-    ];
-    const plan = planTree(
-      parent,
-      [
-        {
-          type: "core.text",
-          components: {
-            "core.typography": { size: 60 },
-            "core.animation": {
-              tracks: [{ type: "core.typography", path: ["size"], keys }],
-            },
-          },
-        },
-      ],
-      () => false,
-    );
-
-    if ("error" in plan) throw new Error(plan.error);
-
-    const relocated: ComponentRow[] = [];
-    const rows = normaliseComponents(plan.nodes, plan.rows, relocated);
-
-    expect(relocated).toEqual([]);
-    expect(rows.find((r) => r.type === "core.typography")!.data.size).toBe(60);
-  });
-
   const free = () => false;
 
   it("refuses a child the parent can't contain, naming its path", () => {
