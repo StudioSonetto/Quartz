@@ -35,7 +35,12 @@
           />
         </component>
         <h3 data-reveal>{{ feature.title }}</h3>
-        <p data-reveal>{{ feature.text }}</p>
+        <p data-reveal>
+          {{ feature.text }}
+          <NuxtLink v-if="feature.link" :to="feature.link.to" target="_blank">
+            {{ feature.link.label }}
+          </NuxtLink>
+        </p>
       </div>
     </div>
     <LandingLightbox ref="lightbox" />
@@ -69,6 +74,10 @@
 
   p {
     @apply mt-1 ui-muted leading-relaxed;
+
+    a {
+      @apply ui-link;
+    }
   }
 }
 </style>
@@ -79,6 +88,7 @@ type Feature = {
   text: string;
   image?: string;
   video?: string;
+  link?: { label: string; to: string };
 };
 
 const lightbox = useTemplateRef("lightbox");
@@ -102,8 +112,9 @@ const features: Feature[] = [
     video: "/videos/product-animation.mp4",
   },
   {
-    title: "Present or pitch ambitiously.",
-    text: "You can currently either present locally or in Discord via Activity!",
+    title: "Present together in Discord.",
+    text: "Start the Activity in a voice channel and everyone can join without opening their browser!",
+    link: { label: "Open in Discord", to: DISCORD_ACTIVITY_URL },
   },
 ];
 </script>

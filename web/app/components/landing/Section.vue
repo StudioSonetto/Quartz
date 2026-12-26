@@ -25,8 +25,7 @@ section {
       @apply mt-4 text-light-200/60 ui-text-4 leading-relaxed;
 
       :slotted(a) {
-        @apply underline underline-offset-4 transition-colors;
-        @apply hover:text-light-200/80;
+        @apply ui-link;
       }
     }
   }

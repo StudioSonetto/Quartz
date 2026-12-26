@@ -58,5 +58,7 @@ export default defineConfig({
       "p-2 bg-dark-200 border-rd ui-text-3 whitespace-nowrap " +
       "pointer-events-none [font-variant-ligatures:none]",
     "ui-muted": "ui-text-3 text-light-200/60",
+    "ui-link":
+      "underline underline-offset-4 transition-colors hover:text-light-200/80",
   },
 });

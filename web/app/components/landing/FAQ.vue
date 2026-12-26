@@ -18,7 +18,17 @@
             @click="closeUnlessSelecting(item.q)"
           >
             <div>
-              <p>{{ item.a }}</p>
+              <p>
+                {{ item.a }}
+                <NuxtLink
+                  v-if="item.link"
+                  :to="item.link.to"
+                  target="_blank"
+                  @click.stop
+                >
+                  {{ item.link.label }}
+                </NuxtLink>
+              </p>
             </div>
           </div>
         </div>
@@ -47,6 +57,10 @@
 
     p {
       @apply px-5 pb-5 ui-muted leading-relaxed;
+
+      a {
+        @apply ui-link;
+      }
     }
 
     .faq-icon {
@@ -80,6 +94,7 @@ const items = [
   {
     q: "Where does Quartz run?",
     a: "Directly in your browser, without the need to install anything just like your other slides app you knew! You can also present inside Discord as an Activity.",
+    link: { label: "Open in Discord", to: DISCORD_ACTIVITY_URL },
   },
   {
     q: "Is Quartz open source?",

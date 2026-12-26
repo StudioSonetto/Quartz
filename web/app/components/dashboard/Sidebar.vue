@@ -13,6 +13,15 @@
         <div class="i-carbon-rocket"></div>
         Get Started
       </NuxtLink>
+      <NuxtLink
+        v-if="discordClientId"
+        :to="`https://discord.com/activities/${discordClientId}`"
+        target="_blank"
+        class="item"
+      >
+        <div class="i-carbon-logo-discord"></div>
+        Open in Discord
+      </NuxtLink>
       <a v-if="billing" :href="upgradeHref" class="item">
         <div class="i-carbon-star"></div>
         {{ isPro ? "Billing" : "Upgrade" }}
@@ -74,6 +83,7 @@
 
 <script setup lang="ts">
 const authStore = useAuthStore();
+const { discordClientId } = useRuntimeConfig().public;
 
 const billing = computed(() => getUnlockedModules() !== "all");
 const isPro = computed(() => getUnlockedModules().length > 0);
