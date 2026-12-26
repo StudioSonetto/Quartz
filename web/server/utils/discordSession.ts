@@ -28,6 +28,23 @@ export async function liveSession(instanceId: string, reader?: string) {
   return !reader || users.includes(reader) ? session : null;
 }
 
+export async function dropEndedSessions() {
+  const sessions = await db
+    .select({ id: discordSessions.id })
+    .from(discordSessions)
+    .orderBy(sql`random()`)
+    .limit(10);
+
+  await Promise.all(
+    sessions.map(async ({ id }) => {
+      const users = await instanceUsers(id);
+
+      if (users?.length === 0)
+        await db.delete(discordSessions).where(eq(discordSessions.id, id));
+    }),
+  );
+}
+
 export async function quartzUserFor(discordId: string) {
   const [row] = await db.execute<{ user_id: string }>(
     sql`select user_id from auth.identities

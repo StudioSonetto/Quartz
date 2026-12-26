@@ -25,5 +25,7 @@ export default defineEventHandler(async (event) => {
       set: { deck, presenter: discordId },
     });
 
+  event.waitUntil(dropEndedSessions().catch(console.error));
+
   return sessionView({ id: instanceId, deck, presenter: discordId }, discordId);
 });
