@@ -3,6 +3,7 @@ export function useNodeComponents() {
   const { scopeFor } = useVariableScope();
   const { activeState, transition } = useAnimationState();
   const { poseTime, resting, sampleAt } = usePlayhead();
+  const { glide } = useSlideGlide();
 
   function getStoredComponent(node: string, type: ComponentType) {
     return componentIndex.value.get(componentKey(node, type));
@@ -47,7 +48,10 @@ export function useNodeComponents() {
     return stored && shownComponent(stored);
   }
 
-  function stagedData(node: Tree, type: ComponentType) {
+  const stagedData = (node: Tree, type: ComponentType) =>
+    glide(node.id, type, posedData(node, type));
+
+  function posedData(node: Tree, type: ComponentType) {
     const anim = getStoredComponent(node.id, "core.animation")?.data;
     const base = getStoredComponent(node.id, "core.base")?.data;
     const raw = playedData(

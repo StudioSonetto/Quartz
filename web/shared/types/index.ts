@@ -205,6 +205,10 @@ export interface NodeTypeDef extends NodeTypeData {
   ready?: (nodeId: string) => Promise<void> | void;
   handles?: HandleDef;
   hitTest?: "element" | "contents";
+  // Linked copies on different slides share one running instance.
+  live?: true;
+  // The look on screen where it differs from the node's data.
+  shown?: (node: Tree) => Partial<Record<ComponentType, any>> | undefined;
   asset?: AssetDropDef;
   editing?: (node: Tree) => boolean;
 }
