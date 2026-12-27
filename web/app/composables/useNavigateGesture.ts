@@ -43,6 +43,7 @@ export function useNavigateGesture(
     if (left ? !presenting() : event.button !== 1 && event.button !== 2) return;
     if (disabled()) return;
 
+    const { id } = node();
     const gesture = open();
 
     if (!gesture) return;
@@ -64,6 +65,9 @@ export function useNavigateGesture(
 
         const dx = ev.clientX - last.x;
         const dy = ev.clientY - last.y;
+
+        // The element can pass to the next slide's node mid-drag.
+        if (node().id !== id) return;
 
         if (pan) gesture.pan(dx, dy);
         else gesture.orbit(dx, dy);
