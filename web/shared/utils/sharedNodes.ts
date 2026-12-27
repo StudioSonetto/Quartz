@@ -292,6 +292,71 @@ export function looseReferences(state: SlideState) {
   );
 }
 
+// Lifts a node to the top of its slide and puts a copy on every other one.
+// `replaces` marks slides whose own linked copy would change.
+export function planShare(
+  was: SlideState,
+  others: { id: string; state: SlideState }[],
+  id: string,
+  side: SharedSide,
+  box?: Record<string, any>,
+) {
+  const node = was.nodes.find((n) => n.id === id)!;
+  const nested = heldIds(was).has(id);
+  const reference = (!nested && node.reference) || crypto.randomUUID();
+  const { nodes } = nested ? unlinkSubtree(was, id) : was;
+  const moved = markShared(
+    {
+      nodes: reroot(nodes, node.path, childPath(ROOT_PATH, id)).map((n) =>
+        n.id === id
+          ? {
+              ...n,
+              reference,
+              sort_order: side === "back" ? -1 : nodes.length,
+            }
+          : n,
+      ),
+      components: was.components.map((c) =>
+        c.node === id && c.type === "core.transform" && box
+          ? ({ ...c, data: box } as ComponentModel)
+          : c,
+      ),
+    },
+    id,
+    side,
+  );
+  const rest = others.map(({ id, state }) => {
+    const twin = state.nodes.find(
+      (n) => n.reference === reference && n.type === node.type,
+    );
+
+    return {
+      id,
+      twin: !!twin,
+      state: twin ? markShared(state, twin.id, side) : state,
+    };
+  });
+  const taken = new Set(rest.flatMap(({ state }) => looseReferences(state)));
+  const source = settleSource(moved, taken);
+  const plans = rest.map(({ id, twin, state }) => {
+    const after = addShared(source, state, id, new Set([reference]));
+    const { deletes, components, componentDeletes } = diffSlideState(
+      state,
+      after,
+    );
+
+    return {
+      id,
+      state: after,
+      replaces:
+        twin &&
+        !!(deletes.length + components.length + componentDeletes.length),
+    };
+  });
+
+  return { source, plans };
+}
+
 // Brings the other slides in line after an edit to one. `gone` are the shared
 // nodes it deleted there.
 export function settleSlides(

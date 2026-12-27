@@ -18,20 +18,6 @@ export function nearestCommonAncestor(paths: string[]): string {
   return first.slice(0, Math.max(1, depth)).join(".") || ROOT_PATH;
 }
 
-export function reroot(
-  flat: NodeModel[],
-  oldRoot: string,
-  newRoot: string,
-): NodeModel[] {
-  return flat.map((node) => {
-    if (node.path === oldRoot) return { ...node, path: newRoot };
-    if (isDescendantPath(node.path, oldRoot))
-      return { ...node, path: newRoot + node.path.slice(oldRoot.length) };
-
-    return node;
-  });
-}
-
 // Renumber every parent's children to a gap-free 0..n `sort_order` in their
 // current array order, so reparenting ops (group/ungroup) persist canonical
 // values. Without this, reparented nodes keep their old parent's ranks, which

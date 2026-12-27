@@ -350,64 +350,15 @@ export const useSharedStore = defineStore("shared", () => {
 
     if (reason) return atelier.showNotice(reason);
 
-    const nested = isShared(node);
-    const reference = (!nested && node.reference) || crypto.randomUUID();
     const backmost =
       node.parent?.path === ROOT_PATH && node.parent.children[0] === node;
-    const side: SharedSide = backmost ? "back" : "front";
-    const transform = boxOnSlide(node);
-    const moved = markShared(
-      {
-        nodes: reroot(
-          (nested ? unlinkSubtree(was, id) : was).nodes,
-          node.path,
-          childPath(ROOT_PATH, id),
-        ).map((n) =>
-          n.id === id
-            ? {
-                ...n,
-                reference,
-                sort_order: backmost ? -1 : was.nodes.length,
-              }
-            : n,
-        ),
-        components: was.components.map((c) =>
-          c.node === id && c.type === "core.transform" && transform
-            ? { ...c, data: transform }
-            : c,
-        ),
-      },
+    const { source, plans } = planShare(
+      was,
+      others(),
       id,
-      side,
+      backmost ? "back" : "front",
+      boxOnSlide(node),
     );
-    const rest = others().map(({ id, state }) => {
-      const twin = state.nodes.find(
-        (n) => n.reference === reference && n.type === node.type,
-      );
-
-      return {
-        id,
-        twin: !!twin,
-        state: twin ? markShared(state, twin.id, side) : state,
-      };
-    });
-    const taken = new Set(rest.flatMap(({ state }) => looseReferences(state)));
-    const source = settleSource(moved, taken);
-    const plans = rest.map(({ id, twin, state }) => {
-      const after = addShared(source, state, id, new Set([reference]));
-      const { deletes, components, componentDeletes } = diffSlideState(
-        state,
-        after,
-      );
-
-      return {
-        id,
-        state: after,
-        replaces:
-          twin &&
-          !!(deletes.length + components.length + componentDeletes.length),
-      };
-    });
     const replaced = plans.filter((p) => p.replaces).length;
 
     if (replaced) {
