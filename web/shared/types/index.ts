@@ -13,6 +13,11 @@ export type ComponentModel = typeof components.$inferSelect;
 export type NodeType = NodeModel["type"];
 export type ComponentType = ComponentModel["type"];
 
+export interface SlideState {
+  nodes: NodeModel[];
+  components: ComponentModel[];
+}
+
 export type AssetKind = "image" | "video" | "font" | "model";
 
 export interface Tree extends NodeModel {
@@ -84,6 +89,8 @@ export interface NodeRenderer {
 export interface ComponentTypeData {
   type: ComponentType;
   paid?: true;
+  // Says where a node is, so shared nodes keep their own on each slide.
+  pose?: true;
   defaultData: () => Record<string, any>;
   optional?: boolean;
   only?: NodeType[];

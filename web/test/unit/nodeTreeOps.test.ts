@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   nearestCommonAncestor,
-  cloneSubtree,
   groupNodes,
   ungroupNodes,
   canonicaliseSortOrder,
 } from "~/utils/nodeTreeOps";
+import { cloneSubtree } from "#shared/utils/cloneSubtree";
 import { childPath, nodeLabel, ROOT_PATH } from "#shared/utils/nodePath";
 import type { ComponentModel, NodeModel } from "#shared/types";
 

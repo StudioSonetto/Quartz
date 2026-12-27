@@ -1,8 +1,3 @@
-export interface SlideState {
-  nodes: NodeModel[];
-  components: ComponentModel[];
-}
-
 export interface NodeDeletion extends DeleteNode {
   id: string;
 }
