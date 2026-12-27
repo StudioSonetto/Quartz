@@ -430,20 +430,48 @@ it("keeps an edit that lands while it asks to replace", async () => {
   expect(names("s2")).toContain("remote");
 });
 
-it("sizes every copy with content they share", async () => {
+it("fits every copy's box to content they share", async () => {
   const deck = deckOf();
+  const boxOf = (id: string) => deck.getComponent(id, "core.transform")!;
+  const at = (id: string) => boxOf(id).data.position.x;
 
   slide("s1", [["logo"]]);
   await useSharedStore().share("logo");
 
-  const box = deck.getComponent("logo", "core.transform")!;
+  const two = find("s2", "logo").id;
+
+  move(two, 100);
+
+  const { position } = boxOf("logo").data;
   const size = { width: 480, height: 480 };
+  const left = { ...position, x: position.x - 50 };
+  const further = { ...position, x: position.x - 70 };
 
-  deck.updateWithContent(withData(box, { size }) as ComponentModel);
+  deck.updateWithContent(
+    withData(boxOf("logo"), { size, position: left }) as ComponentModel,
+  );
+  expect(boxOf(two).data.size).toEqual(size);
+  expect(at(two)).toBe(50);
 
-  expect(
-    deck.getComponent(find("s2", "logo").id, "core.transform")!.data.size,
-  ).toEqual(size);
+  deck.updateWithContent(
+    withData(boxOf("logo"), { position: further }) as ComponentModel,
+  );
+  expect(at(two)).toBe(30);
+});
+
+it("keeps a shared image until every slide has loaded", async () => {
+  const deck = deckOf();
+
+  slide("s1", [["logo"]]);
+  await useSharedStore().share("logo");
+  deck.slides = [...deck.slides, { id: "s4", index: 3, deck: "d" }] as any;
+
+  const row = { node: "logo", type: "core.media", data: { src: "a.png" } };
+
+  deck.components.get("s1")!.push(row as any);
+  await applyMedia([row as any], "src", "b.png");
+
+  expect(deck.getComponent("logo", "core.media")!.data.src).toBe("a.png");
 });
 
 it("refuses to group a shared node while slides are loading", async () => {

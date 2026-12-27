@@ -306,6 +306,8 @@ function anchorGroupToChildren(group: Tree) {
 function setMode(mode: string | string[]) {
   const next = one(mode);
 
+  if (next === "grid" && useSharedStore().loading(props.nodes)) return;
+
   set(["mode"], next);
 
   if (next === "grid") {

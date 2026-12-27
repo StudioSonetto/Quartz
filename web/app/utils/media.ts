@@ -62,7 +62,10 @@ export function applyMedia(
   name: string,
   extra: Record<string, unknown> = {},
 ) {
-  const { updateComponent } = useDeckStore();
+  const { updateComponent, getNodeAsTree } = useDeckStore();
+  const nodes = components.flatMap((c) => getNodeAsTree(c.node) ?? []);
+
+  if (useSharedStore().loading(nodes)) return Promise.resolve(null);
 
   for (const component of components)
     updateComponent(

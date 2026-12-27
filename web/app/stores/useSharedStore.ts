@@ -198,7 +198,8 @@ export const useSharedStore = defineStore("shared", () => {
     }
   }
 
-  // A size that belongs to shared content, such as a path's, is shared too.
+  // A box that belongs to shared content, such as a path's, changes with it on
+  // every slide. Each copy moves by as much, from its own place.
   function withContent(component: ComponentModel, write: () => void) {
     const { node, type } = component;
     const tree = componentData(type)?.pose && deck.getNodeAsTree(node);
@@ -216,14 +217,24 @@ export const useSharedStore = defineStore("shared", () => {
     if (!before || !after || before === after) return;
 
     const changed = Object.keys(after).filter(
-      (key) => key !== "position" && !deepEqual(before[key], after[key]),
+      (key) => !deepEqual(before[key], after[key]),
     );
 
     if (!changed.length || changed.includes(BIND_KEY)) return;
 
     const shared = Object.fromEntries(changed.map((key) => [key, after[key]]));
+    const shifted = (own: Record<string, number>) =>
+      Object.fromEntries(
+        Object.entries(own).map(([axis, value]) => [
+          axis,
+          value + after.position[axis] - before.position[axis],
+        ]),
+      );
 
-    writeCopies(component, (own) => own && { ...own, ...shared });
+    writeCopies(
+      component,
+      (own) => own && { ...own, ...shared, position: shifted(own.position) },
+    );
   }
 
   function applyPose(id: string, type: ComponentType) {
