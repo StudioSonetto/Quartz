@@ -9,11 +9,7 @@ export const indexSide = ({ tree, components }: SlideSide): IndexedSide => ({
 // Shared nodes, with what's inside, that the slide before showed too.
 export function sharedStays(before: SlideSide, after: SlideSide) {
   const insideShared = ({ tree, components }: SlideSide) => {
-    const marked = new Set(
-      components?.flatMap((c) =>
-        c.type === "core.base" && sharedSide(c.data) ? [c.node] : [],
-      ),
-    );
+    const marked = sharedSides({ components: components ?? [] });
 
     return (tree?.children ?? [])
       .filter((n) => marked.has(n.id))
@@ -82,8 +78,10 @@ export function linkedPairs(
         .map((c) => [c.type, c.data]),
     );
   const inGrid = (side: IndexedSide, node: Tree) =>
-    dataOf(side, node.parent, "core.layout")?.mode === "grid" &&
-    !sharedSide(dataOf(side, node, "core.base"));
+    takesCell(
+      dataOf(side, node.parent, "core.layout"),
+      dataOf(side, node, "core.base"),
+    );
   const targets = byLink(arriving);
 
   return [...byLink(leaving)].flatMap(([key, old]) => {

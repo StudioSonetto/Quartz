@@ -12,6 +12,9 @@ export interface OutboxOps {
   componentDeletes: DeleteComponent[];
 }
 
+export const sameSlide = (a: SlideState, b: SlideState) =>
+  Object.values(diffSlideState(a, b)).every((ops) => !ops.length);
+
 export function diffSlideState(
   current: SlideState,
   target: SlideState,

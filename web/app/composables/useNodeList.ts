@@ -22,11 +22,9 @@ export function useNodeList(
     get() {
       const { path, children } = node();
 
-      return section
-        ? children.filter(isShared)
-        : path === ROOT_PATH
-          ? children.filter((n) => !isShared(n))
-          : children;
+      return section || path === ROOT_PATH
+        ? children.filter((n) => isShared(n) === section)
+        : children;
     },
     set(value) {
       const parent = node();

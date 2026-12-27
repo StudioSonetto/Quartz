@@ -230,7 +230,7 @@ it("asks before replacing a linked copy that differs", async () => {
 
   expect(sharedPrompt.value?.slides).toBe(1);
   sharedPrompt.value!.answer(false);
-  expect(await sharing).toBe(false);
+  await sharing;
   expect(names("s2")).toEqual(["twin", "old"]);
 
   const again = useSharedStore().share("scene");

@@ -184,9 +184,7 @@ const nested = ref<HTMLUListElement>();
 const children = useNodeList(nested, () => props.node);
 
 const entry = computed(() =>
-  props.node.parent?.path === ROOT_PATH && shared.sideOf(props.node)
-    ? shared.entryOf(props.node)
-    : undefined,
+  shared.isSharedTop(props.node) ? shared.entryOf(props.node) : undefined,
 );
 
 const linked = computed(

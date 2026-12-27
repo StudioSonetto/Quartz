@@ -1286,32 +1286,26 @@ export const useDeckStore = defineStore("deck", () => {
     }
   }
 
-  // Saves a slide as given, working out what changed.
-  function writeSlide(slideId: string, next: SlideState) {
-    const was = history.readSlide(slideId);
+  // Saves slides as given, working out what changed. All are set before any is
+  // queued, or the node index is rebuilt for each.
+  function writeSlides(slides: { id: string; state: SlideState }[]) {
+    const changes = slides.flatMap(({ id, state }) => {
+      const was = history.readSlide(id);
 
-    if (!was) return;
+      if (!was) return [];
 
-    const { nodes, deletes, components, componentDeletes } = diffSlideState(
-      was,
-      next,
-    );
+      const ops = diffSlideState(was, state);
+      const removed = new Set(ops.deletes.map((n) => n.id));
 
-    for (const { id, ...del } of deletes) {
-      const node = nodeIndex.value.get(id);
+      for (const n of was.nodes) if (removed.has(n.id)) releaseNode(n);
 
-      if (node) releaseNode(node);
+      setSlideNodes(id, state.nodes);
+      setSlideComponents(id, state.components);
 
-      sync.enqueueDelete(del, id);
-    }
+      return [ops];
+    });
 
-    setSlideNodes(slideId, next.nodes);
-    setSlideComponents(slideId, next.components);
-
-    for (const id of nodes) sync.enqueueNode(id);
-    for (const c of components) sync.enqueueComponent(c.node, c.type);
-    for (const c of componentDeletes)
-      sync.enqueueComponentDelete(c.node, c.type);
+    for (const ops of changes) sync.enqueueChanges(ops);
   }
 
   function deleteNodes(nodes: Tree[]) {
@@ -1692,6 +1686,8 @@ export const useDeckStore = defineStore("deck", () => {
     if (componentData(component.type)?.pose)
       useSharedStore().placed(component, located.node);
 
+    if (!sharesAny(component.type, located.node)) return;
+
     for (const { slideIndex, node } of peersOf(component.node, null, located)) {
       const data = linkedData(
         component.type,
@@ -1900,7 +1896,9 @@ export const useDeckStore = defineStore("deck", () => {
     componentsOf,
     peersOf,
     withLivePeers,
-    writeSlide,
+    writeSlides,
+    writeComponentAt,
+    componentAt,
     fetchAllDecks,
     fetchDeck,
     insertNewDeck,

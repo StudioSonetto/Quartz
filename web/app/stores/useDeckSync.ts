@@ -102,6 +102,15 @@ export const useDeckSync = defineStore("deck-sync", () => {
     scheduleFlush();
   }
 
+  // Call once the new state is in the store.
+  function enqueueChanges(ops: OutboxOps) {
+    for (const { id, ...del } of ops.deletes) enqueueDelete(del, id);
+    for (const id of ops.nodes) enqueueNode(id);
+    for (const c of ops.components) enqueueComponent(c.node, c.type);
+    for (const c of ops.componentDeletes)
+      enqueueComponentDelete(c.node, c.type);
+  }
+
   const scheduleFlush = useDebounceFn(() => flush(), 1500);
 
   function currentSnapshot(): OutboxSnapshot {
@@ -275,6 +284,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
     enqueueComponent,
     enqueueComponentDelete,
     enqueueDelete,
+    enqueueChanges,
     dropNode,
     dropSlide,
     flush,

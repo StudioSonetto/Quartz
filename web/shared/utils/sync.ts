@@ -94,12 +94,19 @@ export const linkedData = (
   own?: Record<string, any>,
 ) => adoptedData(type, to, [{ path, unsynced, data }], own);
 
+const channelsOf = (type: ComponentType): SyncChannel[] => [
+  type,
+  ...fieldChannelsOf(type).map((field) => `${type}.${field}` as const),
+];
+
+export const sharesAny = (type: ComponentType, node: SyncTarget) =>
+  channelsOf(type).some((channel) => syncs(node, channel));
+
 export const sharesWhole = (
   type: ComponentType,
   from: SyncTarget,
   to: SyncTarget,
 ) =>
-  [
-    type,
-    ...fieldChannelsOf(type).map((field) => `${type}.${field}` as const),
-  ].every((channel) => syncs(from, channel) && syncs(to, channel));
+  channelsOf(type).every(
+    (channel) => syncs(from, channel) && syncs(to, channel),
+  );

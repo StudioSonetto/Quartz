@@ -18,7 +18,7 @@ export function nearestCommonAncestor(paths: string[]): string {
   return first.slice(0, Math.max(1, depth)).join(".") || ROOT_PATH;
 }
 
-function reroot(
+export function reroot(
   flat: NodeModel[],
   oldRoot: string,
   newRoot: string,

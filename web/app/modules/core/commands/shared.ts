@@ -1,6 +1,3 @@
-const isSharedTop = (node: Tree) =>
-  node.parent?.path === ROOT_PATH && !!useSharedStore().sideOf(node);
-
 const sole = ({ soleSelected: node }: CommandContext) =>
   node && node.path !== ROOT_PATH && !isNodeLocked(node) ? node : undefined;
 
@@ -15,9 +12,13 @@ const share: Command = {
   when: (ctx) => {
     const node = sole(ctx);
 
-    return !!node && !isSharedTop(node) && !useSharedStore().holdsLocked(node);
+    return (
+      !!node &&
+      !useSharedStore().isSharedTop(node) &&
+      !useSharedStore().holdsLocked(node)
+    );
   },
-  run: async (ctx) => void (await useSharedStore().share(sole(ctx)!.id)),
+  run: (ctx) => useSharedStore().share(sole(ctx)!.id),
 };
 
 const unshare: Command = {
@@ -30,7 +31,7 @@ const unshare: Command = {
   when: (ctx) => {
     const node = sole(ctx);
 
-    return !!node && isSharedTop(node);
+    return !!node && useSharedStore().isSharedTop(node);
   },
   run: (ctx) => useSharedStore().unshare(sole(ctx)!.id),
 };
@@ -43,7 +44,10 @@ const hide: Command = {
   undoable: false,
   when: (ctx) => {
     const node = sole(ctx);
-    const entry = node && isSharedTop(node) && useSharedStore().entryOf(node);
+    const entry =
+      node &&
+      useSharedStore().isSharedTop(node) &&
+      useSharedStore().entryOf(node);
 
     return !!entry && entry.slides.length > 1;
   },

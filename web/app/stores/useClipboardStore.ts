@@ -21,7 +21,7 @@ export const useClipboardStore = defineStore("clipboard", () => {
   const ownCopy = <T extends SlideState & { rootId: string }>(copy: T): T => ({
     ...copy,
     ...markShared(copy, copy.rootId, undefined),
-    nodes: copy.nodes.map((n) => ({ ...n, reference: null, unsynced: null })),
+    nodes: copy.nodes.map(unlinked),
   });
 
   function duplicateSelection() {

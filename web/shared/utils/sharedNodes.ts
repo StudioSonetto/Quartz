@@ -10,9 +10,21 @@ export const poseTypes = (): ComponentType[] =>
     .filter((c) => c.pose)
     .map((c) => c.type);
 
+// A shared node floats free of its slide's grid.
+export const takesCell = (
+  parentLayout?: Record<string, any>,
+  base?: Record<string, any>,
+) => parentLayout?.mode === "grid" && !sharedSide(base);
+
+export const unlinked = <N extends NodeModel>(node: N): N => ({
+  ...node,
+  reference: null,
+  unsynced: null,
+});
+
 const isTop = (node: NodeModel) => parentPath(node.path) === ROOT_PATH;
 
-const sidesOf = ({ components }: SlideState) =>
+export const sharedSides = ({ components }: Pick<SlideState, "components">) =>
   new Map(
     components.flatMap(({ node, type, data }) => {
       const side = type === "core.base" ? sharedSide(data) : undefined;
@@ -22,7 +34,7 @@ const sidesOf = ({ components }: SlideState) =>
   );
 
 export function sharedTops(state: SlideState) {
-  const sides = sidesOf(state);
+  const sides = sharedSides(state);
 
   return state.nodes
     .filter((n) => isTop(n) && sides.has(n.id))
@@ -33,21 +45,8 @@ const inside = (nodes: NodeModel[], top: NodeModel) =>
   nodes.filter((n) => isSelfOrDescendantPath(n.path, top.path));
 
 // The state it was given when nothing differs, so callers can compare.
-function unlessSame(was: SlideState, now: SlideState) {
-  const nodes = new Map(was.nodes.map((n) => [n.id, n]));
-  const rows = new Map(
-    was.components.map((c) => [componentKey(c.node, c.type), c]),
-  );
-  const same =
-    nodes.size === now.nodes.length &&
-    rows.size === now.components.length &&
-    now.nodes.every((n) => deepEqual(n, nodes.get(n.id))) &&
-    now.components.every((c) =>
-      deepEqual(c.data, rows.get(componentKey(c.node, c.type))?.data),
-    );
-
-  return same ? was : now;
-}
+const unlessSame = (was: SlideState, now: SlideState) =>
+  sameSlide(was, now) ? was : now;
 
 // Shared nodes sit behind or in front of the slide's own. `order` lists the
 // shared references as they should follow each other.
@@ -61,8 +60,12 @@ function layered(
     sides.has(n.id) ? order.indexOf(n.reference ?? "") : -1;
   const sorted = nodes
     .filter(isTop)
-    .sort((a, b) => a.sort_order - b.sort_order || (a.id < b.id ? -1 : 1))
-    .sort((a, b) => rank(a) - rank(b));
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        a.sort_order - b.sort_order ||
+        (a.id < b.id ? -1 : 1),
+    );
   // Only the listed ones trade places; the rest stay where they are.
   const listed = sorted
     .filter((n) => place(n) >= 0)
@@ -83,7 +86,7 @@ export function settleSource(
   state: SlideState,
   taken: Set<string> = new Set(),
 ): SlideState {
-  const sides = sidesOf(state);
+  const sides = sharedSides(state);
 
   if (!sides.size) return state;
 
@@ -106,16 +109,12 @@ export function settleSource(
       };
     }
 
-    return within(n, strays) ? { ...n, reference: null, unsynced: null } : n;
+    return within(n, strays) ? unlinked(n) : n;
   });
-  const strayIds = new Set(strays.map((n) => n.id));
-  const components = state.components.map((c) => {
-    if (c.type !== "core.base" || !strayIds.has(c.node)) return c;
-
-    const { shared: _, ...data } = c.data as Record<string, any>;
-
-    return { ...c, data };
-  });
+  const { components } = strays.reduce(
+    (out, n) => markShared(out, n.id, undefined),
+    state,
+  );
 
   return unlessSame(state, {
     nodes: sides.size ? layered(nodes, sides, []) : nodes,
@@ -195,30 +194,30 @@ export function matchShared(
   return unlessSame(target, {
     nodes: layered(
       list,
-      sidesOf({ nodes: list, components }),
+      sharedSides({ components }),
       tops.map((n) => n.reference!),
     ),
     components,
   });
 }
 
-const without = (state: SlideState, gone: NodeModel[]): SlideState => {
-  if (!gone.length) return state;
+export function withoutSubtrees(state: SlideState, tops: NodeModel[]) {
+  const ids = new Set(
+    tops.flatMap((top) => inside(state.nodes, top).map((n) => n.id)),
+  );
 
-  const ids = new Set(gone.map((n) => n.id));
+  if (!ids.size) return state;
 
   return {
     nodes: state.nodes.filter((n) => !ids.has(n.id)),
     components: state.components.filter((c) => !ids.has(c.node)),
   };
-};
+}
 
 export const dropShared = (state: SlideState, references: Set<string>) =>
-  without(
+  withoutSubtrees(
     state,
-    sharedTops(state)
-      .filter((n) => references.has(n.reference!))
-      .flatMap((top) => inside(state.nodes, top)),
+    sharedTops(state).filter((n) => references.has(n.reference!)),
   );
 
 // Puts back what is missing of these shared nodes, as `source` has them.
@@ -226,7 +225,7 @@ export function addShared(
   source: SlideState,
   target: SlideState,
   slides: string,
-  references = new Set(sharedTops(source).map((n) => n.reference!)),
+  references: Set<string>,
 ): SlideState {
   const has = new Set(sharedTops(target).map((n) => n.reference));
   const copies = copyShared(
@@ -272,9 +271,7 @@ export const unlinkSubtree = (state: SlideState, id: string): SlideState => {
   return {
     ...state,
     nodes: state.nodes.map((n) =>
-      top && isSelfOrDescendantPath(n.path, top.path)
-        ? { ...n, reference: null, unsynced: null }
-        : n,
+      top && isSelfOrDescendantPath(n.path, top.path) ? unlinked(n) : n,
     ),
   };
 };
@@ -302,30 +299,29 @@ export function settleSlides(
   others: { id: string; state: SlideState }[],
   gone: string[] = [],
 ) {
-  const tops = new Set(sharedTops(was).map((n) => n.id));
-  const sides = sidesOf(was);
+  const sides = sharedSides(was);
   const held = heldIds(was);
   const strays = was.nodes.filter(
-    (n) => sides.has(n.id) && !tops.has(n.id) && n.reference,
+    (n) => sides.has(n.id) && !isTop(n) && n.reference,
   );
   const dropped = new Set([...gone, ...strays.map((n) => n.reference!)]);
-  const taken = new Set(others.flatMap(({ state }) => looseReferences(state)));
-  const inner = new Set(
-    others.flatMap(({ state }) => {
-      const ids = heldIds(state);
+  const inner = new Set<string>();
+  const taken = new Set<string>();
 
-      return state.nodes.flatMap((n) => (ids.has(n.id) ? [n.reference] : []));
-    }),
-  );
+  for (const { state } of others) {
+    const ids = heldIds(state);
+
+    for (const { id, reference } of state.nodes)
+      if (reference) (ids.has(id) ? inner : taken).add(reference);
+  }
+
   const left = (n: NodeModel) =>
     !!n.reference && inner.has(n.reference) && !held.has(n.id);
   const now = settleSource(
     was.nodes.some(left)
       ? {
           ...was,
-          nodes: was.nodes.map((n) =>
-            left(n) ? { ...n, reference: null, unsynced: null } : n,
-          ),
+          nodes: was.nodes.map((n) => (left(n) ? unlinked(n) : n)),
         }
       : was,
     taken,

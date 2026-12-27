@@ -3,7 +3,6 @@ export interface SharedEntry {
   // The copy on this slide, or on the nearest one that has it.
   node: Tree;
   here: boolean;
-  side: SharedSide;
   slides: string[];
 }
 
@@ -43,6 +42,9 @@ export const useSharedStore = defineStore("shared", () => {
     );
   };
 
+  const isSharedTop = (node: Tree) =>
+    node.parent?.path === ROOT_PATH && !!sideOf(node);
+
   const topOf = (node: Tree) =>
     [...ancestors(node)].find((n) => n.parent?.path === ROOT_PATH);
 
@@ -53,11 +55,7 @@ export const useSharedStore = defineStore("shared", () => {
   }
 
   const topsOf = (nodes: Tree[]) =>
-    nodes.flatMap((n) =>
-      n.reference && n.parent?.path === ROOT_PATH && sideOf(n)
-        ? [n.reference]
-        : [],
-    );
+    nodes.flatMap((n) => (n.reference && isSharedTop(n) ? [n.reference] : []));
 
   function loading(nodes: Tree[]) {
     if (deck.allSlidesLoaded) return false;
@@ -83,18 +81,19 @@ export const useSharedStore = defineStore("shared", () => {
     const found = new Map<string, SharedEntry & { away: number }>();
 
     deck.slides.forEach(({ id }, index) => {
+      const sides = sharedSides({
+        components: toRaw(deck.components.get(id)) ?? [],
+      });
+
       for (const node of deck.trees.get(id)?.children ?? []) {
-        const side = node.reference && sideOf(node);
+        if (!node.reference || !sides.has(node.id)) continue;
 
-        if (!side) continue;
-
-        const entry = found.get(node.reference!);
+        const entry = found.get(node.reference);
         // Slides before this one win a tie.
         const away = Math.abs(index - at) + (index > at ? 0.5 : 0);
 
-        found.set(node.reference!, {
-          reference: node.reference!,
-          side,
+        found.set(node.reference, {
+          reference: node.reference,
           slides: [...(entry?.slides ?? []), id],
           here: !!entry?.here || index === at,
           ...(entry && entry.away <= away
@@ -118,15 +117,9 @@ export const useSharedStore = defineStore("shared", () => {
 
     if (!was) return;
 
-    const marked = was.components.some(
-      (c) => c.type === "core.base" && sharedSide(c.data),
-    );
-
-    if (!marked && !gone.length && !list.value.length) return;
+    if (!sharedSides(was).size && !gone.length && !list.value.length) return;
 
     const { now, unshared, changed } = settleSlides(was, others(), gone);
-
-    if (now !== was) deck.writeSlide(slide, now);
 
     const known = new Set(was.nodes.map((n) => n.reference));
 
@@ -136,7 +129,10 @@ export const useSharedStore = defineStore("shared", () => {
     for (const { reference } of now.nodes)
       if (reference && !known.has(reference)) fresh.references.add(reference);
 
-    for (const { id, state } of changed) deck.writeSlide(id, state);
+    deck.writeSlides([
+      ...(now === was ? [] : [{ id: slide, state: now }]),
+      ...changed,
+    ]);
 
     if (unshared) announceOnly();
     else if (changed.length)
@@ -153,10 +149,9 @@ export const useSharedStore = defineStore("shared", () => {
   let fresh = { edit: -1, references: new Set<string>() };
   let told: string | null | undefined;
   let quiet = false;
-  let spreading = false;
 
   function placed(component: ComponentModel, node: Tree) {
-    if (spreading || !node.reference || !isShared(node)) return;
+    if (!node.reference || !isShared(node)) return;
 
     if (fresh.edit === history.edit() && fresh.references.has(node.reference))
       return spreadPose(component);
@@ -170,27 +165,30 @@ export const useSharedStore = defineStore("shared", () => {
     });
   }
 
-  function spreadPose({ node, type, data }: ComponentModel) {
-    spreading = true;
+  // Straight to each copy: a pose doesn't sync, and no copy is a move itself.
+  function writeCopies(
+    { node, type }: ComponentModel,
+    dataFor: (own?: Record<string, any>) => Record<string, any> | undefined,
+  ) {
+    if (!isTypeUnlocked(type)) return;
 
-    try {
-      for (const peer of deck.peersOf(node))
-        deck.updateStored({
-          node: peer.node.id,
+    for (const { slideIndex, node: peer } of deck.peersOf(node)) {
+      const own = deck.componentAt(slideIndex, peer.id, type)?.data;
+      const data = isNodeLocked(peer) ? undefined : dataFor(own);
+
+      if (data)
+        deck.writeComponentAt(slideIndex, {
+          node: peer.id,
           type,
           data: JSON.parse(JSON.stringify(data)),
         } as ComponentModel);
-    } finally {
-      spreading = false;
     }
   }
 
-  // A size that belongs to shared content, such as a path's, is shared too.
-  function withContent({ node, type }: ComponentModel, write: () => void) {
-    const stored = () =>
-      deck.getComponent(node, type)?.data as Record<string, any> | undefined;
-    const before = stored();
+  const spreadPose = (component: ComponentModel) =>
+    writeCopies(component, () => component.data);
 
+  function quietly(write: () => void) {
     quiet = true;
 
     try {
@@ -198,13 +196,24 @@ export const useSharedStore = defineStore("shared", () => {
     } finally {
       quiet = false;
     }
+  }
+
+  // A size that belongs to shared content, such as a path's, is shared too.
+  function withContent(component: ComponentModel, write: () => void) {
+    const { node, type } = component;
+    const tree = componentData(type)?.pose && deck.getNodeAsTree(node);
+
+    if (!tree || !isShared(tree)) return quietly(write);
+
+    const stored = () =>
+      deck.getComponent(node, type)?.data as Record<string, any> | undefined;
+    const before = stored();
+
+    quietly(write);
 
     const after = stored();
-    const tree = deck.getNodeAsTree(node);
 
-    if (!componentData(type)?.pose || !before || !after || before === after)
-      return;
-    if (!tree || !isShared(tree)) return;
+    if (!before || !after || before === after) return;
 
     const changed = Object.keys(after).filter(
       (key) => key !== "position" && !deepEqual(before[key], after[key]),
@@ -212,32 +221,16 @@ export const useSharedStore = defineStore("shared", () => {
 
     if (!changed.length || changed.includes(BIND_KEY)) return;
 
-    spreading = true;
+    const shared = Object.fromEntries(changed.map((key) => [key, after[key]]));
 
-    try {
-      for (const { node: peer } of deck.peersOf(node)) {
-        const own = deck.getComponent(peer.id, type);
-
-        if (own)
-          deck.updateStored(
-            withData(
-              own,
-              Object.fromEntries(
-                changed.map((key) => [key, structuredClone(toRaw(after[key]))]),
-              ),
-            ) as ComponentModel,
-          );
-      }
-    } finally {
-      spreading = false;
-    }
+    writeCopies(component, (own) => own && { ...own, ...shared });
   }
 
   function applyPose(id: string, type: ComponentType) {
     const component = deck.getComponent(id, type);
+    const node = deck.getNodeAsTree(id);
 
-    if (!component || !deck.allSlidesLoaded)
-      return void (component && atelier.showNotice(LOADING));
+    if (!component || !node || loading([node])) return;
 
     history.transact("Apply to All Slides", () => {
       spreadPose(component);
@@ -345,46 +338,36 @@ export const useSharedStore = defineStore("shared", () => {
     return node.type === "core.group" && isFreeLayout(layout?.data.mode);
   }
 
-  async function share(id: string): Promise<boolean> {
+  async function share(id: string): Promise<void> {
     const node = deck.getNodeAsTree(id);
     const was = node && history.readSlide(node.slides);
 
-    if (!node || !was || node.slides !== currentId()) return false;
-    if (node.parent?.path === ROOT_PATH && sideOf(node)) return true;
-
-    if (holdsLocked(node)) {
-      offerPro();
-
-      return false;
-    }
+    if (!node || !was || node.slides !== currentId()) return;
+    if (isSharedTop(node)) return;
+    if (holdsLocked(node)) return offerPro();
 
     const reason = refusal(node);
 
-    if (reason) {
-      atelier.showNotice(reason);
-
-      return false;
-    }
+    if (reason) return atelier.showNotice(reason);
 
     const nested = isShared(node);
     const reference = (!nested && node.reference) || crypto.randomUUID();
     const backmost =
       node.parent?.path === ROOT_PATH && node.parent.children[0] === node;
     const side: SharedSide = backmost ? "back" : "front";
-    const path = childPath(ROOT_PATH, id);
     const transform = boxOnSlide(node);
     const moved = markShared(
       {
-        nodes: was.nodes.map((n) =>
-          isSelfOrDescendantPath(n.path, node.path)
+        nodes: reroot(
+          (nested ? unlinkSubtree(was, id) : was).nodes,
+          node.path,
+          childPath(ROOT_PATH, id),
+        ).map((n) =>
+          n.id === id
             ? {
                 ...n,
-                path: path + n.path.slice(node.path.length),
-                ...(nested && { reference: null, unsynced: null }),
-                ...(n.id === id && {
-                  reference,
-                  sort_order: backmost ? -1 : was.nodes.length,
-                }),
+                reference,
+                sort_order: backmost ? -1 : was.nodes.length,
               }
             : n,
         ),
@@ -411,15 +394,15 @@ export const useSharedStore = defineStore("shared", () => {
     const taken = new Set(rest.flatMap(({ state }) => looseReferences(state)));
     const source = settleSource(moved, taken);
     const plans = rest.map(({ id, twin, state }) => {
-      const next = addShared(source, state, id, new Set([reference]));
+      const after = addShared(source, state, id, new Set([reference]));
       const { deletes, components, componentDeletes } = diffSlideState(
         state,
-        next,
+        after,
       );
 
       return {
         id,
-        next,
+        state: after,
         replaces:
           twin &&
           !!(deletes.length + components.length + componentDeletes.length),
@@ -427,28 +410,20 @@ export const useSharedStore = defineStore("shared", () => {
     });
     const replaced = plans.filter((p) => p.replaces).length;
 
-    const apply = () =>
-      history.transact("Share on Every Slide", () => {
-        deck.writeSlide(node.slides, source);
-
-        for (const plan of plans) deck.writeSlide(plan.id, plan.next);
-
-        history.announce(`Now on all ${onSlides(deck.slides.length)}.`);
-      });
-
     if (replaced) {
       const deckNow = () =>
         JSON.stringify([history.readSlide(node.slides), others()]);
       const before = deckNow();
 
-      if (!(await askReplace(replaced))) return false;
+      if (!(await askReplace(replaced))) return;
       // The deck may have changed under the question.
       if (deckNow() !== before) return share(id);
     }
 
-    apply();
-
-    return true;
+    history.transact("Share on Every Slide", () => {
+      deck.writeSlides([{ id: node.slides, state: source }, ...plans]);
+      history.announce(`Now on all ${onSlides(deck.slides.length)}.`);
+    });
   }
 
   function unshare(id: string) {
@@ -460,16 +435,17 @@ export const useSharedStore = defineStore("shared", () => {
     const gone = new Set([node.reference]);
 
     history.transact("Move to This Slide", () => {
-      for (const { id, state } of others()) {
-        const next = dropShared(state, gone);
+      deck.writeSlides([
+        {
+          id: node.slides,
+          state: unlinkSubtree(markShared(was, id, undefined), id),
+        },
+        ...others().flatMap(({ id, state }) => {
+          const next = dropShared(state, gone);
 
-        if (next !== state) deck.writeSlide(id, next);
-      }
-
-      deck.writeSlide(
-        node.slides,
-        unlinkSubtree(markShared(was, id, undefined), id),
-      );
+          return next === state ? [] : [{ id, state: next }];
+        }),
+      ]);
       announceOnly();
     });
   }
@@ -503,11 +479,12 @@ export const useSharedStore = defineStore("shared", () => {
     if (fixed(entry.node)) return;
 
     history.transact("Hide", () => {
-      for (const id of from)
-        deck.writeSlide(
+      deck.writeSlides(
+        from.map((id) => ({
           id,
-          dropShared(history.readSlide(id)!, new Set([reference])),
-        );
+          state: dropShared(history.readSlide(id)!, new Set([reference])),
+        })),
+      );
     });
   }
 
@@ -527,17 +504,19 @@ export const useSharedStore = defineStore("shared", () => {
     };
 
     history.transact("Show", () => {
-      for (const id of slides) {
-        const from = !entry.slides.includes(id) && nearest(id);
-        const source = from && history.readSlide(from);
-        const state = history.readSlide(id);
+      deck.writeSlides(
+        slides.flatMap((id) => {
+          const from = !entry.slides.includes(id) && nearest(id);
+          const source = from && history.readSlide(from);
+          const was = history.readSlide(id);
 
-        if (source && state)
-          deck.writeSlide(
-            id,
-            addShared(source, state, id, new Set([reference])),
-          );
-      }
+          if (!source || !was) return [];
+
+          const state = addShared(source, was, id, new Set([reference]));
+
+          return [{ id, state }];
+        }),
+      );
     });
   }
 
@@ -561,13 +540,15 @@ export const useSharedStore = defineStore("shared", () => {
     if (!source || !state || sharedTops(state).length) return;
 
     history.untracked(() =>
-      deck.writeSlide(
-        slide,
-        matchShared(source, {
-          nodes: [...state.nodes, ...copies.nodes],
-          components: [...state.components, ...copies.components],
-        }),
-      ),
+      deck.writeSlides([
+        {
+          id: slide,
+          state: matchShared(source, {
+            nodes: [...state.nodes, ...copies.nodes],
+            components: [...state.components, ...copies.components],
+          }),
+        },
+      ]),
     );
   }
 
@@ -586,6 +567,7 @@ export const useSharedStore = defineStore("shared", () => {
     list,
     entryOf,
     isShared,
+    isSharedTop,
     sideOf,
     topsOf,
     loading,
