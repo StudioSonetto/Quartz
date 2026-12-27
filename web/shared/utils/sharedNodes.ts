@@ -200,6 +200,96 @@ export function matchShared(
   });
 }
 
+const without = (state: SlideState, gone: NodeModel[]): SlideState => {
+  if (!gone.length) return state;
+
+  const ids = new Set(gone.map((n) => n.id));
+
+  return {
+    nodes: state.nodes.filter((n) => !ids.has(n.id)),
+    components: state.components.filter((c) => !ids.has(c.node)),
+  };
+};
+
+export const dropShared = (state: SlideState, references: Set<string>) =>
+  without(
+    state,
+    sharedTops(state)
+      .filter((n) => references.has(n.reference!))
+      .flatMap((top) => inside(state.nodes, top)),
+  );
+
+// Puts back what is missing of these shared nodes, as `source` has them.
+export function addShared(
+  source: SlideState,
+  target: SlideState,
+  slides: string,
+  references = new Set(sharedTops(source).map((n) => n.reference!)),
+): SlideState {
+  const has = new Set(sharedTops(target).map((n) => n.reference));
+  const copies = copyShared(
+    source,
+    slides,
+    new Set([...references].filter((r) => !has.has(r))),
+  );
+
+  return matchShared(source, {
+    nodes: [...target.nodes, ...copies.nodes],
+    components: [...target.components, ...copies.components],
+  });
+}
+
+export function markShared(
+  state: SlideState,
+  id: string,
+  shared: SharedSide | undefined,
+): SlideState {
+  const row = state.components.find(
+    (c) => c.node === id && c.type === "core.base",
+  );
+  if (!row && !shared) return state;
+
+  const { shared: _, ...rest } = (row?.data ?? {}) as Record<string, any>;
+  const next = {
+    node: id,
+    type: "core.base",
+    data: shared ? { ...rest, shared } : rest,
+  } as ComponentModel;
+
+  return {
+    ...state,
+    components: row
+      ? state.components.map((c) => (c === row ? next : c))
+      : [...state.components, next],
+  };
+}
+
+export const unlinkSubtree = (state: SlideState, id: string): SlideState => {
+  const top = state.nodes.find((n) => n.id === id);
+
+  return {
+    ...state,
+    nodes: state.nodes.map((n) =>
+      top && isSelfOrDescendantPath(n.path, top.path)
+        ? { ...n, reference: null, unsynced: null }
+        : n,
+    ),
+  };
+};
+
+// References used outside the shared nodes.
+export function looseReferences(state: SlideState) {
+  const shared = new Set(
+    sharedTops(state).flatMap((top) =>
+      inside(state.nodes, top).map((n) => n.id),
+    ),
+  );
+
+  return state.nodes.flatMap((n) =>
+    n.reference && !shared.has(n.id) ? [n.reference] : [],
+  );
+}
+
 // New copies of a slide's shared nodes, for another slide.
 export function copyShared(
   source: SlideState,
