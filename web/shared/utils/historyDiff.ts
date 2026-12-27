@@ -1,3 +1,6 @@
+export type DeleteNode = { path: string; slides: string };
+export type DeleteComponent = { node: string; type: ComponentType };
+
 export interface NodeDeletion extends DeleteNode {
   id: string;
 }

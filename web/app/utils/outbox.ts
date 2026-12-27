@@ -1,5 +1,3 @@
-export type DeleteNode = { path: string; slides: string };
-export type DeleteComponent = { node: string; type: ComponentType };
 export type UpsertNode = NodeModel;
 
 export type SavePayload = {

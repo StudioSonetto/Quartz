@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { diffSlideState } from "~/utils/historyDiff";
+import { diffSlideState } from "#shared/utils/historyDiff";
 
 const SLIDE = "slide-1";
 
