@@ -20,7 +20,6 @@
     <AtelierPalette />
     <AtelierNotice />
     <AtelierSvgImportPrompt />
-    <AtelierSharedPrompt />
   </div>
 </template>
 

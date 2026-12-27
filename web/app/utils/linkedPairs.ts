@@ -6,24 +6,6 @@ export const indexSide = ({ tree, components }: SlideSide): IndexedSide => ({
   rows: Map.groupBy(components ?? [], (c) => c.node),
 });
 
-// Shared nodes, with what's inside, that the slide before showed too.
-export function sharedStays(before: SlideSide, after: SlideSide) {
-  const insideShared = ({ tree, components }: SlideSide) => {
-    const marked = sharedSides({ components: components ?? [] });
-
-    return (tree?.children ?? [])
-      .filter((n) => marked.has(n.id))
-      .flatMap((n) => flattenTree(n));
-  };
-  const shown = new Set(insideShared(before).map(linkKey));
-
-  return new Set(
-    insideShared(after)
-      .filter((n) => shown.has(linkKey(n)))
-      .map((n) => n.id),
-  );
-}
-
 // How a node looks is what glides; these say when and why it changes.
 const TIMING_TYPES = ["core.base", "core.animation", "core.event"];
 
@@ -78,10 +60,7 @@ export function linkedPairs(
         .map((c) => [c.type, c.data]),
     );
   const inGrid = (side: IndexedSide, node: Tree) =>
-    takesCell(
-      dataOf(side, node.parent, "core.layout"),
-      dataOf(side, node, "core.base"),
-    );
+    dataOf(side, node.parent, "core.layout")?.mode === "grid";
   const targets = byLink(arriving);
 
   return [...byLink(leaving)].flatMap(([key, old]) => {

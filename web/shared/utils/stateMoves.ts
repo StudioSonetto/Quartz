@@ -70,12 +70,6 @@ export function writeMoves(given: StatePlan): StateKey[] {
   return keys;
 }
 
-export function withoutEnter(keys?: StateKey[]) {
-  const { enter, ...rest } = readMoves(keys);
-
-  return enter ? writeMoves(rest) : keys;
-}
-
 const replan = (plan: StatePlan, moves: StateMove[]): StatePlan => ({
   ...plan,
   moves: effective({ ...plan, moves }),

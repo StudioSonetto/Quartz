@@ -21,13 +21,12 @@ import {
 } from "./edit";
 import { readTree } from "./read";
 import {
-  carryShared,
-  keepShared,
   planWrite,
   slideStates,
+  withLinked,
   without,
   writeStates,
-} from "./shared";
+} from "./linked";
 import { planStagger, planStates } from "./states";
 import {
   deckScope,
@@ -387,7 +386,7 @@ export function buildServer(event: H3Event, userId: string) {
       "`states` are poses a node can take, each listing only what differs from `fields`, its Default look; `timeline` says when it moves between them. `enter` is the pose it arrives from and `hover` its look under the pointer. Change all four with set_states.",
       "`builtins` are values any `{{ }}` can use: slides.index is the slide's number, counted from 1, unlike the `slide` in this result and the slide indexes tools take, which count from 0.",
       functionSentence,
-      "`shared` marks a node shown on several slides as one thing: changing, adding to or removing it on one slide does so on all of them, except its position, size and camera, which are each slide's own.",
+      "`linked` marks a node with linked copies on other slides: a change to it, or to what is inside it, reaches them all.",
       "A node with `locked` can't be changed; tell the user why.",
     ]
       .filter(Boolean)
@@ -434,16 +433,6 @@ export function buildServer(event: H3Event, userId: string) {
           loaded.slides.length,
         );
         const known = aiDeck(loaded);
-        const previous = slideStates(loaded).get(
-          loaded.slides[start - 1]?.id ?? "",
-        );
-        const lockedHere = previous
-          ? await lockedTypesIn(
-              userId,
-              [...previous.nodes, ...previous.components].map((x) => x.type),
-              tx,
-            )
-          : [];
         const rootMode = linkedRootMode(
           loaded.nodes,
           loaded.rows,
@@ -472,15 +461,7 @@ export function buildServer(event: H3Event, userId: string) {
             known,
           );
 
-          const own = { nodes: plan.nodes, components: plan.rows };
-          const { nodes: made, components: rows } = carryShared(
-            previous,
-            id,
-            own as SlideState,
-            lockedHere,
-          );
-
-          return { id, root, layout, nodes: made, rows };
+          return { id, root, layout, ...plan };
         });
 
         await tx
@@ -589,7 +570,7 @@ export function buildServer(event: H3Event, userId: string) {
 
       const before = slideStates(loaded);
       const slide = before.get(into.slides)!;
-      const after = keepShared(before, into.slides, {
+      const after = withLinked(before, into.slides, {
         nodes: [...slide.nodes, ...created],
         components: [...slide.components, ...rows] as ComponentModel[],
       });
@@ -862,7 +843,7 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "remove_nodes",
-    "Remove nodes and everything inside them. Removing a `shared` node removes it from every slide. A slide root can't be removed; use remove_slides.",
+    "Remove nodes and everything inside them. Removing one from inside a `linked` group removes it from the group's copies too; removing the linked group itself only affects its slide. A slide root can't be removed; use remove_slides.",
     {
       deck: deckId,
       nodes: z.array(z.string().uuid()).min(1),

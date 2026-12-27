@@ -42,14 +42,11 @@ export function slidePlan(before: SlideSide, after: SlideSide) {
 
   if (transition.kind !== "magic") return plan;
 
-  const stays = sharedStays(before, after);
   const entering = new Set(
     after.components
       ?.filter(
-        ({ node, type, data }) =>
-          type === "core.animation" &&
-          !stays.has(node) &&
-          readMoves(data.stateKeys).enter,
+        ({ type, data }) =>
+          type === "core.animation" && readMoves(data.stateKeys).enter,
       )
       .map(({ node }) => node),
   );

@@ -5,7 +5,7 @@
     :components="props.components"
     :summary="summary"
   >
-    <NodeComponentRow v-if="!anyShared || soleShared" name="reference">
+    <NodeComponentRow v-if="!followsGroup" name="reference">
       <NodeComponentRowFieldText
         lazy
         :value="mergedReference"
@@ -14,7 +14,6 @@
       />
     </NodeComponentRow>
     <p v-if="rejection" class="rejection">{{ rejection }}</p>
-    <Slides v-if="sole" :node="sole" />
     <Sync :nodes="props.nodes" />
     <NodeComponentRow name="states">
       <States :components="props.components" :nodes="props.nodes" />
@@ -41,7 +40,6 @@
 <script setup lang="ts">
 // Not auto-imported:
 import LinkModal from "./LinkModal.vue";
-import Slides from "./Slides.vue";
 import States from "./States.vue";
 import Sync from "./Sync.vue";
 import Variables from "./Variables.vue";
@@ -55,24 +53,14 @@ const props = defineProps<{
 const deck = useDeckStore();
 const { updateNode } = deck;
 
-const shared = useSharedStore();
-const { isShared } = shared;
+const { linkInside, unlinkInside } = useLinkedGroups();
 
-const anyShared = computed(() => props.nodes.some(isShared));
-
-// What is inside a node on every slide goes along with it.
-const sole = computed(() => {
-  const [node] = props.nodes;
-
-  return props.nodes.length === 1 &&
-    node!.path !== ROOT_PATH &&
-    (shared.isSharedTop(node!) || !isShared(node!))
-    ? node
-    : undefined;
-});
-
-const soleShared = computed(() =>
-  sole.value && anyShared.value ? sole.value : undefined,
+// Linked by the group it is in, so that is where to change it.
+const followsGroup = computed(() =>
+  props.nodes.some(
+    ({ reference, parent }) =>
+      isAutoReference(reference) && parent?.reference && parent.parent,
+  ),
 );
 
 const mergedReference = computed(() =>
@@ -142,9 +130,21 @@ function peersFor(key: string, excluding: Set<string>): LinkCandidate[] {
 }
 
 function applyKey(ids: string[], key: string, peers: LinkCandidate[]) {
-  for (const id of ids) updateNode(id, { reference: key || null });
+  for (const id of ids) {
+    const node = deck.getNodeAsTree(id);
+
+    if (node?.reference && node.reference !== key) unlinkInside(node);
+
+    updateNode(id, { reference: key || null });
+  }
 
   if (!key) return;
+
+  const [model, ...copies] = [...peers.map((p) => p.id), ...ids].flatMap(
+    (id) => deck.getNodeAsTree(id) ?? [],
+  );
+
+  if (model) linkInside(model, copies);
 
   const group = [...ids.flatMap((id) => candidate(id) ?? []), ...peers];
   const apart = lockedApart(group);
@@ -174,14 +174,6 @@ function commitReference(value: string) {
   const key = value.trim();
   const ids = targets.value.map((n) => n.id);
   rejection.value = null;
-
-  if (soleShared.value) {
-    if (!key) shared.unshare(ids[0]!);
-    else if (key !== mergedReference.value)
-      rejection.value = shared.rename(soleShared.value, key) ?? null;
-
-    return;
-  }
 
   if (key && !deck.allSlidesLoaded) {
     rejection.value = DECK_LOADING;

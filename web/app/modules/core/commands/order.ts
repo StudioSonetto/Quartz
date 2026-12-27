@@ -48,26 +48,6 @@ const ops = [
   },
 ];
 
-// A shared node moved past the slide's own nodes changes sides on every slide.
-function changeSides(id: string, picked: Set<Tree>, next: Tree[]) {
-  const { sideOf, setSide } = useSharedStore();
-  const sides = next.map(sideOf);
-  const own = sides.map((side) => !side);
-
-  next.forEach((node, i) => {
-    const side = sides[i];
-
-    if (!side || !picked.has(node)) return;
-
-    if (id === "front" || (side === "back" && own.slice(0, i).includes(true)))
-      setSide(node, "front");
-    else if (id === "back" || (side === "front" && own.slice(i).includes(true)))
-      setSide(node, "back");
-  });
-
-  return next.some((n, i) => sideOf(n) !== sides[i]);
-}
-
 const movable = (ctx: CommandContext) =>
   ctx.unlockedNodes.filter((n) => n.parent);
 
@@ -85,13 +65,8 @@ export default ops.map(
       const picked = new Set(movable(ctx));
       let changed = false;
 
-      if (useSharedStore().loading([...picked])) return;
-
       for (const parent of new Set([...picked].map((n) => n.parent!))) {
         const next = move(parent.children, picked);
-
-        if (parent.path === ROOT_PATH && changeSides(id, picked, next))
-          changed = true;
 
         if (next.every((n, i) => n === parent.children[i])) continue;
 

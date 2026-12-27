@@ -27,16 +27,19 @@ export function slideStates(loaded: {
 }
 
 // What every slide holds once `slide` is as given.
-export function keepShared(
+export function withLinked(
   states: States,
   slide: string,
   after: SlideState,
-  gone: string[] = [],
 ): States {
   const others = [...states].flatMap(([id, state]) =>
     id === slide ? [] : [{ id, state }],
   );
-  const { now, changed } = settleSlides(after, others, gone);
+  const { now, changed } = spreadInside(
+    states.get(slide)!.nodes,
+    after,
+    others,
+  );
   const next = new Map(states).set(slide, now);
 
   for (const { id, state } of changed) next.set(id, state);
@@ -44,41 +47,12 @@ export function keepShared(
   return next;
 }
 
-export function without(states: States, gone: NodeModel[]): States {
-  return [...Map.groupBy(gone, (n) => n.slides)].reduce(
-    (now, [slide, removed]) => {
-      const state = now.get(slide)!;
-      const removedIds = new Set(removed.map((n) => n.id));
-
-      return keepShared(
-        now,
-        slide,
-        withoutSubtrees(state, removed),
-        sharedTops(state).flatMap((n) =>
-          removedIds.has(n.id) ? [n.reference!] : [],
-        ),
-      );
-    },
+export const without = (states: States, gone: NodeModel[]): States =>
+  [...Map.groupBy(gone, (n) => n.slides)].reduce(
+    (now, [slide, removed]) =>
+      withLinked(now, slide, withoutSubtrees(now.get(slide)!, removed)),
     states,
   );
-}
-
-// A new slide's own nodes, plus what the slide before it shares.
-export function carryShared(
-  previous: SlideState | undefined,
-  slide: string,
-  own: SlideState,
-  locked: string[],
-): SlideState {
-  return previous
-    ? addShared(
-        previous,
-        own,
-        slide,
-        sharedWithout(previous, (type) => locked.includes(type)),
-      )
-    : own;
-}
 
 export function planWrite(before: States, after: States) {
   const upsert: NodeModel[] = [];

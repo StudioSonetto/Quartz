@@ -616,32 +616,15 @@ export const useDeckStore = defineStore("deck", () => {
     id?: string,
     root?: string,
     at = Math.min(currentSlidesIndex.value + 1, slides.value.length),
-    copies?: SlideState,
   ) {
     const record = history.pushLater();
     const from = currentSlideId.value;
-    const before = slides.value[at - 1]?.id;
 
     const creating = createSlide(deck, id, root, at);
 
     goToSlide(at);
 
     const slide = await creating;
-
-    copies ??= before
-      ? useSharedStore().copiesFrom(before, slide.id)
-      : undefined;
-
-    if (before && copies?.nodes.length) {
-      const index = slides.value.findIndex((s) => s.id === slide.id);
-
-      try {
-        await fetchAllNodes(index);
-        useSharedStore().carry(before, slide.id, copies);
-      } catch (err) {
-        console.error("Couldn't add shared nodes to the new slide", err);
-      }
-    }
 
     record({
       label: "Add Slide",
@@ -661,13 +644,7 @@ export const useDeckStore = defineStore("deck", () => {
         if (!slide.root)
           throw new Error("Add Slide redo does not know the slide root");
 
-        const again = await insertNewSlides(
-          deck,
-          slide.id,
-          slide.root,
-          at,
-          copies,
-        );
+        const again = await insertNewSlides(deck, slide.id, slide.root, at);
 
         if (again.root !== slide.root)
           throw new Error("Add Slide redo did not restore the slide root");
@@ -1237,9 +1214,6 @@ export const useDeckStore = defineStore("deck", () => {
     if (!located || !isTypeUnlocked(located.node.type)) return;
 
     const target = located.node;
-    const shared = useSharedStore();
-
-    if (patch.unsynced && shared.loading([target])) return;
 
     history.capture(target.slides);
 
@@ -1275,9 +1249,6 @@ export const useDeckStore = defineStore("deck", () => {
         ];
         sync.enqueueNode(node.id);
       }
-
-      // What was linked again takes this slide's version.
-      if (removed.length && shared.isShared(target)) shared.settle();
 
       return;
     }
@@ -1316,16 +1287,16 @@ export const useDeckStore = defineStore("deck", () => {
   }
 
   function deleteNodes(nodes: Tree[]) {
-    const shared = useSharedStore();
-
+    const { loading, spread } = useLinkedGroups();
     const slideId = currentSlides.value?.id;
     const roots = outermostNodes(
       nodes.filter((n) => n.path !== ROOT_PATH),
     ).filter((r) => r.slides === slideId);
 
-    if (!slideId || !roots.length || shared.loading(roots)) return;
+    if (!slideId || !roots.length) return;
+    if (loading(roots.map((r) => r.parent))) return;
 
-    const gone = shared.topsOf(roots);
+    const was = flatModels();
     const cut = cutSubtrees(
       currentFlat(),
       components.value.get(slideId) ?? [],
@@ -1335,13 +1306,15 @@ export const useDeckStore = defineStore("deck", () => {
     setSlideNodes(slideId, stripTree(cut.nodes));
     setSlideComponents(slideId, cut.components);
 
-    for (const r of roots)
-      sync.enqueueDelete({ path: r.path, slides: r.slides }, r.id);
+    // Each one: a node just moved in is still stored outside.
+    for (const n of was)
+      if (cut.ids.has(n.id))
+        sync.enqueueDelete({ path: n.path, slides: n.slides }, n.id);
 
     selectedNodeIds.value = [];
     anchorId.value = null;
 
-    shared.settle(gone);
+    spread(was);
   }
 
   function deleteSelectedNodes() {
@@ -1380,7 +1353,11 @@ export const useDeckStore = defineStore("deck", () => {
 
     const { roots, ancestorPath } = plan;
 
-    if (useSharedStore().loading(roots)) return;
+    const { loading, spread } = useLinkedGroups();
+    const was = flatModels();
+    const into = was.find((n) => n.path === ancestorPath);
+
+    if (loading([into, ...roots.map((r) => r.parent)])) return;
 
     const slideId = currentSlides.value.id;
     const group = blankNode(
@@ -1393,7 +1370,7 @@ export const useDeckStore = defineStore("deck", () => {
 
     const nextFlat = canonicaliseSortOrder(
       groupNodes(
-        flatModels(),
+        was,
         roots.map((r) => r.path),
         group,
       ),
@@ -1417,7 +1394,7 @@ export const useDeckStore = defineStore("deck", () => {
     }
 
     selectNodes([id]);
-    useSharedStore().settle();
+    spread(was);
 
     getNodeType("core.group")?.onCreate?.(id);
   }
@@ -1427,13 +1404,15 @@ export const useDeckStore = defineStore("deck", () => {
       (n) => n.type === "core.group" && n.path !== ROOT_PATH,
     );
 
-    if (!groups.length || useSharedStore().loading(groups)) return;
+    const { loading, spread } = useLinkedGroups();
+
+    if (!groups.length || loading(groups.map((g) => g.parent))) return;
 
     const slideId = currentSlides.value?.id;
     if (!slideId) return;
 
-    const ungrouped = useSharedStore().topsOf(groups);
-    let flat = flatModels();
+    const was = flatModels();
+    let flat = was;
 
     for (const g of groups) {
       flat = ungroupNodes(flat, g.id);
@@ -1462,19 +1441,18 @@ export const useDeckStore = defineStore("deck", () => {
     selectedNodeIds.value = [];
     anchorId.value = null;
 
-    useSharedStore().settle(ungrouped);
+    spread(was);
   }
 
   type Clone = SlideState & { rootId: string; at: string };
 
   function insertClones(clones: Clone[]): string[] {
     const slidesId = currentSlides.value?.id;
-    const shared = useSharedStore();
-    const into = currentFlat().filter((n) =>
-      clones.some((c) => c.at === n.path),
-    );
+    const { loading, spread } = useLinkedGroups();
+    const was = flatModels();
+    const into = was.filter((n) => clones.some((c) => c.at === n.path));
 
-    if (!slidesId || shared.loading(into)) return [];
+    if (!slidesId || loading(into)) return [];
 
     const nodes: NodeModel[] = [];
     const rows: ComponentModel[] = [];
@@ -1504,7 +1482,7 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!ids.length) return ids;
 
-    setSlideNodes(slidesId, [...flatModels(), ...nodes]);
+    setSlideNodes(slidesId, [...was, ...nodes]);
     setSlideComponents(slidesId, [
       ...(components.value.get(slidesId) ?? []),
       ...rows,
@@ -1513,7 +1491,7 @@ export const useDeckStore = defineStore("deck", () => {
     for (const n of nodes) sync.enqueueNode(n.id);
     for (const c of rows) sync.enqueueComponent(c.node, c.type);
 
-    shared.settle();
+    spread(was);
 
     return ids;
   }
@@ -1535,14 +1513,10 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!root || !slideId) return;
 
-    if (useSharedStore().loading(flattenTree(root))) {
-      trees.value.set(slideId, buildTree(stripTree(flattenTree(root))));
-
-      return;
-    }
-
     history.capture(slideId);
 
+    const { loading, spread } = useLinkedGroups();
+    const was = stripTree(flattenTree(root));
     const changed: string[] = [];
 
     const walk = (
@@ -1563,11 +1537,19 @@ export const useDeckStore = defineStore("deck", () => {
 
     walk(root, "", 0, true);
 
-    setSlideNodes(slideId, stripTree(flattenTree(root)));
+    const now = stripTree(flattenTree(root));
+
+    if (loading(changedGroups(was, now).map((c) => c.group))) {
+      trees.value.set(slideId, buildTree(was));
+
+      return;
+    }
+
+    setSlideNodes(slideId, now);
 
     for (const id of changed) sync.enqueueNode(id);
 
-    useSharedStore().settle();
+    spread(was);
   }
 
   function writeComponentAt(slideIndex: number, component: ComponentModel) {
@@ -1668,7 +1650,7 @@ export const useDeckStore = defineStore("deck", () => {
   }
 
   const updateWithContent = (component: ShownComponent) =>
-    useSharedStore().withContent(component, () =>
+    useLinkedGroups().withContent(component, () =>
       updateComponent(component, undefined, true),
     );
 
@@ -1688,9 +1670,6 @@ export const useDeckStore = defineStore("deck", () => {
     );
 
     if (!located) return;
-
-    if (componentData(component.type)?.pose)
-      useSharedStore().placed(component, located.node);
 
     if (!sharesAny(component.type, located.node)) return;
 

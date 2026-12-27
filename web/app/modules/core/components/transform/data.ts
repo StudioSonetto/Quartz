@@ -1,6 +1,5 @@
 export default {
   type: "core.transform",
-  pose: true,
   units: { rotation: "°" },
   defaultData: () => ({
     position: { x: 0, y: 0, z: 0 },

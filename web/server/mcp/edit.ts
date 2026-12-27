@@ -134,7 +134,7 @@ function boundReason(
 export function boxOf(
   nodes: NodeModel[],
   node: NodeModel,
-  rowOf: (id: string, type: ComponentType) => ComponentRow | undefined,
+  layoutOf: (id: string) => ComponentRow | undefined,
 ) {
   const above = parentPath(node.path);
   const parent = nodes.find(
@@ -142,13 +142,8 @@ export function boxOf(
   );
 
   return {
-    free: isFreeLayout(rowOf(node.id, "core.layout")?.data.mode),
-    inGrid:
-      !!parent &&
-      takesCell(
-        rowOf(parent.id, "core.layout")?.data,
-        rowOf(node.id, "core.base")?.data,
-      ),
+    free: isFreeLayout(layoutOf(node.id)?.data.mode),
+    inGrid: !!parent && layoutOf(parent.id)?.data.mode === "grid",
   };
 }
 
@@ -235,7 +230,9 @@ export function planFields(
     const anim = rowFor(id, "core.animation");
     const visible: Record<string, unknown> = {};
     const box =
-      component === "core.transform" ? boxOf(nodes, node, rowFor) : undefined;
+      component === "core.transform"
+        ? boxOf(nodes, node, (other) => rowFor(other, "core.layout"))
+        : undefined;
     const boxedBy = (field: string) =>
       box && boxlessReason(field, box.free, box.inGrid);
     let bound = data;

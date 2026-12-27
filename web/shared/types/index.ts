@@ -89,8 +89,6 @@ export interface NodeRenderer {
 export interface ComponentTypeData {
   type: ComponentType;
   paid?: true;
-  // Says where a node is, so shared nodes keep their own on each slide.
-  pose?: true;
   defaultData: () => Record<string, any>;
   optional?: boolean;
   only?: NodeType[];

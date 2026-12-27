@@ -188,7 +188,9 @@ export function keyRange(data: any): KeyRange {
   if (!data) return undefined;
   if (ranges.has(data)) return ranges.get(data);
 
-  const times = keyTimes({ ...data, stateKeys: withoutEnter(data.stateKeys) });
+  const { enter, ...rest } = readMoves(data.stateKeys);
+  const looped = enter ? { ...data, stateKeys: writeMoves(rest) } : data;
+  const times = keyTimes(looped);
   const first = Math.min(...times);
   const last = Math.max(...times);
   const range = last > first ? { first, last, span: last - first } : undefined;

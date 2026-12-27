@@ -12,15 +12,14 @@
       @focusout="onFocusout"
       @pointerdown="onPointerdown"
     >
-      <template v-if="currentTree && !isEmptyTree(currentTree)">
-        <Node
-          :id="currentTree.id"
-          data-path="root"
-          data-type="core.group"
-          :node="currentTree"
-          class="tree-appear"
-        />
-      </template>
+      <Node
+        v-if="currentTree && !isEmptyTree(currentTree)"
+        :id="currentTree.id"
+        data-path="root"
+        data-type="core.group"
+        :node="currentTree"
+        class="tree-appear"
+      />
       <template v-else>
         <li
           v-for="bar in [

@@ -4,7 +4,6 @@
     :class="{ 'node-locked': locked }"
     role="none"
     :data-node-type="props.node.type"
-    :data-node-id="props.node.id"
   >
     <div
       class="node-item"
@@ -52,7 +51,6 @@
       >
         <div :class="locked ? 'i-carbon-locked' : 'i-carbon-unlocked'"></div>
       </button>
-      <NodeSharedEye v-if="entry" :entry="entry" />
     </div>
     <ul
       ref="nested"
@@ -62,17 +60,11 @@
       :data-type="node.type"
     >
       <Node
-        v-for="child in children"
+        v-for="child in node.children"
         :key="child.id"
         :node="child"
         @keydown.delete.stop="handleDelete"
       />
-    </ul>
-    <ul v-if="away.length" v-show="isOpen" role="group">
-      <li v-for="item in away" :key="item.reference" class="node-away">
-        <span>{{ item.node.name }}</span>
-        <NodeSharedEye :entry="item" />
-      </li>
     </ul>
   </li>
 </template>
@@ -139,15 +131,6 @@
     }
   }
 
-  .node-away {
-    @apply flex items-center justify-between px-2 py-2 mb-3;
-    @apply ui-text-3 text-light-200;
-
-    span {
-      @apply opacity-40 truncate;
-    }
-  }
-
   ul {
     @apply list-none ml-6;
   }
@@ -155,9 +138,10 @@
 </style>
 
 <script setup lang="ts">
+import { useDraggable } from "vue-draggable-plus";
+
 const deck = useDeckStore();
-const { updateNode, isSelected: isNodeSelected } = deck;
-const shared = useSharedStore();
+const { updateNode, reorderNodes, isSelected: isNodeSelected } = deck;
 const { run } = useCommands();
 const atelier = useAtelierStore();
 const { highlightedNodeId } = storeToRefs(atelier);
@@ -201,26 +185,45 @@ const isHovering = computed(() => highlightedNodeId.value === props.node.id);
 
 const nested = ref<HTMLUListElement>();
 
-const children = useNodeList(nested, () => props.node);
+const children = computed({
+  get: () => props.node.children,
+  set: (value) => {
+    props.node.children = value;
+  },
+});
 
-const entry = computed(() => shared.entryOf(props.node));
-
-// Nodes other slides show and this one hides.
-const away = computed(() => (isRoot.value ? shared.hidden : []));
+useDraggable(nested, children, {
+  group: {
+    name: "nodes",
+    put: (_to, _from, dragEl) =>
+      canContain(
+        (nested.value?.dataset.type as NodeType) ?? "core.group",
+        dragEl.dataset.nodeType as NodeType,
+      ),
+  },
+  filter: ".node-locked",
+  animation: 200,
+  clone: (node: Tree) =>
+    JSON.parse(
+      JSON.stringify(node, (key, value) =>
+        key === "parent" ? undefined : value,
+      ),
+    ),
+  onEnd: () => reorderNodes(),
+});
 
 const link = computed(() => {
-  const { reference } = props.node;
+  const { reference, parent } = props.node;
 
   if (isRoot.value || !reference) return;
-  // What is inside a node on every slide follows it, so only the top says so.
-  if (!entry.value && shared.isShared(props.node)) return;
+  // It follows its group, which says so already.
+  if (isAutoReference(reference) && parent?.reference && parent.parent) return;
 
-  const total = deck.slides.length;
-  const on = shared.slidesOf(props.node).length;
+  const count = deck.peersOf(props.node.id).length + 1;
 
   return {
-    count: !entry.value ? on : on === total ? "all" : `${on}/${total}`,
-    title: `Linked as ${reference}, on ${on} of ${total} slides`,
+    count,
+    title: `Linked on ${count} ${count === 1 ? "slide" : "slides"}`,
   };
 });
 

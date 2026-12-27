@@ -346,7 +346,7 @@ function commitContours(
   label: string,
   node = soleSelected.value,
 ) {
-  if (!node || useSharedStore().loading([node])) return;
+  if (!node) return;
 
   useAnimationState().setState(node.id, BASE_STATE);
 
