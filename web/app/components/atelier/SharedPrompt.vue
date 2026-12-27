@@ -1,5 +1,5 @@
 <template>
-  <Modal ref="modal" title="Share on every slide" @close="closed">
+  <Modal ref="modal" title="Put on every slide" @close="closed">
     <div class="shared-prompt">
       <p>
         Use this slide's version on {{ count }} other

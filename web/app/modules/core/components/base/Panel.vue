@@ -5,7 +5,7 @@
     :components="props.components"
     :summary="summary"
   >
-    <NodeComponentRow v-if="!anyShared" name="reference">
+    <NodeComponentRow v-if="!anyShared || soleShared" name="reference">
       <NodeComponentRowFieldText
         lazy
         :value="mergedReference"
@@ -14,7 +14,16 @@
       />
     </NodeComponentRow>
     <p v-if="rejection" class="rejection">{{ rejection }}</p>
-    <Sync v-if="!anyShared" :nodes="props.nodes" />
+    <NodeComponentRow v-if="sole" name="slides">
+      <NodeComponentRowFieldRadio
+        toggle-mode
+        :value="soleShared ? ['every'] : []"
+        :options="[{ value: 'every', label: 'every slide' }]"
+        :disabled="isNodeLocked(sole)"
+        @update:value="toggleEvery"
+      />
+    </NodeComponentRow>
+    <Sync :nodes="props.nodes" />
     <NodeComponentRow name="states">
       <States :components="props.components" :nodes="props.nodes" />
     </NodeComponentRow>
@@ -53,9 +62,32 @@ const props = defineProps<{
 const deck = useDeckStore();
 const { updateNode } = deck;
 
-const { isShared } = useSharedStore();
+const shared = useSharedStore();
+const { isShared } = shared;
 
 const anyShared = computed(() => props.nodes.some(isShared));
+
+// What is inside a node on every slide goes along with it.
+const sole = computed(() => {
+  const [node] = props.nodes;
+
+  return props.nodes.length === 1 &&
+    node!.path !== ROOT_PATH &&
+    (shared.isSharedTop(node!) || !isShared(node!))
+    ? node
+    : undefined;
+});
+
+const soleShared = computed(() =>
+  sole.value && anyShared.value ? sole.value : undefined,
+);
+
+function toggleEvery() {
+  const { id } = sole.value!;
+
+  if (soleShared.value) shared.unshare(id);
+  else void shared.share(id);
+}
 
 const mergedReference = computed(() =>
   allEqual(
@@ -69,7 +101,7 @@ const summary = computed(() => {
   const states = base ? stateNames(base).map(stateLabel) : [];
 
   return [
-    anyShared.value ? "shared" : mergedReference.value && "linked",
+    anyShared.value ? "every slide" : mergedReference.value && "linked",
     ...states,
   ]
     .filter(Boolean)
@@ -159,6 +191,14 @@ function commitReference(value: string) {
   const key = value.trim();
   const ids = targets.value.map((n) => n.id);
   rejection.value = null;
+
+  if (soleShared.value) {
+    if (!key) shared.unshare(ids[0]!);
+    else if (key !== mergedReference.value)
+      rejection.value = shared.rename(soleShared.value, key) ?? null;
+
+    return;
+  }
 
   if (key && !deck.allSlidesLoaded) {
     rejection.value = "Still loading the deck — try again in a moment.";

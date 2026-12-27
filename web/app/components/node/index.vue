@@ -4,6 +4,7 @@
     :class="{ 'node-locked': locked }"
     role="none"
     :data-node-type="props.node.type"
+    :data-node-id="props.node.id"
   >
     <div
       class="node-item"
@@ -33,12 +34,15 @@
         />
       </div>
       <div
-        v-if="linked"
-        class="reference i-carbon-link"
+        v-if="link"
+        class="reference"
         role="img"
-        :title="`Linked as ${props.node.reference}`"
-        :aria-label="`Linked as ${props.node.reference}`"
-      ></div>
+        :title="link.title"
+        :aria-label="link.title"
+      >
+        <div class="i-carbon-link"></div>
+        {{ link.count }}
+      </div>
       <button
         v-if="!isRoot"
         class="node-lock"
@@ -64,6 +68,12 @@
         @keydown.delete.stop="handleDelete"
       />
     </ul>
+    <ul v-if="away.length" v-show="isOpen" role="group">
+      <li v-for="item in away" :key="item.reference" class="node-away">
+        <span>{{ item.node.name }}</span>
+        <NodeSharedEye :entry="item" />
+      </li>
+    </ul>
   </li>
 </template>
 
@@ -85,7 +95,8 @@
     }
 
     .reference {
-      @apply flex-shrink-0 mx-2 ui-text-4 opacity-60;
+      @apply flex items-center gap-1 flex-shrink-0 mx-2;
+      @apply ui-text-3 opacity-60;
     }
 
     &:hover:not(.selected),
@@ -128,6 +139,15 @@
     }
   }
 
+  .node-away {
+    @apply flex items-center justify-between px-2 py-2 mb-3;
+    @apply ui-text-3 text-light-200;
+
+    span {
+      @apply opacity-40 truncate;
+    }
+  }
+
   ul {
     @apply list-none ml-6;
   }
@@ -135,7 +155,8 @@
 </style>
 
 <script setup lang="ts">
-const { updateNode } = useDeckStore();
+const deck = useDeckStore();
+const { updateNode } = deck;
 const shared = useSharedStore();
 const { run } = useCommands();
 const { isSelected: isNodeSelected } = useDeckStore();
@@ -187,9 +208,36 @@ const entry = computed(() =>
   shared.isSharedTop(props.node) ? shared.entryOf(props.node) : undefined,
 );
 
-const linked = computed(
-  () => !isRoot.value && !!props.node.reference && !shared.isShared(props.node),
+// Nodes other slides show and this one hides.
+const away = computed(() =>
+  isRoot.value ? shared.list.filter((e) => !e.here) : [],
 );
+
+const link = computed(() => {
+  const { reference } = props.node;
+  const total = deck.slides.length;
+
+  if (isRoot.value || !reference) return;
+
+  if (entry.value) {
+    const shown = entry.value.slides.length;
+
+    return {
+      count: shown === total ? "all" : `${shown}/${total}`,
+      title: `Linked as ${reference}, on ${shown} of ${total} slides`,
+    };
+  }
+
+  // What is inside a node on every slide follows it, so only the top says so.
+  if (shared.isShared(props.node)) return;
+
+  const count = shared.linkCount(props.node);
+
+  return {
+    count,
+    title: `Linked as ${reference}, on ${count} of ${total} slides`,
+  };
+});
 
 function onSelect(node: Tree, event: MouseEvent) {
   if (event.shiftKey) return range(node);

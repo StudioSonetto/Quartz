@@ -15,7 +15,7 @@
         transform: `translate(-50%, -50%) rotate(${box.angle}deg)`,
       }"
     >
-      <span v-if="shared.has(id)" class="node-outline-label">Shared</span>
+      <span v-if="shared.has(id)" class="node-outline-label">Every slide</span>
     </div>
   </TransitionGroup>
 </template>

@@ -13,7 +13,6 @@
       @pointerdown="onPointerdown"
     >
       <template v-if="currentTree && !isEmptyTree(currentTree)">
-        <SharedSection :root="currentTree" />
         <Node
           :id="currentTree.id"
           data-path="root"
@@ -63,8 +62,6 @@
 </style>
 
 <script setup lang="ts">
-import SharedSection from "./SharedSection.vue";
-
 const { currentTree } = storeToRefs(useDeckStore());
 const { highlightedNodeId } = storeToRefs(useAtelierStore());
 const { onKeydown, onFocusin, onFocusout, onPointerdown } = useTreeKeyboard();

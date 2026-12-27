@@ -3,7 +3,7 @@ const sole = ({ soleSelected: node }: CommandContext) =>
 
 const share: Command = {
   id: "core.shared.share",
-  title: "Share on Every Slide",
+  title: "Put on Every Slide",
   category: "Node",
   menu: { node: 46 },
   icon: "i-carbon-pin",
@@ -23,7 +23,7 @@ const share: Command = {
 
 const unshare: Command = {
   id: "core.shared.unshare",
-  title: "Move to This Slide",
+  title: "Keep on This Slide Only",
   category: "Node",
   menu: { node: 46 },
   icon: "i-carbon-unlink",
@@ -62,7 +62,7 @@ const hidden = () => useSharedStore().list.filter((entry) => !entry.here);
 
 const show: Command = {
   id: "core.shared.show",
-  title: "Show Hidden Shared Nodes",
+  title: "Show Nodes Hidden on This Slide",
   category: "Node",
   icon: "i-carbon-view",
   when: () => hidden().length > 0,

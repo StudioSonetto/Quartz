@@ -24,7 +24,7 @@ export function useTreeKeyboard() {
 
     if (!key) return;
 
-    const visible = hierarchyRows(currentTree.value, collapsedNodeIds.value);
+    const visible = flattenTree(currentTree.value, collapsedNodeIds.value);
     const intent = resolveTreeKey(
       key,
       visible,

@@ -1,16 +1,7 @@
 <template>
-  <p v-if="node" class="shared-place">
-    <template v-if="everywhere">Changes every slide.</template>
-    <template v-else>
-      This slide only.
-      <button @click="shared.applyPose(node.id, props.type)">
-        Apply to all
-      </button>
-    </template>
-    <template v-if="jumps">
-      Jumps here.
-      <button @click="shared.makeGlide">Make it glide</button>
-    </template>
+  <p v-if="jumps" class="shared-place">
+    Jumps here.
+    <button @click="shared.makeGlide">Make it glide</button>
   </p>
 </template>
 
@@ -29,24 +20,15 @@ const props = defineProps<{ type: ComponentType }>();
 
 const deck = useDeckStore();
 const shared = useSharedStore();
-const { activeState } = useAnimationState();
-const { keyTime } = usePlayhead();
 
-const node = computed(() => {
-  const sole = deck.soleSelected;
+const jumps = computed(() => {
+  const node = deck.soleSelected;
 
-  return sole && componentData(props.type)?.pose && shared.isShared(sole)
-    ? sole
-    : undefined;
+  return (
+    !!node &&
+    componentData(props.type)?.pose &&
+    shared.isShared(node) &&
+    shared.jumps(node, props.type)
+  );
 });
-
-// States and keys are shared, so a move made in one reaches every slide.
-const everywhere = computed(() => {
-  const { id } = node.value!;
-  const anim = deck.getComponent(id, "core.animation")?.data;
-
-  return !!activeState(id) || (!!anim && keyTime(anim) !== undefined);
-});
-
-const jumps = computed(() => shared.jumps(node.value!, props.type));
 </script>
