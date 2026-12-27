@@ -136,18 +136,19 @@ export function boxOf(
   node: NodeModel,
   rowOf: (id: string, type: ComponentType) => ComponentRow | undefined,
 ) {
-  const modeOf = (id: string) => rowOf(id, "core.layout")?.data.mode;
   const above = parentPath(node.path);
   const parent = nodes.find(
     (other) => other.slides === node.slides && other.path === above,
   );
 
   return {
-    free: isFreeLayout(modeOf(node.id)),
+    free: isFreeLayout(rowOf(node.id, "core.layout")?.data.mode),
     inGrid:
       !!parent &&
-      modeOf(parent.id) === "grid" &&
-      !sharedSide(rowOf(node.id, "core.base")?.data),
+      takesCell(
+        rowOf(parent.id, "core.layout")?.data,
+        rowOf(node.id, "core.base")?.data,
+      ),
   };
 }
 

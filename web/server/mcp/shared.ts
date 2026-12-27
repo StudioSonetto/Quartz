@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { components, nodes } from "~~/server/db/schema";
 import type { ComponentRow } from "~~/server/utils/peers";
 
@@ -48,19 +48,12 @@ export function without(states: States, gone: NodeModel[]): States {
   return [...Map.groupBy(gone, (n) => n.slides)].reduce(
     (now, [slide, removed]) => {
       const state = now.get(slide)!;
-      const left = state.nodes.filter(
-        (n) => !removed.some((r) => isSelfOrDescendantPath(n.path, r.path)),
-      );
-      const ids = new Set(left.map((n) => n.id));
       const removedIds = new Set(removed.map((n) => n.id));
 
       return keepShared(
         now,
         slide,
-        {
-          nodes: left,
-          components: state.components.filter((c) => ids.has(c.node)),
-        },
+        withoutSubtrees(state, removed),
         sharedTops(state).flatMap((n) =>
           removedIds.has(n.id) ? [n.reference!] : [],
         ),
@@ -77,14 +70,9 @@ export function carryShared(
   own: SlideState,
   locked: string[],
 ): SlideState {
-  if (!previous) return own;
-
-  const copies = copyShared(previous, slide, sharedWithout(previous, locked));
-
-  return settleSource({
-    nodes: [...own.nodes, ...copies.nodes],
-    components: [...own.components, ...copies.components],
-  });
+  return previous
+    ? addShared(previous, own, slide, sharedWithout(previous, locked))
+    : own;
 }
 
 export function planWrite(before: States, after: States) {
@@ -135,21 +123,6 @@ export async function writeStates(
         ),
       );
 
-  for (const batch of chunked(upsert, ROWS_PER_INSERT))
-    await tx
-      .insert(nodes)
-      .values(batch)
-      .onConflictDoUpdate({
-        target: nodes.id,
-        set: {
-          name: sql`excluded.name`,
-          path: sql`excluded.path`,
-          reference: sql`excluded.reference`,
-          unsynced: sql`excluded.unsynced`,
-          locked: sql`excluded.locked`,
-          sort_order: sql`excluded.sort_order`,
-        },
-      });
-
+  await upsertNodes(tx, upsert);
   await writeWithPeers(tx, rows, NO_PEERS);
 }

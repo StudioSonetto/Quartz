@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/pg-proxy";
 import { beforeAll, expect, it, vi } from "vitest";
 import { requireDeckReader } from "../../server/utils/deckAccess";
 import save from "../../server/api/nodes/save.post";
+import { upsertNodes } from "../../server/utils/peers";
 import { quartzError } from "../../server/utils/quartzError";
 import { trackPaid } from "../../server/utils/requireModules";
 
@@ -20,7 +21,7 @@ vi.hoisted(() => vi.stubGlobal("defineEventHandler", (run: unknown) => run));
 
 beforeAll(() => {
   vi.stubGlobal("requireUser", async () => ({ id: ME }));
-  vi.stubGlobal("ROWS_PER_INSERT", 5000);
+  vi.stubGlobal("upsertNodes", upsertNodes);
   vi.stubGlobal("touchDeck", async () => {});
   vi.stubGlobal("trackPaid", trackPaid);
   vi.stubGlobal("lookupPeers", async () => ({ peersFor: () => [] }));

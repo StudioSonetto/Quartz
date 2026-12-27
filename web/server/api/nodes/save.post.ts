@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "~~/server/db";
 import {
@@ -178,29 +178,8 @@ export default defineEventHandler(async (event) => {
       return stored && stored.locked !== node.locked;
     });
 
-    for (const batch of chunked(nodesToUpsert, ROWS_PER_INSERT)) {
-      const written = await tx
-        .insert(nodes)
-        .values(batch)
-        .onConflictDoUpdate({
-          target: nodes.id,
-          set: {
-            name: sql`excluded.name`,
-            path: sql`excluded.path`,
-            reference: sql`excluded.reference`,
-            unsynced: sql`excluded.unsynced`,
-            locked: sql`excluded.locked`,
-            type: sql`excluded.type`,
-            sort_order: sql`excluded.sort_order`,
-          },
-          // Without this, an id from another user's deck overwrites their node.
-          setWhere: sql`${nodes.slides} = excluded.slides`,
-        })
-        .returning({ id: nodes.id });
-
-      if (written.length !== batch.length)
-        throw createError({ statusCode: 403 });
-    }
+    if ((await upsertNodes(tx, nodesToUpsert)) !== nodesToUpsert.length)
+      throw createError({ statusCode: 403 });
 
     for (const node of nodesToDelete) {
       await tx
