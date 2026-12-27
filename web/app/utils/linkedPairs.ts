@@ -60,7 +60,8 @@ export function linkedPairs(
         .map((c) => [c.type, c.data]),
     );
   const inGrid = (side: IndexedSide, node: Tree) =>
-    dataOf(side, node.parent, "core.layout")?.mode === "grid";
+    dataOf(side, node.parent, "core.layout")?.mode === "grid" &&
+    !sharedSide(dataOf(side, node, "core.base"));
   const targets = byLink(arriving);
 
   return [...byLink(leaving)].flatMap(([key, old]) => {

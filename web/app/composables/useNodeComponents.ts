@@ -93,6 +93,8 @@ export function useNodeComponents() {
     const parent = node.parent;
 
     if (!parent) return false;
+    if (sharedSide(getStoredComponent(node.id, "core.base")?.data))
+      return false;
 
     return getNodeComponent(parent.id, "core.layout")?.data.mode === "grid";
   }
