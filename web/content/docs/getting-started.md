@@ -97,7 +97,7 @@ The editor picks when you open a slide too, and keeps it while you edit.
 
 Give nodes the same name in **Base → reference** and they stay in sync.
 
-Same logo on every slide? Select it and turn on **Base → slides → every slide**. New slides get it too, and so does anything you put inside it. The eye in the hierarchy hides it on one slide.
+Same logo on every slide? Select it and pick **all** in **Base → slides**, or just the slide numbers you want. A new slide shows what the slide before it shows. What you put inside it follows along. The eye in the hierarchy hides it on one slide.
 
 **Base → sync** picks what the copies share. A node on every slide keeps its own place on each one until you turn on **transform**.
 

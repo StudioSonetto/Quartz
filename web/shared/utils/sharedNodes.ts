@@ -320,7 +320,8 @@ function newReference(name: string, states: SlideState[]) {
   return reference;
 }
 
-// Lifts a node to the top of its slide and puts a copy on every other one.
+// Lifts a node to the top of its slide and puts a copy on the others, or on
+// those `wanted`, taking a linked copy off the rest.
 // `replaces` marks slides whose own linked copy would change.
 export function planShare(
   was: SlideState,
@@ -328,6 +329,7 @@ export function planShare(
   id: string,
   side: SharedSide,
   box?: Record<string, any>,
+  wanted?: Set<string>,
 ) {
   const node = was.nodes.find((n) => n.id === id)!;
   const nested = heldIds(was).has(id);
@@ -360,6 +362,13 @@ export function planShare(
       (n) => n.reference === reference && n.type === node.type,
     );
 
+    if (wanted && !wanted.has(id))
+      return {
+        id,
+        off: true,
+        state: twin ? withoutSubtrees(state, [twin]) : state,
+      };
+
     return {
       id,
       twin: !!twin,
@@ -368,7 +377,9 @@ export function planShare(
   });
   const taken = new Set(rest.flatMap(({ state }) => looseReferences(state)));
   const source = settleSource(moved, taken);
-  const plans = rest.map(({ id, twin, state }) => {
+  const plans = rest.map(({ id, twin, off, state }) => {
+    if (off) return { id, state, replaces: false };
+
     const after = addShared(source, state, id, new Set([reference]));
     const { deletes, components, componentDeletes } = diffSlideState(
       state,

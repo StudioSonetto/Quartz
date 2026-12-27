@@ -559,3 +559,50 @@ it("takes the side it is dragged to", async () => {
   drag("logo", 1);
   expect(names("s2")).toEqual(["text", "logo"]);
 });
+
+it("saves nothing about a node that came and went", async () => {
+  await useSharedStore().share("scene");
+  useSharedStore().unshare("scene");
+  await useDeckSync().flush();
+
+  const [{ componentsToDelete, nodesToDelete }] = hoisted.saved;
+
+  expect(componentsToDelete).toEqual([]);
+  expect(nodesToDelete.every((n: any) => n.id)).toBe(true);
+});
+
+it("puts a node on the slides picked", async () => {
+  const shared = useSharedStore();
+  const pick = (...slides: string[]) =>
+    shared.setSlides(find("s1", "scene").id, slides);
+  const on = () => ["s1", "s2", "s3"].filter((s) => names(s).includes("scene"));
+
+  await pick("s1", "s3");
+  expect(on()).toEqual(["s1", "s3"]);
+  expect(names("s3")).toEqual(["scene", "cube"]);
+
+  await pick("s1", "s2", "s3");
+  expect(on()).toEqual(["s1", "s2", "s3"]);
+
+  await pick("s1", "s2");
+  expect(on()).toEqual(["s1", "s2"]);
+  expect(shared.slidesOf(find("s1", "scene"))).toEqual(["s1", "s2"]);
+
+  await pick("s1");
+  expect(on()).toEqual(["s1"]);
+  expect(find("s1", "scene").reference).toBeNull();
+});
+
+it("takes a plain linked node off a slide without asking", async () => {
+  slide("s1", [["logo", "", "x"]]);
+  slide("s2", [["logo2", "", "x"]]);
+  slide("s3", [["logo3", "", "x"]]);
+
+  await useSharedStore().setSlides("logo", ["s1", "s3"]);
+
+  expect([names("s1"), names("s2"), names("s3")]).toEqual([
+    ["logo"],
+    [],
+    ["logo"],
+  ]);
+});

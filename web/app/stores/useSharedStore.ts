@@ -113,8 +113,7 @@ export const useSharedStore = defineStore("shared", () => {
       ? list.value.find((e) => e.reference === node.reference)
       : undefined;
 
-  // How many slides hold each reference.
-  const linkCounts = computed(() => {
+  const linkSlides = computed(() => {
     const slides = new Map<string, Set<string>>();
 
     for (const node of deck.nodeIndex.values()) {
@@ -126,8 +125,10 @@ export const useSharedStore = defineStore("shared", () => {
     return slides;
   });
 
-  const linkCount = (node: Tree) =>
-    linkCounts.value.get(linkKey(node) ?? "")?.size ?? 0;
+  // The slides it is on, itself or as a linked copy.
+  const slidesOf = (node: Tree) => [
+    ...(linkSlides.value.get(linkKey(node) ?? "") ?? [node.slides]),
+  ];
 
   // Runs after every change to which nodes the current slide has. `gone` are
   // shared nodes just deleted from it.
@@ -374,7 +375,7 @@ export const useSharedStore = defineStore("shared", () => {
     return node.type === "core.group" && isFreeLayout(layout?.data.mode);
   }
 
-  async function share(id: string): Promise<void> {
+  async function share(id: string, wanted?: Set<string>): Promise<void> {
     const node = deck.getNodeAsTree(id);
     const was = node && history.readSlide(node.slides);
 
@@ -394,6 +395,7 @@ export const useSharedStore = defineStore("shared", () => {
       id,
       backmost ? "back" : "front",
       boxOnSlide(node),
+      wanted,
     );
     const replaced = plans.filter((p) => p.replaces).length;
 
@@ -404,13 +406,42 @@ export const useSharedStore = defineStore("shared", () => {
 
       if (!(await askReplace(replaced))) return;
       // The deck may have changed under the question.
-      if (deckNow() !== before) return share(id);
+      if (deckNow() !== before) return share(id, wanted);
     }
 
-    history.transact("Put on Every Slide", () => {
+    const total = deck.slides.length;
+
+    history.transact("Change Slides", () => {
       deck.writeSlides([{ id: node.slides, state: source }, ...plans]);
-      history.announce(`Now on all ${onSlides(deck.slides.length)}.`);
+      history.announce(
+        wanted && wanted.size < total
+          ? `Now on ${onSlides(wanted.size)}.`
+          : `Now on all ${onSlides(total)}.`,
+      );
     });
+  }
+
+  // Puts it on these slides and no others.
+  async function setSlides(id: string, wanted: string[]) {
+    const node = deck.getNodeAsTree(id);
+
+    if (!node || !wanted.length) return;
+
+    const here = node.slides;
+
+    if (!isSharedTop(node)) await share(id, new Set([here, ...wanted]));
+
+    const now = deck.getNodeAsTree(id);
+
+    if (!now || !isSharedTop(now)) return;
+    if (wanted.length === 1 && wanted[0] === here) return unshare(id);
+
+    const on = slidesOf(now);
+    const added = wanted.filter((s) => !on.includes(s));
+    const removed = on.filter((s) => !wanted.includes(s));
+
+    if (added.length) show(now.reference!, added);
+    if (removed.length) hide(now.reference!, removed);
   }
 
   function unshare(id: string) {
@@ -589,7 +620,7 @@ export const useSharedStore = defineStore("shared", () => {
     list,
     hidden,
     entryOf,
-    linkCount,
+    slidesOf,
     isShared,
     isSharedTop,
     sideOf,
@@ -599,6 +630,7 @@ export const useSharedStore = defineStore("shared", () => {
     holdsLocked,
     share,
     unshare,
+    setSlides,
     rename,
     dropped,
     setSide,

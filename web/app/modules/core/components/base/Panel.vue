@@ -14,15 +14,7 @@
       />
     </NodeComponentRow>
     <p v-if="rejection" class="rejection">{{ rejection }}</p>
-    <NodeComponentRow v-if="sole" name="slides">
-      <NodeComponentRowFieldRadio
-        toggle-mode
-        :value="soleShared ? ['every'] : []"
-        :options="[{ value: 'every', label: 'every slide' }]"
-        :disabled="isNodeLocked(sole)"
-        @update:value="toggleEvery"
-      />
-    </NodeComponentRow>
+    <Slides v-if="sole" :node="sole" />
     <Sync :nodes="props.nodes" />
     <NodeComponentRow name="states">
       <States :components="props.components" :nodes="props.nodes" />
@@ -49,6 +41,7 @@
 <script setup lang="ts">
 // Not auto-imported:
 import LinkModal from "./LinkModal.vue";
+import Slides from "./Slides.vue";
 import States from "./States.vue";
 import Sync from "./Sync.vue";
 import Variables from "./Variables.vue";
@@ -82,13 +75,6 @@ const soleShared = computed(() =>
   sole.value && anyShared.value ? sole.value : undefined,
 );
 
-function toggleEvery() {
-  const { id } = sole.value!;
-
-  if (soleShared.value) shared.unshare(id);
-  else void shared.share(id);
-}
-
 const mergedReference = computed(() =>
   allEqual(
     props.nodes.map((n) => n.reference ?? ""),
@@ -100,10 +86,7 @@ const summary = computed(() => {
   const base = props.components.length === 1 && props.components[0]?.data;
   const states = base ? stateNames(base).map(stateLabel) : [];
 
-  return [
-    anyShared.value ? "every slide" : mergedReference.value && "linked",
-    ...states,
-  ]
+  return [mergedReference.value && "linked", ...states]
     .filter(Boolean)
     .join(", ");
 });

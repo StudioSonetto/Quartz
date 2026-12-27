@@ -216,7 +216,7 @@ const link = computed(() => {
   if (!entry.value && shared.isShared(props.node)) return;
 
   const total = deck.slides.length;
-  const on = entry.value?.slides.length ?? shared.linkCount(props.node);
+  const on = shared.slidesOf(props.node).length;
 
   return {
     count: !entry.value ? on : on === total ? "all" : `${on}/${total}`,
