@@ -1,4 +1,4 @@
-export type DeleteNode = { path: string; slides: string };
+export type DeleteNode = { path: string; slides: string; id?: string };
 export type DeleteComponent = { node: string; type: ComponentType };
 
 export interface NodeDeletion extends DeleteNode {
@@ -58,8 +58,13 @@ export function diffSlideState(
   }
 
   const targetKeys = new Set(target.components.map(key));
+  const deleted = new Set(ops.deletes.map((n) => n.id));
 
   for (const component of current.components) {
+    // A deleted node takes its components along. Naming them would get the save
+    // refused if the node was never saved.
+    if (deleted.has(component.node)) continue;
+
     if (!targetKeys.has(key(component)))
       ops.componentDeletes.push({
         node: component.node,

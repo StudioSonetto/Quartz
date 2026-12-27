@@ -97,7 +97,7 @@ export const useDeckSync = defineStore("deck-sync", () => {
     echoes.sent([nodeId]);
 
     useStaleSnapshots().slides.add(del.slides);
-    deletedNodes.value.push(del);
+    deletedNodes.value.push({ ...del, id: nodeId });
 
     scheduleFlush();
   }

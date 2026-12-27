@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "~~/server/db";
 import {
@@ -45,7 +45,13 @@ const bodySchema = z.object({
     )
     .default([]),
   nodesToDelete: z
-    .array(z.object({ path: z.string(), slides: z.string().uuid() }))
+    .array(
+      z.object({
+        path: z.string(),
+        slides: z.string().uuid(),
+        id: z.string().uuid().optional(),
+      }),
+    )
     .default([]),
   componentsToUpsert: z
     .array(
@@ -181,14 +187,18 @@ export default defineEventHandler(async (event) => {
     await upsertNodes(tx, nodesToUpsert);
 
     for (const node of nodesToDelete) {
-      await tx
-        .delete(nodes)
-        .where(
-          and(
+      await tx.delete(nodes).where(
+        and(
+          or(
             inSubtree(node.slides, node.path),
-            notInArray(nodes.id, [...upsertIds]),
+            // Moved and deleted before a save, it is still at its old place.
+            node.id && !upsertIds.has(node.id)
+              ? inStoredSubtree(node.slides, node.id)
+              : undefined,
           ),
-        );
+          notInArray(nodes.id, [...upsertIds]),
+        ),
+      );
     }
 
     const peerLookupIds = [
