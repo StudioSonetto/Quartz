@@ -1687,6 +1687,9 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!located) return;
 
+    if (componentData(component.type)?.pose)
+      useSharedStore().placed(component, located.node);
+
     for (const { slideIndex, node } of peersOf(component.node, null, located)) {
       const data = linkedData(
         component.type,

@@ -334,3 +334,45 @@ it("does not put a shared node in the slide's grid", async () => {
     ["title", "logo"].map((name) => isGridChild(find("s1", name))),
   ).toEqual([true, false]);
 });
+
+it("places something new on every slide, and moves it on one", async () => {
+  const deck = deckOf();
+
+  await useSharedStore().share("scene");
+  await settled();
+
+  const end = useHistoryStore().begin("Add");
+  const id = deck.createNode("ball", "core.shape", { parentId: "scene" })!;
+
+  move(id, 70);
+  end();
+  expect(xOf(find("s3", "ball").id)).toBe(70);
+
+  move(id, 90);
+  expect(xOf(find("s3", "ball").id)).toBe(70);
+  expect(useAtelierStore().noticeAction?.label).toBe("Apply to all");
+
+  useAtelierStore().noticeAction!.run();
+  expect(xOf(find("s3", "ball").id)).toBe(90);
+});
+
+it("makes only this slide glide", async () => {
+  const deck = deckOf();
+  const kinds = () =>
+    ["s1", "s2", "s3"].map(
+      (s) => deck.getComponent(`root-${s}`, "core.transition")!.data.kind,
+    );
+
+  await useSharedStore().share("scene");
+  deck.currentSlideId = "s2";
+
+  const node = find("s2", "scene");
+
+  expect(useSharedStore().jumps(node, "core.transform")).toBe(false);
+  move(node.id, 50);
+  expect(useSharedStore().jumps(node, "core.transform")).toBe(true);
+
+  useSharedStore().makeGlide();
+  expect(kinds()).toEqual(["none", "magic", "none"]);
+  expect(useSharedStore().jumps(node, "core.transform")).toBe(false);
+});

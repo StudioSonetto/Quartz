@@ -23,6 +23,10 @@
     <Transition name="rows">
       <div v-if="isOpen" class="rows">
         <div class="rows-content">
+          <NodeComponentSharedPlace
+            v-if="props.components[0]"
+            :type="props.components[0].type"
+          />
           <slot />
         </div>
       </div>

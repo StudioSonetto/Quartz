@@ -5,7 +5,7 @@
     :components="props.components"
     :summary="summary"
   >
-    <NodeComponentRow name="reference">
+    <NodeComponentRow v-if="!anyShared" name="reference">
       <NodeComponentRowFieldText
         lazy
         :value="mergedReference"
@@ -14,7 +14,7 @@
       />
     </NodeComponentRow>
     <p v-if="rejection" class="rejection">{{ rejection }}</p>
-    <Sync :nodes="props.nodes" />
+    <Sync v-if="!anyShared" :nodes="props.nodes" />
     <NodeComponentRow name="states">
       <States :components="props.components" :nodes="props.nodes" />
     </NodeComponentRow>
@@ -53,6 +53,10 @@ const props = defineProps<{
 const deck = useDeckStore();
 const { updateNode } = deck;
 
+const { isShared } = useSharedStore();
+
+const anyShared = computed(() => props.nodes.some(isShared));
+
 const mergedReference = computed(() =>
   allEqual(
     props.nodes.map((n) => n.reference ?? ""),
@@ -64,7 +68,10 @@ const summary = computed(() => {
   const base = props.components.length === 1 && props.components[0]?.data;
   const states = base ? stateNames(base).map(stateLabel) : [];
 
-  return [mergedReference.value && "linked", ...states]
+  return [
+    anyShared.value ? "shared" : mergedReference.value && "linked",
+    ...states,
+  ]
     .filter(Boolean)
     .join(", ");
 });

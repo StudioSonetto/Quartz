@@ -12,6 +12,10 @@ export const useHistoryStore = defineStore("history", () => {
   let queue: Promise<void> = Promise.resolve();
   let announced: string | undefined;
 
+  // How many edits were recorded, so others can tell when one has ended.
+  let recorded = 0;
+  const edit = () => recorded;
+
   // Shown with an Undo button once the running edit is recorded, and gone when
   // Undo would no longer mean that edit.
   function announce(text: string) {
@@ -233,6 +237,9 @@ export const useHistoryStore = defineStore("history", () => {
 
   function record(entry: Omit<HistoryEntry, "at">) {
     const now = Date.now();
+
+    recorded++;
+
     const top = undoStack.value[undoStack.value.length - 1];
     const merged = top ? mergeInto(top, entry, now) : null;
 
@@ -331,6 +338,7 @@ export const useHistoryStore = defineStore("history", () => {
 
   return {
     announce,
+    edit,
     forgetSlide,
     canUndo,
     canRedo,

@@ -132,6 +132,14 @@ export const useSharedStore = defineStore("shared", () => {
 
     if (now !== was) deck.writeSlide(slide, now);
 
+    const known = new Set(was.nodes.map((n) => n.reference));
+
+    if (fresh.edit !== history.edit())
+      fresh = { edit: history.edit(), references: new Set() };
+
+    for (const { reference } of now.nodes)
+      if (reference && !known.has(reference)) fresh.references.add(reference);
+
     let changed = 0;
 
     for (const { id, state } of rest) {
@@ -153,6 +161,93 @@ export const useSharedStore = defineStore("shared", () => {
   const announceOnly = () =>
     history.announce(`Now only on slide ${deck.currentSlidesIndex + 1}.`);
 
+  // Nodes put inside a shared one during the running edit, which often places
+  // them only afterwards.
+  let fresh = { edit: -1, references: new Set<string>() };
+  let told = false;
+  let spreading = false;
+
+  function placed(component: ComponentModel, node: Tree) {
+    if (spreading || !node.reference || !isShared(node)) return;
+
+    if (fresh.edit === history.edit() && fresh.references.has(node.reference))
+      return spreadPose(component);
+
+    if (told) return;
+
+    told = true;
+    atelier.showNotice("Moved on this slide only.", {
+      label: "Apply to all",
+      run: () => applyPose(node.id, component.type),
+    });
+  }
+
+  function spreadPose({ node, type, data }: ComponentModel) {
+    spreading = true;
+
+    try {
+      for (const peer of deck.peersOf(node))
+        deck.updateStored({
+          node: peer.node.id,
+          type,
+          data: JSON.parse(JSON.stringify(data)),
+        } as ComponentModel);
+    } finally {
+      spreading = false;
+    }
+  }
+
+  function applyPose(id: string, type: ComponentType) {
+    const component = deck.getComponent(id, type);
+
+    if (!component || !deck.allSlidesLoaded)
+      return void (component && atelier.showNotice(LOADING));
+
+    history.transact("Apply to All Slides", () => {
+      spreadPose(component);
+      history.announce(
+        `Same place on ${onSlides(deck.peersOf(id).length + 1)}.`,
+      );
+    });
+  }
+
+  // Whether it is somewhere else on the slide before, with nothing to move it.
+  function jumps(node: Tree, type: ComponentType) {
+    const root = deck.currentTree;
+    const before = deck
+      .peersOf(node.id)
+      .find((peer) => peer.slideIndex === deck.currentSlidesIndex - 1);
+
+    if (!root || !before) return false;
+
+    const { kind } = deck.getComponent(root.id, "core.transition")?.data ?? {};
+
+    return (
+      kind !== "magic" &&
+      !deepEqual(
+        deck.getComponent(node.id, type)?.data,
+        deck.getComponent(before.node.id, type)?.data,
+      )
+    );
+  }
+
+  function makeGlide() {
+    const root = deck.currentTree;
+    const transition = root && deck.getComponent(root.id, "core.transition");
+
+    if (!root || !transition) return;
+
+    history.transact("Make It Glide", () => {
+      // Slides share one transition until it is unlinked.
+      if (syncs(root, "core.transition"))
+        deck.updateNode(root.id, {
+          unsynced: withUnsynced(root, ["core.transition"]),
+        });
+
+      deck.updateStored(withData(transition, { kind: "magic" }));
+    });
+  }
+
   // Why it can't be shared, or undefined.
   function refusal(node: Tree) {
     if (!deck.allSlidesLoaded) return LOADING;
@@ -168,7 +263,7 @@ export const useSharedStore = defineStore("shared", () => {
   }
 
   // Where the node is on the slide, whatever holds it now.
-  function placed(node: Tree): Record<string, any> | undefined {
+  function boxOnSlide(node: Tree): Record<string, any> | undefined {
     const { isGridChild, groupOffset, getStoredComponent } =
       useNodeComponents();
     const data = getStoredComponent(node.id, "core.transform")?.data;
@@ -231,7 +326,7 @@ export const useSharedStore = defineStore("shared", () => {
       node.parent?.path === ROOT_PATH && node.parent.children[0] === node;
     const side: SharedSide = backmost ? "back" : "front";
     const path = childPath(ROOT_PATH, id);
-    const transform = placed(node);
+    const transform = boxOnSlide(node);
     const moved = markShared(
       {
         nodes: was.nodes.map((n) =>
@@ -430,6 +525,10 @@ export const useSharedStore = defineStore("shared", () => {
     share,
     unshare,
     setSide,
+    placed,
+    applyPose,
+    jumps,
+    makeGlide,
     hide,
     show,
     copiesFrom,
