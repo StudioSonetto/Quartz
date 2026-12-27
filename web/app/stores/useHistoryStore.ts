@@ -10,24 +10,6 @@ export const useHistoryStore = defineStore("history", () => {
   const canRedo = computed(() => redoStack.value.length > 0);
 
   let queue: Promise<void> = Promise.resolve();
-  let announced: string | undefined;
-
-  // Shown with an Undo button once the running edit is recorded, and gone when
-  // Undo would no longer mean that edit.
-  function announce(text: string) {
-    if (!replaying.value) announced = text;
-  }
-
-  const undoAction = { label: "Undo", run: () => void undo() };
-
-  function showAnnounced() {
-    const atelier = useAtelierStore();
-
-    if (announced) atelier.showNotice(announced, undoAction);
-    else if (atelier.noticeAction === undoAction) atelier.hideNotice();
-
-    announced = undefined;
-  }
 
   type Captured = Map<string, SlideState>;
   type Focus = { slideId: string | null; selection: string[] };
@@ -148,11 +130,7 @@ export const useHistoryStore = defineStore("history", () => {
       ([slideId, before]) => !sameSlide(before, after.get(slideId)!),
     );
 
-    if (!changed) {
-      announced = undefined;
-
-      return;
-    }
+    if (!changed) return;
 
     const focusAfter = readFocus();
 
@@ -242,7 +220,6 @@ export const useHistoryStore = defineStore("history", () => {
     }
 
     redoStack.value = [];
-    showAnnounced();
   }
 
   function pushLater() {
@@ -265,7 +242,6 @@ export const useHistoryStore = defineStore("history", () => {
     dir: "undo" | "redo",
   ) {
     replaying.value = true;
-    showAnnounced();
 
     try {
       for (;;) {
@@ -328,7 +304,6 @@ export const useHistoryStore = defineStore("history", () => {
   }
 
   return {
-    announce,
     forgetSlide,
     canUndo,
     canRedo,

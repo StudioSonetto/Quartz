@@ -111,7 +111,6 @@ it("carries what changes inside a linked group to its copies", async () => {
   both("cube", "ball");
   expect(find("s2", "ball").reference).toBe(find("s1", "ball").reference);
   await settled();
-  expect(useAtelierStore().notice).toBe("Changed on 2 slides.");
 
   deck.selectNodes(["cube-s1", find("s1", "ball").id]);
   deck.groupSelection();

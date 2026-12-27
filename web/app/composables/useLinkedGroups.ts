@@ -46,9 +46,6 @@ export function useLinkedGroups() {
     );
 
     deck.writeSlides([{ id: slide, state: now }, ...changed]);
-
-    if (changed.length)
-      history.announce(`Changed on ${changed.length + 1} slides.`);
   }
 
   // Something copied earlier, with its linked groups as they are now.
