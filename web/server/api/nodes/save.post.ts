@@ -25,6 +25,8 @@ const isSyncChannel = (value: string) =>
       /^[A-Za-z]\w*$/.test(value.slice(type.length + 1)),
   );
 
+const DELETES_PER_QUERY = 500;
+
 const bodySchema = z.object({
   nodesToUpsert: z
     .array(
@@ -186,20 +188,21 @@ export default defineEventHandler(async (event) => {
 
     await upsertNodes(tx, nodesToUpsert);
 
-    for (const node of nodesToDelete) {
+    for (const batch of chunked(nodesToDelete, DELETES_PER_QUERY))
       await tx.delete(nodes).where(
         and(
           or(
-            inSubtree(node.slides, node.path),
-            // Moved and deleted before a save, it is still at its old place.
-            node.id && !upsertIds.has(node.id)
-              ? inStoredSubtree(node.slides, node.id)
-              : undefined,
+            ...batch.flatMap(({ id, slides, path }) => [
+              inSubtree(slides, path),
+              // Moved and deleted before a save, it is still at its old place.
+              id && !upsertIds.has(id)
+                ? inStoredSubtree(slides, id)
+                : undefined,
+            ]),
           ),
           notInArray(nodes.id, [...upsertIds]),
         ),
       );
-    }
 
     const peerLookupIds = [
       ...new Set([
