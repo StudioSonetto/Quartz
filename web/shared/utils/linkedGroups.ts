@@ -20,6 +20,21 @@ const childrenOf = (nodes: NodeModel[]) =>
     (n) => parentPath(n.path),
   );
 
+export function subtreeOf(
+  { nodes, components }: SlideState,
+  top: { path: string },
+): SlideState {
+  const own = nodes.filter((n) => isSelfOrDescendantPath(n.path, top.path));
+  const ids = new Set(own.map((n) => n.id));
+
+  return JSON.parse(
+    JSON.stringify({
+      nodes: own,
+      components: components.filter((c) => ids.has(c.node)),
+    }),
+  );
+}
+
 export function withoutSubtrees(
   state: SlideState,
   tops: { path: string }[],
@@ -66,7 +81,7 @@ function sharesChildren(group: NodeModel, copy: NodeModel) {
 }
 
 // Carries what an edit changed inside linked groups to their copies, and
-// nothing else, so children only one copy holds stay as they are.
+// nothing else, so what only one copy holds stays as it is.
 export function spreadInside(
   was: NodeModel[],
   now: SlideState,
@@ -82,22 +97,44 @@ export function spreadInside(
   if (!groups.length) return { now, changed: [] };
 
   const rowsOf = Map.groupBy(now.components, (c) => c.node);
-  const subtree = (top: NodeModel) =>
-    now.nodes.filter((n) => isSelfOrDescendantPath(n.path, top.path));
+  const subtree = (top: NodeModel, nodes = now.nodes) =>
+    nodes.filter((n) => isSelfOrDescendantPath(n.path, top.path));
+  const old = new Map(was.map((n) => [n.id, n]));
+  const kept = new Set(now.nodes.map((n) => n.id));
+  // Already in one of the groups without being linked.
+  const separate = new Set(
+    groups.flatMap(({ group }) =>
+      subtree(old.get(group.id)!, was).flatMap((n) =>
+        n.reference ? [] : [n.id],
+      ),
+    ),
+  );
   const added = groups
     .flatMap(({ had, has }) => has.filter((n) => !had.some(sameId(n))))
-    .filter(
-      (top) =>
-        !subtree(top).some((n) =>
+    .filter((top) => {
+      const own = subtree(top);
+      const fresh = own.some(
+        (n) => !separate.has(n.id) && (n.id !== top.id || own.length === 1),
+      );
+
+      return (
+        fresh &&
+        !own.some((n) =>
           [n, ...(rowsOf.get(n.id) ?? [])].some((c) => refused(c.type)),
-        ),
-    );
+        )
+      );
+    });
   const named = now.nodes.map((n) =>
-    !n.reference && added.some((a) => isSelfOrDescendantPath(n.path, a.path))
+    !n.reference &&
+    !separate.has(n.id) &&
+    added.some((a) => isSelfOrDescendantPath(n.path, a.path))
       ? { ...n, reference: crypto.randomUUID() }
       : n,
   );
+  const before = childrenOf(was);
   const after = childrenOf(named);
+  const lockedHere = (n: NodeModel) =>
+    n.locked && !was.some((w) => w.locked && isTwin(w, n));
 
   const follow = (slide: string, state: SlideState): SlideState => {
     let { nodes, components } = state;
@@ -105,6 +142,8 @@ export function spreadInside(
     const twinOf = (node: NodeModel) => nodes.find((n) => isTwin(n, node));
 
     function place(node: NodeModel, parent: string) {
+      if (!node.reference) return;
+
       const twin = twinOf(node);
 
       if (twin) {
@@ -148,11 +187,28 @@ export function spreadInside(
       const { path } = twinOf(group)!;
       const gone = had
         .filter((n) => !has.some(sameId(n)))
-        .flatMap((n) => twinOf(n) ?? [])
-        .filter((n) => parentPath(n.path) === path);
+        .flatMap((node) => {
+          const copy = twinOf(node);
+
+          return copy && parentPath(copy.path) === path ? [{ node, copy }] : [];
+        })
+        .filter(({ copy }) => !subtree(copy, nodes).some(lockedHere));
+
+      for (const { node, copy } of gone) {
+        const ungrouped =
+          !kept.has(node.id) &&
+          before.get(node.path)?.some((n) => kept.has(n.id));
+
+        if (ungrouped)
+          for (const child of childrenOf(nodes).get(copy.path) ?? [])
+            nodes = reroot(nodes, child.path, childPath(path, child.id));
+      }
 
       if (gone.length)
-        ({ nodes, components } = withoutSubtrees({ nodes, components }, gone));
+        ({ nodes, components } = withoutSubtrees(
+          { nodes, components },
+          gone.map(({ copy }) => copy),
+        ));
     }
 
     for (const { group } of copied) {

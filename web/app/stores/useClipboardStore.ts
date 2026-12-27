@@ -2,7 +2,7 @@ export const useClipboardStore = defineStore("clipboard", () => {
   const deck = useDeckStore();
   const sync = useDeckSync();
   const history = useHistoryStore();
-  const { linkContents } = useLinkedGroups();
+  const { linkContents, refreshed } = useLinkedGroups();
 
   interface ClipboardEntry {
     nodes: NodeModel[];
@@ -61,17 +61,12 @@ export const useClipboardStore = defineStore("clipboard", () => {
       if (clipboardToken.value === token) clipboardToken.value = null;
     });
 
-    nodeClipboard.value = roots.map((r) => {
-      const sub = flat.filter((n) => isSelfOrDescendantPath(n.path, r.path));
-      const subIds = new Set(sub.map((n) => n.id));
-      const comps = slideComps.filter((c) => subIds.has(c.node));
+    const slide = { nodes: flat, components: slideComps };
 
-      return {
-        nodes: JSON.parse(JSON.stringify(sub)) as NodeModel[],
-        components: JSON.parse(JSON.stringify(comps)) as ComponentModel[],
-        rootId: r.id,
-      };
-    });
+    nodeClipboard.value = roots.map((r) => ({
+      ...subtreeOf(slide, r),
+      rootId: r.id,
+    }));
   }
 
   function cutSelection() {
@@ -114,11 +109,14 @@ export const useClipboardStore = defineStore("clipboard", () => {
 
       if (!destPath) continue;
 
+      const sameSlide = source.slides === slideId;
+
+      if (!sameSlide) Object.assign(entry, refreshed(entry));
+
       const wouldDuplicatePeer = entry.nodes.some(
         (n) => n.reference && taken.has(n.reference),
       );
 
-      const sameSlide = source.slides === slideId;
       const detach = sameSlide || wouldDuplicatePeer;
 
       linked ||= !detach;
@@ -214,7 +212,9 @@ export const useClipboardStore = defineStore("clipboard", () => {
 
     if (!deckId || !root) return;
 
-    const linked = linkContents(copied.nodes);
+    Object.assign(copied, refreshed(copied));
+    copied.nodes = linkContents(copied.nodes);
+
     const record = history.pushLater();
     const id = crypto.randomUUID();
     const from = deck.currentSlideId;
@@ -225,7 +225,7 @@ export const useClipboardStore = defineStore("clipboard", () => {
       copied.assets,
     );
 
-    const clone = cloneSubtree(linked, copied.components, root.id, {
+    const clone = cloneSubtree(copied.nodes, copied.components, root.id, {
       newSlides: id,
     });
 

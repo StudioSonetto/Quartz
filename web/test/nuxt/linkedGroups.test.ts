@@ -289,3 +289,79 @@ it("paints a copy that keeps its own colours", () => {
   expect(width("cube-s1")).toBe(9);
   expect(width("cube-s2")).not.toBe(9);
 });
+
+it("pastes a linked group as it is now, alone or with its slide", async () => {
+  const deck = deckOf();
+  const clip = useClipboardStore();
+
+  clip.copySelection([find("s1", "scene")]);
+  await clip.copySlide("s1");
+  deck.createNode("ball", "core.shape", { parentId: "scene-s1" });
+  await settled();
+  deck.currentSlideId = "s3";
+  deck.selectNodes(["root-s3"]);
+  clip.paste();
+  expect(names("s3")).toEqual(["scene", "cube", "ball"]);
+
+  await clip.pasteSlide(0);
+  expect(names(deck.slides[1]!.id)).toEqual(["scene", "cube", "ball"]);
+});
+
+it("ungroups a copy without losing what only it holds", async () => {
+  const deck = deckOf();
+
+  for (const s of ["s1", "s2"])
+    slide(s, [
+      [`scene-${s}`, "", "scene"],
+      [`box-${s}`, `scene-${s}`, "box"],
+      [`cube-${s}`, `box-${s}`, "cube"],
+      [`own${s}-${s}`, `box-${s}`],
+    ]);
+
+  deck.selectNodes(["box-s1"]);
+  deck.ungroupSelection();
+  await settled();
+
+  expect(all()).toEqual([
+    ["scene", "cube", "owns1"],
+    ["scene", "cube", "owns2"],
+    [],
+  ]);
+  expect(find("s2", "owns2").id).toBe("owns2-s2");
+
+  deck.createNode("ball", "core.shape", { parentId: "scene-s1" });
+  find("s1", "ball").reference = null;
+  deck.selectNodes([find("s1", "ball").id, "owns1-s1"]);
+  deck.groupSelection();
+  await settled();
+  expect(names("s2")).not.toContain("Group");
+});
+
+it("keeps a copy that is locked on its own slide", () => {
+  const deck = deckOf();
+
+  deck.updateNode("cube-s1", { unsynced: ["locked"] });
+  deck.updateNode("cube-s2", { locked: true });
+  deck.deleteNodes([find("s1", "cube")]);
+
+  expect(all()).toEqual([["scene"], ["scene", "cube"], []]);
+});
+
+it("links two pastes of a slide that is gone", async () => {
+  const deck = deckOf();
+  const clip = useClipboardStore();
+
+  slide("s1", [
+    ["scene-s1", "", "hero"],
+    ["cube-s1", "scene-s1"],
+  ]);
+  await clip.copySlide("s1");
+  slide("s1", []);
+  await clip.pasteSlide(0);
+  await clip.pasteSlide(0);
+
+  const [one, two] = deck.slides.slice(1, 3).map((s) => find(s.id, "cube"));
+
+  expect(one!.reference).toBeTruthy();
+  expect(two!.reference).toBe(one!.reference);
+});

@@ -45,10 +45,36 @@ export function useLinkedGroups() {
       (type) => !isTypeUnlocked(type),
     );
 
-    if (now !== state)
-      deck.writeSlides([{ id: slide, state: now }, ...changed]);
+    deck.writeSlides([{ id: slide, state: now }, ...changed]);
+
     if (changed.length)
       history.announce(`Changed on ${changed.length + 1} slides.`);
+  }
+
+  // Something copied earlier, with its linked groups as they are now.
+  function refreshed(copied: SlideState): SlideState {
+    const slide = copied.nodes[0]?.slides;
+    const state = slide && history.readSlide(slide);
+
+    if (!state) return copied;
+
+    const linked = copied.nodes.filter(
+      (n) => isLinked(n) && !insideLinked(copied.nodes, n),
+    );
+
+    return linked.reduce((out, top) => {
+      const live = state.nodes.find((n) => n.id === top.id);
+
+      if (!live) return out;
+
+      const rest = withoutSubtrees(out, [top]);
+      const now = subtreeOf(state, live);
+
+      return {
+        nodes: [...rest.nodes, ...reroot(now.nodes, live.path, top.path)],
+        components: [...rest.components, ...now.components],
+      };
+    }, copied);
   }
 
   // Before a copy is made, so what is inside a linked group is linked too.
@@ -175,6 +201,7 @@ export function useLinkedGroups() {
   return {
     loading,
     spread,
+    refreshed,
     linkContents,
     linkInside,
     unlinkInside,
