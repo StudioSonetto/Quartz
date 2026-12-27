@@ -7,10 +7,7 @@ import type { Tx } from "./slideRows";
 // Postgres takes 65,534 values per query; a node row has 9.
 export const ROWS_PER_INSERT = 5000;
 
-// Returns how many it wrote.
 export async function upsertNodes(tx: Tx, rows: (typeof nodes.$inferInsert)[]) {
-  let count = 0;
-
   for (const batch of chunked(rows, ROWS_PER_INSERT)) {
     const written = await tx
       .insert(nodes)
@@ -31,10 +28,8 @@ export async function upsertNodes(tx: Tx, rows: (typeof nodes.$inferInsert)[]) {
       })
       .returning({ id: nodes.id });
 
-    count += written.length;
+    if (written.length !== batch.length) throw createError({ statusCode: 403 });
   }
-
-  return count;
 }
 
 export interface ComponentRow {

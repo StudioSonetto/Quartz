@@ -178,8 +178,7 @@ export default defineEventHandler(async (event) => {
       return stored && stored.locked !== node.locked;
     });
 
-    if ((await upsertNodes(tx, nodesToUpsert)) !== nodesToUpsert.length)
-      throw createError({ statusCode: 403 });
+    await upsertNodes(tx, nodesToUpsert);
 
     for (const node of nodesToDelete) {
       await tx
