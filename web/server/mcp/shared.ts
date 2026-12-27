@@ -71,7 +71,12 @@ export function carryShared(
   locked: string[],
 ): SlideState {
   return previous
-    ? addShared(previous, own, slide, sharedWithout(previous, locked))
+    ? addShared(
+        previous,
+        own,
+        slide,
+        sharedWithout(previous, (type) => locked.includes(type)),
+      )
     : own;
 }
 

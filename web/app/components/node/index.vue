@@ -156,10 +156,9 @@
 
 <script setup lang="ts">
 const deck = useDeckStore();
-const { updateNode } = deck;
+const { updateNode, isSelected: isNodeSelected } = deck;
 const shared = useSharedStore();
 const { run } = useCommands();
-const { isSelected: isNodeSelected } = useDeckStore();
 const atelier = useAtelierStore();
 const { highlightedNodeId } = storeToRefs(atelier);
 const { select, toggle, range } = useNodeSelection();
@@ -204,38 +203,24 @@ const nested = ref<HTMLUListElement>();
 
 const children = useNodeList(nested, () => props.node);
 
-const entry = computed(() =>
-  shared.isSharedTop(props.node) ? shared.entryOf(props.node) : undefined,
-);
+const entry = computed(() => shared.entryOf(props.node));
 
 // Nodes other slides show and this one hides.
-const away = computed(() =>
-  isRoot.value ? shared.list.filter((e) => !e.here) : [],
-);
+const away = computed(() => (isRoot.value ? shared.hidden : []));
 
 const link = computed(() => {
   const { reference } = props.node;
-  const total = deck.slides.length;
 
   if (isRoot.value || !reference) return;
-
-  if (entry.value) {
-    const shown = entry.value.slides.length;
-
-    return {
-      count: shown === total ? "all" : `${shown}/${total}`,
-      title: `Linked as ${reference}, on ${shown} of ${total} slides`,
-    };
-  }
-
   // What is inside a node on every slide follows it, so only the top says so.
-  if (shared.isShared(props.node)) return;
+  if (!entry.value && shared.isShared(props.node)) return;
 
-  const count = shared.linkCount(props.node);
+  const total = deck.slides.length;
+  const on = entry.value?.slides.length ?? shared.linkCount(props.node);
 
   return {
-    count,
-    title: `Linked as ${reference}, on ${count} of ${total} slides`,
+    count: !entry.value ? on : on === total ? "all" : `${on}/${total}`,
+    title: `Linked as ${reference}, on ${on} of ${total} slides`,
   };
 });
 

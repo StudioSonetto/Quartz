@@ -44,10 +44,7 @@ const hide: Command = {
   undoable: false,
   when: (ctx) => {
     const node = sole(ctx);
-    const entry =
-      node &&
-      useSharedStore().isSharedTop(node) &&
-      useSharedStore().entryOf(node);
+    const entry = node && useSharedStore().entryOf(node);
 
     return !!entry && entry.slides.length > 1;
   },
@@ -58,19 +55,17 @@ const hide: Command = {
   },
 };
 
-const hidden = () => useSharedStore().list.filter((entry) => !entry.here);
-
 const show: Command = {
   id: "core.shared.show",
   title: "Show Nodes Hidden on This Slide",
   category: "Node",
   icon: "i-carbon-view",
-  when: () => hidden().length > 0,
+  when: () => useSharedStore().hidden.length > 0,
   run: ({ deck }) => {
     const slide = deck.currentSlides?.id;
 
     if (slide)
-      for (const { reference } of hidden())
+      for (const { reference } of useSharedStore().hidden)
         useSharedStore().show(reference, [slide]);
   },
 };

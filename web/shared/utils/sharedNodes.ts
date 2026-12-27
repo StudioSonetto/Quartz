@@ -430,8 +430,11 @@ export function settleSlides(
   return { now, unshared: strays.some((n) => !held.has(n.id)), changed };
 }
 
-// The shared nodes holding none of these types, inside included.
-export const sharedWithout = (state: SlideState, types: string[]) =>
+// The shared nodes holding no refused type, inside included.
+export const sharedWithout = (
+  state: SlideState,
+  refused: (type: NodeType | ComponentType) => boolean,
+) =>
   new Set(
     sharedTops(state)
       .filter((top) => {
@@ -441,7 +444,7 @@ export const sharedWithout = (state: SlideState, types: string[]) =>
         return ![
           ...nodes,
           ...state.components.filter((c) => ids.has(c.node)),
-        ].some(({ type }) => types.includes(type));
+        ].some(({ type }) => refused(type));
       })
       .map((n) => n.reference!),
   );

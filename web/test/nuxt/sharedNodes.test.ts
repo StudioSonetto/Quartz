@@ -516,7 +516,6 @@ it("lets a slide keep its own look for what isn't synced", async () => {
 
   move("scene", 40);
   deck.updateNode("scene", { unsynced: [] });
-  useSharedStore().settle();
   expect(xOf(find("s2", "scene").id)).toBe(40);
   move("scene", 60);
   expect(xOf(find("s2", "scene").id)).toBe(60);

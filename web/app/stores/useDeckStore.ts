@@ -1237,6 +1237,9 @@ export const useDeckStore = defineStore("deck", () => {
     if (!located || !isTypeUnlocked(located.node.type)) return;
 
     const target = located.node;
+    const shared = useSharedStore();
+
+    if (patch.unsynced && shared.loading([target])) return;
 
     history.capture(target.slides);
 
@@ -1272,6 +1275,10 @@ export const useDeckStore = defineStore("deck", () => {
         ];
         sync.enqueueNode(node.id);
       }
+
+      // What was linked again takes this slide's version.
+      if (removed.length && shared.isShared(target)) shared.settle();
+
       return;
     }
 
@@ -1485,12 +1492,11 @@ export const useDeckStore = defineStore("deck", () => {
       orders.set(clone.at, order + 1);
       ids.push(root.id);
 
-      for (const n of clone.nodes)
+      for (const n of reroot(clone.nodes, root.path, path))
         nodes.push({
           ...n,
           slides: slidesId,
-          path: path + n.path.slice(root.path.length),
-          sort_order: n === root ? order : n.sort_order,
+          sort_order: n.id === root.id ? order : n.sort_order,
         });
 
       for (const c of clone.components) rows.push(c);
@@ -1573,7 +1579,7 @@ export const useDeckStore = defineStore("deck", () => {
     if (slideId)
       history.capture(slideId, `component:${component.node}:${component.type}`);
 
-    const index = slideComponents.findIndex(
+    const index = toRaw(slideComponents).findIndex(
       (c) => c.node === component.node && c.type === component.type,
     );
     const before = slideComponents[index];
@@ -1707,8 +1713,7 @@ export const useDeckStore = defineStore("deck", () => {
     const node = locateNode(id)?.node;
 
     if (!node || isNodeLocked(node) || from === to) return;
-    if (node.reference && !allSlidesLoaded.value)
-      return "Still loading the deck — try again in a moment.";
+    if (node.reference && !allSlidesLoaded.value) return DECK_LOADING;
 
     const plan = planName(
       [...trees.value.values()].flatMap((tree) => flattenTree(tree)),

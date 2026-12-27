@@ -201,7 +201,7 @@ function commitReference(value: string) {
   }
 
   if (key && !deck.allSlidesLoaded) {
-    rejection.value = "Still loading the deck — try again in a moment.";
+    rejection.value = DECK_LOADING;
     return;
   }
 

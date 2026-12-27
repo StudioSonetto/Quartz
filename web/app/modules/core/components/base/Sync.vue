@@ -64,8 +64,6 @@ const synced = computed(() =>
 );
 
 function commit(next: string | string[]) {
-  if (shared.loading(props.nodes)) return;
-
   const on = new Set(Array.isArray(next) ? next : [next]);
   const shown = new Set<string>(channels.value.map((c) => c.value));
   const off = [...shown].filter((key) => !on.has(key));
@@ -75,8 +73,5 @@ function commit(next: string | string[]) {
 
     deck.updateNode(node.id, { unsynced: [...hidden, ...off] });
   }
-
-  // What was just linked again takes this slide's version.
-  if (anyShared.value) shared.settle();
 }
 </script>
