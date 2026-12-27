@@ -60,7 +60,9 @@ export const useSharedStore = defineStore("shared", () => {
     );
 
   function loading(nodes: Tree[]) {
-    if (deck.allSlidesLoaded || !nodes.some(isShared)) return false;
+    if (deck.allSlidesLoaded) return false;
+    // The drag library may have moved a shared node into a group already.
+    if (!nodes.some((n) => isShared(n) || sideOf(n))) return false;
 
     atelier.showNotice(LOADING);
 
@@ -114,9 +116,15 @@ export const useSharedStore = defineStore("shared", () => {
     const slide = currentId();
     const was = slide && history.readSlide(slide);
 
-    if (!was || (!gone.length && !list.value.length)) return;
+    if (!was) return;
 
-    const { now, strays, changed } = settleSlides(was, others(), gone);
+    const marked = was.components.some(
+      (c) => c.type === "core.base" && sharedSide(c.data),
+    );
+
+    if (!marked && !gone.length && !list.value.length) return;
+
+    const { now, unshared, changed } = settleSlides(was, others(), gone);
 
     if (now !== was) deck.writeSlide(slide, now);
 
@@ -130,7 +138,7 @@ export const useSharedStore = defineStore("shared", () => {
 
     for (const { id, state } of changed) deck.writeSlide(id, state);
 
-    if (strays.length) announceOnly();
+    if (unshared) announceOnly();
     else if (changed.length)
       history.announce(
         `${gone.length ? "Deleted from" : "Changed on"} ${onSlides(changed.length + 1)}.`,
@@ -143,7 +151,8 @@ export const useSharedStore = defineStore("shared", () => {
   // Nodes put inside a shared one during the running edit, which often places
   // them only afterwards.
   let fresh = { edit: -1, references: new Set<string>() };
-  let told = false;
+  let told: string | null | undefined;
+  let quiet = false;
   let spreading = false;
 
   function placed(component: ComponentModel, node: Tree) {
@@ -152,9 +161,9 @@ export const useSharedStore = defineStore("shared", () => {
     if (fresh.edit === history.edit() && fresh.references.has(node.reference))
       return spreadPose(component);
 
-    if (told) return;
+    if (quiet || told === deck.openedDeck) return;
 
-    told = true;
+    told = deck.openedDeck;
     atelier.showNotice("Moved on this slide only.", {
       label: "Apply to all",
       run: () => applyPose(node.id, component.type),
@@ -171,6 +180,54 @@ export const useSharedStore = defineStore("shared", () => {
           type,
           data: JSON.parse(JSON.stringify(data)),
         } as ComponentModel);
+    } finally {
+      spreading = false;
+    }
+  }
+
+  // A size that belongs to shared content, such as a path's, is shared too.
+  function withContent({ node, type }: ComponentModel, write: () => void) {
+    const stored = () =>
+      deck.getComponent(node, type)?.data as Record<string, any> | undefined;
+    const before = stored();
+
+    quiet = true;
+
+    try {
+      write();
+    } finally {
+      quiet = false;
+    }
+
+    const after = stored();
+    const tree = deck.getNodeAsTree(node);
+
+    if (!componentData(type)?.pose || !before || !after || before === after)
+      return;
+    if (!tree || !isShared(tree)) return;
+
+    const changed = Object.keys(after).filter(
+      (key) => key !== "position" && !deepEqual(before[key], after[key]),
+    );
+
+    if (!changed.length || changed.includes(BIND_KEY)) return;
+
+    spreading = true;
+
+    try {
+      for (const { node: peer } of deck.peersOf(node)) {
+        const own = deck.getComponent(peer.id, type);
+
+        if (own)
+          deck.updateStored(
+            withData(
+              own,
+              Object.fromEntries(
+                changed.map((key) => [key, structuredClone(toRaw(after[key]))]),
+              ),
+            ) as ComponentModel,
+          );
+      }
     } finally {
       spreading = false;
     }
@@ -193,20 +250,22 @@ export const useSharedStore = defineStore("shared", () => {
   // Whether it is somewhere else on the slide before, with nothing to move it.
   function jumps(node: Tree, type: ComponentType) {
     const root = deck.currentTree;
-    const before = deck
-      .peersOf(node.id)
-      .find((peer) => peer.slideIndex === deck.currentSlidesIndex - 1);
+    const last = deck.slides[deck.currentSlidesIndex - 1]?.id ?? "";
+    const tree = deck.trees.get(last);
+    const twin =
+      tree && flattenTree(tree).find((n) => linkKey(n) === linkKey(node));
 
-    if (!root || !before) return false;
+    if (!root || !twin) return false;
+
+    const before = toRaw(deck.components.get(last))?.find(
+      (c) => c.node === twin.id && c.type === type,
+    );
 
     const { kind } = deck.getComponent(root.id, "core.transition")?.data ?? {};
 
     return (
       kind !== "magic" &&
-      !deepEqual(
-        deck.getComponent(node.id, type)?.data,
-        deck.getComponent(before.node.id, type)?.data,
-      )
+      !deepEqual(deck.getComponent(node.id, type)?.data, before?.data)
     );
   }
 
@@ -230,6 +289,7 @@ export const useSharedStore = defineStore("shared", () => {
   // Why it can't be shared, or undefined.
   function refusal(node: Tree) {
     if (!deck.allSlidesLoaded) return LOADING;
+    if (isShared(node)) return;
 
     const nested = deck
       .peersOf(node.id)
@@ -292,6 +352,12 @@ export const useSharedStore = defineStore("shared", () => {
     if (!node || !was || node.slides !== currentId()) return false;
     if (node.parent?.path === ROOT_PATH && sideOf(node)) return true;
 
+    if (holdsLocked(node)) {
+      offerPro();
+
+      return false;
+    }
+
     const reason = refusal(node);
 
     if (reason) {
@@ -300,7 +366,8 @@ export const useSharedStore = defineStore("shared", () => {
       return false;
     }
 
-    const reference = node.reference || crypto.randomUUID();
+    const nested = isShared(node);
+    const reference = (!nested && node.reference) || crypto.randomUUID();
     const backmost =
       node.parent?.path === ROOT_PATH && node.parent.children[0] === node;
     const side: SharedSide = backmost ? "back" : "front";
@@ -313,6 +380,7 @@ export const useSharedStore = defineStore("shared", () => {
             ? {
                 ...n,
                 path: path + n.path.slice(node.path.length),
+                ...(nested && { reference: null, unsynced: null }),
                 ...(n.id === id && {
                   reference,
                   sort_order: backmost ? -1 : was.nodes.length,
@@ -369,12 +437,13 @@ export const useSharedStore = defineStore("shared", () => {
       });
 
     if (replaced) {
-      const before = JSON.stringify(was);
+      const deckNow = () =>
+        JSON.stringify([history.readSlide(node.slides), others()]);
+      const before = deckNow();
 
       if (!(await askReplace(replaced))) return false;
       // The deck may have changed under the question.
-      if (JSON.stringify(history.readSlide(node.slides)) !== before)
-        return share(id);
+      if (deckNow() !== before) return share(id);
     }
 
     apply();
@@ -526,6 +595,7 @@ export const useSharedStore = defineStore("shared", () => {
     unshare,
     setSide,
     placed,
+    withContent,
     applyPose,
     jumps,
     makeGlide,

@@ -56,16 +56,18 @@ function layered(
   sides: Map<string, SharedSide>,
   order: string[],
 ) {
-  const place = (n: NodeModel) => {
-    const at = sides.has(n.id) ? order.indexOf(n.reference ?? "") : -1;
-
-    return [RANK[sides.get(n.id) ?? "own"], at < 0 ? order.length : at];
-  };
-  const tops = nodes
+  const rank = (n: NodeModel) => RANK[sides.get(n.id) ?? "own"];
+  const place = (n: NodeModel) =>
+    sides.has(n.id) ? order.indexOf(n.reference ?? "") : -1;
+  const sorted = nodes
     .filter(isTop)
     .sort((a, b) => a.sort_order - b.sort_order || (a.id < b.id ? -1 : 1))
-    .map((n) => ({ id: n.id, place: place(n) }))
-    .sort((a, b) => a.place[0]! - b.place[0]! || a.place[1]! - b.place[1]!);
+    .sort((a, b) => rank(a) - rank(b));
+  // Only the listed ones trade places; the rest stay where they are.
+  const listed = sorted
+    .filter((n) => place(n) >= 0)
+    .sort((a, b) => rank(a) - rank(b) || place(a) - place(b));
+  const tops = sorted.map((n) => (place(n) < 0 ? n : listed.shift()!));
   const at = new Map(tops.map(({ id }, i) => [id, i]));
 
   return nodes.map((n) =>
@@ -277,13 +279,16 @@ export const unlinkSubtree = (state: SlideState, id: string): SlideState => {
   };
 };
 
-// References used outside the shared nodes.
-export function looseReferences(state: SlideState) {
-  const shared = new Set(
+const heldIds = (state: SlideState) =>
+  new Set(
     sharedTops(state).flatMap((top) =>
       inside(state.nodes, top).map((n) => n.id),
     ),
   );
+
+// References used outside the shared nodes.
+export function looseReferences(state: SlideState) {
+  const shared = heldIds(state);
 
   return state.nodes.flatMap((n) =>
     n.reference && !shared.has(n.id) ? [n.reference] : [],
@@ -299,19 +304,39 @@ export function settleSlides(
 ) {
   const tops = new Set(sharedTops(was).map((n) => n.id));
   const sides = sidesOf(was);
-  const strays = was.nodes.flatMap((n) =>
-    sides.has(n.id) && !tops.has(n.id) && n.reference ? [n.reference] : [],
+  const held = heldIds(was);
+  const strays = was.nodes.filter(
+    (n) => sides.has(n.id) && !tops.has(n.id) && n.reference,
   );
-  const dropped = new Set([...gone, ...strays]);
+  const dropped = new Set([...gone, ...strays.map((n) => n.reference!)]);
   const taken = new Set(others.flatMap(({ state }) => looseReferences(state)));
-  const now = settleSource(was, taken);
+  const inner = new Set(
+    others.flatMap(({ state }) => {
+      const ids = heldIds(state);
+
+      return state.nodes.flatMap((n) => (ids.has(n.id) ? [n.reference] : []));
+    }),
+  );
+  const left = (n: NodeModel) =>
+    !!n.reference && inner.has(n.reference) && !held.has(n.id);
+  const now = settleSource(
+    was.nodes.some(left)
+      ? {
+          ...was,
+          nodes: was.nodes.map((n) =>
+            left(n) ? { ...n, reference: null, unsynced: null } : n,
+          ),
+        }
+      : was,
+    taken,
+  );
   const changed = others.flatMap(({ id, state }) => {
     const next = matchShared(now, dropShared(state, dropped));
 
     return next === state ? [] : [{ id, state: next }];
   });
 
-  return { now, strays, changed };
+  return { now, unshared: strays.some((n) => !held.has(n.id)), changed };
 }
 
 // The shared nodes holding none of these types, inside included.

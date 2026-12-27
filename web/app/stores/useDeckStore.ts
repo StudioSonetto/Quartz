@@ -1535,7 +1535,7 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!root || !slideId) return;
 
-    if (useSharedStore().loading(root.children)) {
+    if (useSharedStore().loading(flattenTree(root))) {
       trees.value.set(slideId, buildTree(stripTree(flattenTree(root))));
 
       return;
@@ -1668,7 +1668,9 @@ export const useDeckStore = defineStore("deck", () => {
   }
 
   const updateWithContent = (component: ShownComponent) =>
-    updateComponent(component, undefined, true);
+    useSharedStore().withContent(component, () =>
+      updateComponent(component, undefined, true),
+    );
 
   function updateStored(
     component: ComponentModel,

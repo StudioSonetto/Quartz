@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "vitest";
 import {
   copyShared,
   matchShared,
+  settleSlides,
   settleSource,
 } from "#shared/utils/sharedNodes";
 import { registerCore } from "./coreTypes";
@@ -190,4 +191,41 @@ it("copies shared nodes for another slide", () => {
   expect(nodes.some((n) => ["s", "c"].includes(n.id))).toBe(false);
   expect(components).toHaveLength(6);
   expect(copyShared(a, "b", new Set(["other"])).nodes).toEqual([]);
+});
+
+it("leaves a node the edited slide hides where it is", () => {
+  const all = ["a", "b", "c"].map((ref) => ({
+    id: `t-${ref}`,
+    ref,
+    shared: "back" as const,
+  }));
+  const target = state("two", all);
+  const source = state(
+    "one",
+    all.flatMap((n) => (n.ref === "b" ? [] : [{ ...n, id: `s-${n.ref}` }])),
+  );
+
+  expect(matchShared(source, target)).toBe(target);
+});
+
+it("unlinks what is moved out of a shared node", () => {
+  const box = { ref: "box", shared: "back" as const };
+  const { now } = settleSlides(
+    state("one", [
+      { id: "s-box", ...box },
+      { id: "s-cube", ref: "cube" },
+    ]),
+    [
+      {
+        id: "two",
+        state: state("two", [
+          { id: "t-box", ...box },
+          { id: "t-cube", ref: "cube", in: "t-box" },
+        ]),
+      },
+    ],
+  );
+  const cube = now.nodes.find((n) => n.id === "s-cube")!;
+
+  expect([cube.reference, cube.unsynced]).toEqual([null, null]);
 });

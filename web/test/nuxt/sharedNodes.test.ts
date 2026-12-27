@@ -408,3 +408,58 @@ it("makes no copies of a paid type while it is locked", async () => {
 
   expect(names((await deck.insertNewSlides("d")).id)).toEqual([]);
 });
+
+it("keeps an edit that lands while it asks to replace", async () => {
+  slide("s1", [
+    ["scene", "", "x"],
+    ["cube", "scene"],
+  ]);
+  slide("s2", [
+    ["twin", "", "x"],
+    ["old", "twin"],
+  ]);
+
+  const sharing = useSharedStore().share("scene");
+
+  slide("s2", [["twin", "", "x"], ["old", "twin"], ["remote"]]);
+  sharedPrompt.value!.answer(true);
+  await settled();
+  sharedPrompt.value!.answer(true);
+  await sharing;
+
+  expect(names("s2")).toContain("remote");
+});
+
+it("sizes every copy with content they share", async () => {
+  const deck = deckOf();
+
+  slide("s1", [["logo"]]);
+  await useSharedStore().share("logo");
+
+  const box = deck.getComponent("logo", "core.transform")!;
+  const size = { width: 480, height: 480 };
+
+  deck.updateWithContent(withData(box, { size }) as ComponentModel);
+
+  expect(
+    deck.getComponent(find("s2", "logo").id, "core.transform")!.data.size,
+  ).toEqual(size);
+});
+
+it("refuses to group a shared node while slides are loading", async () => {
+  const deck = deckOf();
+
+  slide("s1", [["scene"], ["cube", "scene"], ["box"], ["in", "box"]]);
+  await useSharedStore().share("scene");
+  deck.slides = [...deck.slides, { id: "s4", index: 3, deck: "d" }] as any;
+
+  const root = deck.currentTree!;
+  const scene = root.children.find((n) => n.name === "scene")!;
+
+  root.children = root.children.filter((n) => n !== scene);
+  root.children.find((n) => n.name === "box")!.children.push(scene);
+  deck.reorderNodes();
+
+  expect(find("s1", "scene").parent?.path).toBe(ROOT_PATH);
+  expect(names("s2")).toEqual(["scene", "cube"]);
+});
