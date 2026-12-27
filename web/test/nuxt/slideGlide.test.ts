@@ -160,3 +160,62 @@ it("keeps videos on the shared clock in Discord", () => {
 
   discord.on = false;
 });
+
+it("skips a shared node's Enter when the slide before showed it", () => {
+  const deck = useDeckStore();
+  const enter = { overrides: { "core.transform": at(90) } };
+
+  deck.slides = ["s", "t"].map((id) => ({ id })) as any;
+
+  for (const s of ["s", "t"]) {
+    const id = `${s}-logo`;
+
+    deck.trees.set(
+      s,
+      buildTree([
+        { id: `${s}-root`, path: ROOT_PATH, type: "core.group", slides: s },
+        {
+          id,
+          path: `root.${id.replace("-", "_")}`,
+          type: "core.shape",
+          slides: s,
+          reference: "logo",
+        },
+      ] as any),
+    );
+    deck.components.set(s, [
+      {
+        node: id,
+        type: "core.base",
+        data: { shared: "front", states: { enter } },
+      },
+      { node: id, type: "core.transform", data: at(10) },
+      {
+        node: id,
+        type: "core.animation",
+        data: {
+          tracks: [],
+          stateKeys: writeMoves({
+            enter: { delay: 0, length: 400 },
+            start: BASE_STATE,
+            moves: [],
+          }),
+        },
+      },
+    ] as any);
+  }
+
+  const x = () => {
+    const logo = deck.currentTree!.children[0]!;
+
+    return useNodeComponents().renderData(logo, "core.transform").position.x;
+  };
+
+  deck.slideTransitions = true;
+  deck.currentSlideId = "t";
+  expect(x()).toBe(90);
+
+  deck.currentSlideId = "s";
+  deck.goToSlide(1);
+  expect(x()).toBe(10);
+});

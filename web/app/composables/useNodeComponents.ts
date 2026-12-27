@@ -3,7 +3,7 @@ export function useNodeComponents() {
   const { scopeFor } = useVariableScope();
   const { activeState, transition } = useAnimationState();
   const { poseTime, resting, sampleAt } = usePlayhead();
-  const { glide } = useSlideGlide();
+  const { glide, stays } = useSlideGlide();
 
   function getStoredComponent(node: string, type: ComponentType) {
     return componentIndex.value.get(componentKey(node, type));
@@ -17,7 +17,7 @@ export function useNodeComponents() {
     const base = getStoredComponent(node, "core.base")?.data;
     const anim = getStoredComponent(node, "core.animation")?.data;
     const state = activeState(node);
-    const played = playedData(base, anim, type, data);
+    const played = playedData(node, base, anim, type, data);
     const shown = stateLook(type, played, overridesFor(base, state, type));
 
     return !state && shown === data
@@ -26,6 +26,7 @@ export function useNodeComponents() {
   }
 
   function playedData(
+    node: string,
     base: any,
     anim: any,
     type: ComponentType,
@@ -33,9 +34,11 @@ export function useNodeComponents() {
   ) {
     const sampled = sampleAt(anim, type, data);
 
-    return resting.value || !anim?.stateKeys?.length
-      ? sampled
-      : scheduledData(base, anim.stateKeys, poseTime(anim), type, sampled);
+    if (resting.value || !anim?.stateKeys?.length) return sampled;
+
+    const keys = stays(node) ? withoutEnter(anim.stateKeys) : anim.stateKeys;
+
+    return scheduledData(base, keys, poseTime(anim), type, sampled);
   }
 
   // Current slide only: code resuming after an await should use the deck's getComponent.
@@ -55,6 +58,7 @@ export function useNodeComponents() {
     const anim = getStoredComponent(node.id, "core.animation")?.data;
     const base = getStoredComponent(node.id, "core.base")?.data;
     const raw = playedData(
+      node.id,
       base,
       anim,
       type,

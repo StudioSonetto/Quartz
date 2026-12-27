@@ -78,22 +78,23 @@ export function useSlideNavigation({
     if (index === -1) return;
 
     const next = treeAt(index);
-    const plan =
-      slideTransitions.value &&
-      next?.id &&
-      slidePlan(
-        { tree: currentTree.value, components: currentComponents.value },
-        { tree: next, components: componentsAt(index) },
-      );
+    const sides = [
+      { tree: currentTree.value, components: currentComponents.value },
+      { tree: next, components: componentsAt(index) },
+    ] as const;
+    const plan = slideTransitions.value && next?.id && slidePlan(...sides);
+    const stays = slideTransitions.value ? sharedStays(...sides) : undefined;
     const change = () => {
       if (turn !== navigating) return;
 
       if (currentSlideId.value !== id) {
-        const { hold, end } = useSlideGlide();
+        const { hold, end, stay } = useSlideGlide();
 
         if (plan && plan.glides.size && currentTree.value)
           hold(plan.glides, currentTree.value, currentComponents.value ?? []);
         else end();
+
+        stay(stays);
       }
 
       currentSlideId.value = id;

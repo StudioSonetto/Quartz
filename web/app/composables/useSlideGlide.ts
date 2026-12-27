@@ -7,6 +7,7 @@ type Look = Map<string, Record<string, any>>;
 const from = shallowRef<Map<string, Look>>();
 const progress = ref(0);
 const carried = shallowRef(new Set<string>());
+const stayed = shallowRef(new Set<string>());
 
 let running: AnimationPlaybackControls | undefined;
 
@@ -91,5 +92,10 @@ export function useSlideGlide() {
   const carries = (node: string) =>
     !inDiscordActivity() && carried.value.has(node);
 
-  return { hold, run, end, glide, carries };
+  // Shared nodes the slide before showed: they are here already, so their
+  // Enter doesn't play again.
+  const stay = (nodes = new Set<string>()) => (stayed.value = nodes);
+  const stays = (node: string) => stayed.value.has(node);
+
+  return { hold, run, end, glide, carries, stay, stays };
 }
