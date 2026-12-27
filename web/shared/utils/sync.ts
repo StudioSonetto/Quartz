@@ -9,6 +9,18 @@ export interface SyncTarget {
   unsynced?: string[] | null;
 }
 
+// Linked copies have the same one.
+export const linkKey = ({
+  type,
+  reference,
+}: Pick<NodeModel, "type" | "reference">) =>
+  reference ? `${type}/${reference}` : undefined;
+
+export const isTwin = (
+  a: Pick<NodeModel, "type" | "reference">,
+  b: Pick<NodeModel, "type" | "reference">,
+) => !!a.reference && linkKey(a) === linkKey(b);
+
 const ROOT_UNSYNCED = ["name", "core.animation", "core.event"];
 
 export function unsyncedOf(node: SyncTarget): string[] {

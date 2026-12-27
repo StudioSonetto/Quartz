@@ -35,14 +35,7 @@ export function readTree(
 ): ReadSlide[] {
   const normalised = normaliseComponents(nodes, structuredClone(rows));
   const byNode = Map.groupBy(normalised, (row) => row.node);
-  const slidesOf = new Map<string, Set<string>>();
-
-  for (const { reference, slides } of nodes)
-    if (reference)
-      slidesOf.set(
-        reference,
-        (slidesOf.get(reference) ?? new Set()).add(slides),
-      );
+  const copies = Map.groupBy(nodes, linkKey);
 
   const read = (node: Tree): ReadNode => {
     const fields: ReadNode["fields"] = {};
@@ -88,8 +81,8 @@ export function readTree(
       id: node.id,
       type: node.type,
       name: node.name,
-      ...(node.path !== ROOT_PATH &&
-      (slidesOf.get(node.reference ?? "")?.size ?? 0) > 1
+      ...(isLinked(node) &&
+      copies.get(linkKey(node))!.some((n) => n.slides !== node.slides)
         ? { linked: true as const }
         : {}),
       fields,

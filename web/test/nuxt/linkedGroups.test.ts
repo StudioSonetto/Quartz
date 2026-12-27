@@ -254,6 +254,7 @@ it("fits every copy's box to content they share", () => {
   expect(boxOf(two).data.size).toEqual({ width: 480, height: 480 });
   expect(xOf(two)).toBe(50);
 
+  deck.addComponent(one, "core.path");
   deck.updateNode(one, { unsynced: ["core.transform", "core.path"] });
   fit(200, 0);
   expect(boxOf(two).data.size.width).toBe(480);
@@ -270,4 +271,21 @@ it("saves nothing about a node that came and went", async () => {
   expect(componentsToDelete).toEqual([]);
   expect(nodesToDelete).toHaveLength(2);
   expect(nodesToDelete.every((n: any) => n.id)).toBe(true);
+});
+
+it("paints a copy that keeps its own colours", () => {
+  const deck = deckOf();
+
+  deck.updateNode("cube-s1", { unsynced: ["core.shape"] });
+  deck.updateWithContent(
+    withData(deck.getComponent("cube-s1", "core.shape")!, {
+      strokeWidth: 9,
+    }) as ComponentModel,
+  );
+
+  const width = (id: string) =>
+    deck.getComponent(id, "core.shape")!.data.strokeWidth;
+
+  expect(width("cube-s1")).toBe(9);
+  expect(width("cube-s2")).not.toBe(9);
 });

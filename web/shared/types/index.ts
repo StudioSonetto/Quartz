@@ -89,6 +89,8 @@ export interface NodeRenderer {
 export interface ComponentTypeData {
   type: ComponentType;
   paid?: true;
+  // A node's box is fitted to it.
+  fitsBox?: true;
   defaultData: () => Record<string, any>;
   optional?: boolean;
   only?: NodeType[];

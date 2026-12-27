@@ -467,14 +467,7 @@ export function declarationsIn(nodes: NodeModel[], rows: DataRow[]) {
 }
 
 const copiesOf = (nodes: NodeModel[], node: NodeModel) =>
-  node.reference
-    ? nodes.filter(
-        (other) =>
-          other.slides !== node.slides &&
-          other.reference === node.reference &&
-          other.type === node.type,
-      )
-    : [];
+  nodes.filter((other) => other.slides !== node.slides && isTwin(other, node));
 
 export const baseCopies = (nodes: NodeModel[], node: NodeModel) =>
   syncs(node, "core.base")

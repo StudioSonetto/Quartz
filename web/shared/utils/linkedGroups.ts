@@ -4,8 +4,12 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const isAutoReference = (reference?: string | null) =>
   !!reference && UUID.test(reference);
 
-const isLinked = (node: NodeModel) =>
+export const isLinked = (node: NodeModel) =>
   !!node.reference && node.path !== ROOT_PATH;
+
+// Linked by the group it is in, not by a name of its own.
+export const followsGroup = ({ reference, parent }: Tree) =>
+  isAutoReference(reference) && !!parent && isLinked(parent);
 
 export const insideLinked = (nodes: NodeModel[], node: NodeModel) =>
   nodes.some((n) => isLinked(n) && isDescendantPath(node.path, n.path));
@@ -16,12 +20,9 @@ const childrenOf = (nodes: NodeModel[]) =>
     (n) => parentPath(n.path),
   );
 
-const isTwin = (a: NodeModel, b: NodeModel) =>
-  !!a.reference && a.reference === b.reference && a.type === b.type;
-
 export function withoutSubtrees(
   state: SlideState,
-  tops: NodeModel[],
+  tops: { path: string }[],
 ): SlideState {
   const gone = new Set(
     state.nodes
@@ -97,7 +98,6 @@ export function spreadInside(
       : n,
   );
   const after = childrenOf(named);
-  const addedIds = new Set(added.map((n) => n.id));
 
   const follow = (slide: string, state: SlideState): SlideState => {
     let { nodes, components } = state;
@@ -142,7 +142,7 @@ export function spreadInside(
 
     for (const { group } of copied)
       for (const child of after.get(group.path) ?? [])
-        if (addedIds.has(child.id)) place(child, twinOf(group)!.path);
+        if (added.some(sameId(child))) place(child, twinOf(group)!.path);
 
     for (const { group, had, has } of copied) {
       const { path } = twinOf(group)!;
@@ -171,22 +171,17 @@ export function spreadInside(
     return { nodes, components };
   };
 
-  const changed = others.flatMap(({ id, state }) => {
-    const next = follow(id, state);
-
-    return sameSlide(state, next) ? [] : [{ id, state: next }];
-  });
-
-  const kept = new Map([
-    ...others.map(({ id, state }) => [id, state] as const),
-    ...changed.map(({ id, state }) => [id, state] as const),
-  ]);
+  const followed = others.map(({ id, state }) => ({
+    id,
+    state: follow(id, state),
+  }));
+  const changed = followed.filter(
+    ({ state }, i) => !sameSlide(others[i]!.state, state),
+  );
   const linked = new Set(
-    [...kept.values()].flatMap(({ nodes }) => nodes.map((n) => n.reference)),
+    followed.flatMap(({ state }) => state.nodes.map((n) => n.reference)),
   );
-  const lost = new Set(
-    was.map((n) => n.reference).filter((r) => isAutoReference(r)),
-  );
+  const lost = new Set(was.map((n) => n.reference).filter(isAutoReference));
 
   return {
     now: {
@@ -209,16 +204,14 @@ const sameId = (a: NodeModel) => (b: NodeModel) => a.id === b.id;
 // `wanted`'s order, with children only this copy holds left behind the one
 // they followed.
 function reordered(own: NodeModel[], wanted: NodeModel[]) {
-  const sorted = wanted.flatMap((w) => own.find((n) => isTwin(n, w))?.id ?? []);
-  const following = new Map<string | undefined, string[]>();
-  let last: string | undefined;
+  const order = wanted.flatMap((w) => own.find((n) => isTwin(n, w))?.id ?? []);
+  let at = 0;
 
-  for (const { id } of own)
-    if (sorted.includes(id)) last = id;
-    else following.set(last, [...(following.get(last) ?? []), id]);
+  for (const { id } of own) {
+    if (!order.includes(id)) order.splice(at, 0, id);
 
-  return [undefined, ...sorted].flatMap((id) => [
-    ...(id ? [id] : []),
-    ...(following.get(id) ?? []),
-  ]);
+    at = order.indexOf(id) + 1;
+  }
+
+  return order;
 }

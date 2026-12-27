@@ -5,7 +5,7 @@
     :components="props.components"
     :summary="summary"
   >
-    <NodeComponentRow v-if="!followsGroup" name="reference">
+    <NodeComponentRow v-if="!props.nodes.some(followsGroup)" name="reference">
       <NodeComponentRowFieldText
         lazy
         :value="mergedReference"
@@ -54,14 +54,6 @@ const deck = useDeckStore();
 const { updateNode } = deck;
 
 const { linkInside, unlinkInside } = useLinkedGroups();
-
-// Linked by the group it is in, so that is where to change it.
-const followsGroup = computed(() =>
-  props.nodes.some(
-    ({ reference, parent }) =>
-      isAutoReference(reference) && parent?.reference && parent.parent,
-  ),
-);
 
 const mergedReference = computed(() =>
   allEqual(

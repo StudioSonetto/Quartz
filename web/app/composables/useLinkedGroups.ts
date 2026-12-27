@@ -1,31 +1,40 @@
 export const DECK_LOADING = "Still loading the deck — try again in a moment.";
 
-// Components a node's box is fitted to.
-const CONTENT: ComponentType[] = ["core.path", "core.media", "core.layout"];
-
 export function useLinkedGroups() {
   const deck = useDeckStore();
   const history = useHistoryStore();
 
   // Refuses an edit inside these groups while a copy may not be loaded.
-  function loading(groups: (NodeModel | null | undefined)[]) {
+  function loading(groups: NodeModel[]) {
     if (deck.allSlidesLoaded) return false;
-    if (!groups.some((n) => n?.reference && n.path !== ROOT_PATH)) return false;
+    if (!groups.some(isLinked)) return false;
 
     useAtelierStore().showNotice(DECK_LOADING);
 
     return true;
   }
 
-  // Runs after every change to which nodes the current slide has.
-  function spread(was: NodeModel[]) {
+  function spread(was: NodeModel[], nodes: NodeModel[]) {
+    const holders = new Set(
+      changedGroups(was, nodes).flatMap(({ group }) =>
+        deck.peersOf(group.id).map(({ node }) => node.slides),
+      ),
+    );
     const slide = deck.currentSlides?.id;
-    const state = slide && history.readSlide(slide);
+    const state = holders.size && slide && history.readSlide(slide);
 
-    if (!state || !changedGroups(was, state.nodes).length) return;
+    if (!state) return;
 
+    // Slides without a copy only say which references are still in use, and
+    // cloning their components is slow.
     const others = deck.slides.flatMap(({ id }) => {
-      const other = id === slide ? null : history.readSlide(id);
+      const tree = toRaw(deck.trees.get(id));
+
+      if (id === slide || !tree?.id) return [];
+
+      const other = holders.has(id)
+        ? history.readSlide(id)
+        : { nodes: stripTree(flattenTree(tree)), components: [] };
 
       return other ? [{ id, state: other }] : [];
     });
@@ -59,7 +68,12 @@ export function useLinkedGroups() {
 
   function apart(a: Tree, b: Tree) {
     const [one, two] = [a, b].map(
-      ({ id }) => new Map(deck.componentsOf(id).map((c) => [c.type, c.data])),
+      ({ id, slides }) =>
+        new Map(
+          toRaw(deck.components.get(slides))
+            ?.filter((c) => c.node === id)
+            .map((c) => [c.type, c.data]),
+        ),
     );
     const types = new Set([...one!.keys(), ...two!.keys()]);
 
@@ -73,35 +87,29 @@ export function useLinkedGroups() {
   // them stops syncing, so nothing is overwritten.
   function linkInside(model: Tree, copies: Tree[]) {
     for (const copy of copies) {
+      const there = deck.trees.get(copy.slides);
+      const taken = there ? flattenTree(there) : [];
       const free = copy.children.filter((n) => !n.reference);
 
       for (const child of model.children) {
         const at = free.findIndex(
           (n) => n.type === child.type && n.name === child.name,
         );
-        const taken = deck
-          .peersOf(child.id)
-          .some(({ node }) => node.slides === copy.slides);
 
-        if (at < 0 || taken) continue;
+        if (at < 0 || taken.some((n) => isTwin(n, child))) continue;
 
         const [twin] = free.splice(at, 1);
+        const differs = apart(child, twin!);
+        const unsynced = withUnsynced(child, differs);
 
         if (!child.reference)
-          deck.updateNode(child.id, { reference: crypto.randomUUID() });
-
-        deck.updateNode(twin!.id, {
-          reference: child.reference,
-          unsynced: unsyncedOf(child),
-        });
-
-        const differs = apart(child, twin!);
-
-        if (differs.length)
-          deck.updateNode(twin!.id, {
-            unsynced: withUnsynced(twin!, differs),
+          deck.updateNode(child.id, {
+            reference: crypto.randomUUID(),
+            unsynced,
           });
+        else if (differs.length) deck.updateNode(child.id, { unsynced });
 
+        deck.updateNode(twin!.id, { reference: child.reference, unsynced });
         linkInside(child, [twin!]);
       }
     }
@@ -116,17 +124,23 @@ export function useLinkedGroups() {
   // from its own place.
   function withContent({ node, type }: ComponentModel, write: () => void) {
     const tree = deck.nodeIndex.get(node);
+    const at = deck.slideIndexOf(node);
+
+    if (!tree?.reference || at === null || syncs(tree, type)) return write();
+
     const stored = () =>
-      deck.getComponent(node, type)?.data as Record<string, any> | undefined;
+      deck.componentAt(at, node, type)?.data as Record<string, any> | undefined;
     const before = stored();
 
     write();
 
     const after = stored();
+    const sharesContent = deck
+      .componentsOf(node)
+      .every((c) => !componentData(c.type)?.fitsBox || syncs(tree, c.type));
 
-    if (!tree || syncs(tree, type) || !CONTENT.every((c) => syncs(tree, c)))
-      return;
-    if (!before || !after || before === after || !isTypeUnlocked(type)) return;
+    if (!before || !after?.position || !sharesContent) return;
+    if (!isTypeUnlocked(type)) return;
 
     const changed = Object.keys(after).filter(
       (key) => !deepEqual(before[key], after[key]),

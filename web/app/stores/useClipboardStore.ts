@@ -127,13 +127,10 @@ export const useClipboardStore = defineStore("clipboard", () => {
       const steps = pasteSlots.get(slotKey) ?? (detach ? 1 : 0);
       pasteSlots.set(slotKey, steps + 1);
 
+      if (!detach) entry.nodes = linkContents(entry.nodes);
+
       const src = withoutLockedTypes(
-        detach
-          ? ownCopy(entry)
-          : deck.withLivePeers({
-              ...entry,
-              nodes: (entry.nodes = linkContents(entry.nodes)),
-            }),
+        detach ? ownCopy(entry) : deck.withLivePeers(entry),
         moving ? entry : undefined,
       );
 

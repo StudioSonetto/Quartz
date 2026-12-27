@@ -1,5 +1,5 @@
-import { and, eq, inArray, or } from "drizzle-orm";
-import { components, nodes } from "~~/server/db/schema";
+import { inArray } from "drizzle-orm";
+import { nodes } from "~~/server/db/schema";
 import type { ComponentRow } from "~~/server/utils/peers";
 
 type States = Map<string, SlideState>;
@@ -58,7 +58,6 @@ export function planWrite(before: States, after: States) {
   const upsert: NodeModel[] = [];
   const rows: ComponentRow[] = [];
   const remove: string[] = [];
-  const drop: Pick<ComponentRow, "node" | "type">[] = [];
 
   for (const [id, now] of after) {
     const was = before.get(id)!;
@@ -70,7 +69,6 @@ export function planWrite(before: States, after: States) {
     const written = new Set(
       ops.components.map((c) => componentKey(c.node, c.type)),
     );
-    const removed = new Set(ops.deletes.map((n) => n.id));
 
     upsert.push(...now.nodes.filter((n) => changed.has(n.id)));
     rows.push(
@@ -78,29 +76,17 @@ export function planWrite(before: States, after: States) {
         written.has(componentKey(c.node, c.type)),
       ) as ComponentRow[]),
     );
-    remove.push(...removed);
-    drop.push(...ops.componentDeletes.filter((c) => !removed.has(c.node)));
+    remove.push(...ops.deletes.map((n) => n.id));
   }
 
-  return { upsert, rows, remove, drop };
+  return { upsert, rows, remove };
 }
 
 export async function writeStates(
   tx: Tx,
-  { upsert, rows, remove, drop }: ReturnType<typeof planWrite>,
+  { upsert, rows, remove }: ReturnType<typeof planWrite>,
 ) {
   if (remove.length) await tx.delete(nodes).where(inArray(nodes.id, remove));
-
-  if (drop.length)
-    await tx
-      .delete(components)
-      .where(
-        or(
-          ...drop.map((c) =>
-            and(eq(components.node, c.node), eq(components.type, c.type)),
-          ),
-        ),
-      );
 
   await upsertNodes(tx, upsert);
   await writeWithPeers(tx, rows, NO_PEERS);

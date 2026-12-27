@@ -213,11 +213,9 @@ useDraggable(nested, children, {
 });
 
 const link = computed(() => {
-  const { reference, parent } = props.node;
-
-  if (isRoot.value || !reference) return;
+  if (isRoot.value || !props.node.reference) return;
   // It follows its group, which says so already.
-  if (isAutoReference(reference) && parent?.reference && parent.parent) return;
+  if (followsGroup(props.node)) return;
 
   const count = deck.peersOf(props.node.id).length + 1;
 

@@ -70,8 +70,8 @@ export const useDeckStore = defineStore("deck", () => {
     getNodeType(node.type)?.onDelete?.(node.id);
   }
 
-  function cutSubtrees<T extends NodeModel>(
-    flat: T[],
+  function cutSubtrees(
+    flat: NodeModel[],
     list: ComponentModel[],
     roots: { path: string }[],
   ) {
@@ -343,6 +343,20 @@ export const useDeckStore = defineStore("deck", () => {
 
   type Located = { node: Tree; slideIndex: number };
 
+  // In slide order: the first copy is the one others take from.
+  const linkedNodes = computed(() =>
+    Map.groupBy(
+      slides.value.flatMap((_, slideIndex) => {
+        const tree = treeAt(slideIndex);
+
+        return tree?.id
+          ? flattenTree(tree).map((node): Located => ({ node, slideIndex }))
+          : [];
+      }),
+      ({ node }) => linkKey(node),
+    ),
+  );
+
   function locateNode(id: string): Located | null {
     const node = nodeIndex.value.get(id);
     const slideIndex = slides.value.findIndex((s) => s.id === node?.slides);
@@ -371,24 +385,16 @@ export const useDeckStore = defineStore("deck", () => {
   ): Located[] {
     if (!located) return [];
 
-    const { reference: key, type } = located.node;
-    if (!key || (channel && !syncs(located.node, channel))) return [];
+    const { node, slideIndex } = located;
+    const key = linkKey(node);
 
-    const out: Located[] = [];
-    slides.value.forEach((_, slideIndex) => {
-      if (slideIndex === located.slideIndex) return;
+    if (!key || (channel && !syncs(node, channel))) return [];
 
-      const tree = treeAt(slideIndex);
-      if (!tree?.id) return;
-
-      for (const n of flattenTree(tree)) {
-        const linked = n.reference === key && n.type === type;
-
-        if (linked && (!channel || syncs(n, channel)))
-          out.push({ node: n, slideIndex });
-      }
-    });
-    return out;
+    return (linkedNodes.value.get(key) ?? []).filter(
+      (peer) =>
+        peer.slideIndex !== slideIndex &&
+        (!channel || syncs(peer.node, channel)),
+    );
   }
 
   // ---- Deck / slide CRUD (thin API passthroughs) ----
@@ -962,7 +968,7 @@ export const useDeckStore = defineStore("deck", () => {
     return at;
   }
 
-  function createNode(
+  function newNode(
     name: string,
     type: NodeType,
     opts: {
@@ -970,9 +976,7 @@ export const useDeckStore = defineStore("deck", () => {
       position?: { x: number; y: number };
       size?: { width: number; height: number };
     } = {},
-  ) {
-    if (!isTypeUnlocked(type)) return offerPro();
-
+  ): Clone | undefined {
     if (!currentSlides.value) return;
 
     const explicitParent = opts.parentId
@@ -1011,14 +1015,25 @@ export const useDeckStore = defineStore("deck", () => {
       };
     }
 
-    const added = insertClones([
-      { nodes: [node], components: defaultComponents, rootId: id, at },
-    ]);
+    return { nodes: [node], components: defaultComponents, rootId: id, at };
+  }
+
+  function createNodes(items: Parameters<typeof newNode>[]): string[] {
+    if (!items.every(([, type]) => isTypeUnlocked(type))) {
+      offerPro();
+
+      return [];
+    }
+
+    const added = insertClones(items.flatMap((item) => newNode(...item) ?? []));
 
     selectNodes(added);
 
-    return added[0];
+    return added;
   }
+
+  const createNode = (...item: Parameters<typeof newNode>) =>
+    createNodes([item])[0];
 
   async function addNode(
     type: NodeType,
@@ -1286,35 +1301,38 @@ export const useDeckStore = defineStore("deck", () => {
     for (const ops of changes) sync.enqueueChanges(ops);
   }
 
-  function deleteNodes(nodes: Tree[]) {
+  // Every change to which nodes the current slide has goes through here, or
+  // copies of a linked group drift apart. False when it was refused.
+  function editTree(slideId: string, state: SlideState): boolean {
     const { loading, spread } = useLinkedGroups();
+    const was = flatModels();
+
+    if (loading(changedGroups(was, state.nodes).map((c) => c.group)))
+      return false;
+
+    writeSlides([{ id: slideId, state }]);
+    spread(was, state.nodes);
+
+    return true;
+  }
+
+  const currentState = (slideId: string): SlideState => ({
+    nodes: flatModels(),
+    components: components.value.get(slideId) ?? [],
+  });
+
+  function deleteNodes(nodes: Tree[]) {
     const slideId = currentSlides.value?.id;
     const roots = outermostNodes(
       nodes.filter((n) => n.path !== ROOT_PATH),
     ).filter((r) => r.slides === slideId);
 
     if (!slideId || !roots.length) return;
-    if (loading(roots.map((r) => r.parent))) return;
-
-    const was = flatModels();
-    const cut = cutSubtrees(
-      currentFlat(),
-      components.value.get(slideId) ?? [],
-      roots,
-    );
-
-    setSlideNodes(slideId, stripTree(cut.nodes));
-    setSlideComponents(slideId, cut.components);
-
-    // Each one: a node just moved in is still stored outside.
-    for (const n of was)
-      if (cut.ids.has(n.id))
-        sync.enqueueDelete({ path: n.path, slides: n.slides }, n.id);
+    if (!editTree(slideId, withoutSubtrees(currentState(slideId), roots)))
+      return;
 
     selectedNodeIds.value = [];
     anchorId.value = null;
-
-    spread(was);
   }
 
   function deleteSelectedNodes() {
@@ -1352,14 +1370,8 @@ export const useDeckStore = defineStore("deck", () => {
     if (!currentSlides.value || !plan) return;
 
     const { roots, ancestorPath } = plan;
-
-    const { loading, spread } = useLinkedGroups();
-    const was = flatModels();
-    const into = was.find((n) => n.path === ancestorPath);
-
-    if (loading([into, ...roots.map((r) => r.parent)])) return;
-
     const slideId = currentSlides.value.id;
+    const state = currentState(slideId);
     const group = blankNode(
       "core.group",
       "Group",
@@ -1370,32 +1382,24 @@ export const useDeckStore = defineStore("deck", () => {
 
     const nextFlat = canonicaliseSortOrder(
       groupNodes(
-        was,
+        state.nodes,
         roots.map((r) => r.path),
         group,
       ),
     );
-    setSlideNodes(slideId, nextFlat);
-
     const created = nodeData("core.group")?.createdWith ?? {};
     const groupDefaults = buildDefaultComponents(id, "core.group").map((c) => ({
       ...c,
       data: deepMerge(c.data, created[c.type] ?? {}),
     }));
-    const slideComponents = components.value.get(slideId) ?? [];
-    slideComponents.push(...groupDefaults);
-    setSlideComponents(slideId, slideComponents);
+    const grouped = editTree(slideId, {
+      nodes: nextFlat,
+      components: [...state.components, ...groupDefaults],
+    });
 
-    sync.enqueueNode(id);
-    for (const c of groupDefaults) sync.enqueueComponent(c.node, c.type);
-
-    for (const n of nextFlat) {
-      if (n.path !== ROOT_PATH && n.id !== id) sync.enqueueNode(n.id);
-    }
+    if (!grouped) return;
 
     selectNodes([id]);
-    spread(was);
-
     getNodeType("core.group")?.onCreate?.(id);
   }
 
@@ -1404,55 +1408,35 @@ export const useDeckStore = defineStore("deck", () => {
       (n) => n.type === "core.group" && n.path !== ROOT_PATH,
     );
 
-    const { loading, spread } = useLinkedGroups();
-
-    if (!groups.length || loading(groups.map((g) => g.parent))) return;
-
     const slideId = currentSlides.value?.id;
-    if (!slideId) return;
 
-    const was = flatModels();
-    let flat = was;
+    if (!groups.length || !slideId) return;
+
+    const state = currentState(slideId);
+    let flat = state.nodes;
 
     for (const g of groups) {
       flat = ungroupNodes(flat, g.id);
     }
 
-    flat = canonicaliseSortOrder(flat);
-
-    setSlideNodes(slideId, flat);
-
     const groupIds = new Set(groups.map((g) => g.id));
+    const ungrouped = editTree(slideId, {
+      nodes: canonicaliseSortOrder(flat),
+      components: state.components.filter((c) => !groupIds.has(c.node)),
+    });
 
-    setSlideComponents(
-      slideId,
-      (components.value.get(slideId) ?? []).filter(
-        (c) => !groupIds.has(c.node),
-      ),
-    );
-
-    for (const g of groups)
-      sync.enqueueDelete({ path: g.path, slides: g.slides }, g.id);
-
-    for (const n of flat) {
-      if (n.path !== ROOT_PATH) sync.enqueueNode(n.id);
-    }
+    if (!ungrouped) return;
 
     selectedNodeIds.value = [];
     anchorId.value = null;
-
-    spread(was);
   }
 
   type Clone = SlideState & { rootId: string; at: string };
 
   function insertClones(clones: Clone[]): string[] {
     const slidesId = currentSlides.value?.id;
-    const { loading, spread } = useLinkedGroups();
-    const was = flatModels();
-    const into = was.filter((n) => clones.some((c) => c.at === n.path));
 
-    if (!slidesId || loading(into)) return [];
+    if (!slidesId) return [];
 
     const nodes: NodeModel[] = [];
     const rows: ComponentModel[] = [];
@@ -1482,18 +1466,13 @@ export const useDeckStore = defineStore("deck", () => {
 
     if (!ids.length) return ids;
 
-    setSlideNodes(slidesId, [...was, ...nodes]);
-    setSlideComponents(slidesId, [
-      ...(components.value.get(slidesId) ?? []),
-      ...rows,
-    ]);
+    const state = currentState(slidesId);
+    const inserted = editTree(slidesId, {
+      nodes: [...state.nodes, ...nodes],
+      components: [...state.components, ...rows],
+    });
 
-    for (const n of nodes) sync.enqueueNode(n.id);
-    for (const c of rows) sync.enqueueComponent(c.node, c.type);
-
-    spread(was);
-
-    return ids;
+    return inserted ? ids : [];
   }
 
   function selectAll() {
@@ -1549,7 +1528,7 @@ export const useDeckStore = defineStore("deck", () => {
 
     for (const id of changed) sync.enqueueNode(id);
 
-    spread(was);
+    spread(was, now);
   }
 
   function writeComponentAt(slideIndex: number, component: ComponentModel) {
@@ -1898,6 +1877,7 @@ export const useDeckStore = defineStore("deck", () => {
     reorderSlides,
     fetchAllNodes,
     createNode,
+    createNodes,
     addNode,
     importPlan,
     updateNode,
