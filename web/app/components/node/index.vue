@@ -32,15 +32,13 @@
           class="name"
         />
       </div>
-      <p
-        v-if="props.node.reference"
-        :class="{
-          'opacity-0!': !isSelected,
-        }"
-        class="reference"
-      >
-        {{ props.node.reference }}
-      </p>
+      <div
+        v-if="linked"
+        class="reference i-carbon-link"
+        role="img"
+        :title="`Linked as ${props.node.reference}`"
+        :aria-label="`Linked as ${props.node.reference}`"
+      ></div>
       <button
         v-if="!isRoot"
         class="node-lock"
@@ -50,6 +48,7 @@
       >
         <div :class="locked ? 'i-carbon-locked' : 'i-carbon-unlocked'"></div>
       </button>
+      <NodeSharedEye v-if="entry" :entry="entry" />
     </div>
     <ul
       ref="nested"
@@ -59,7 +58,7 @@
       :data-type="node.type"
     >
       <Node
-        v-for="child in node.children"
+        v-for="child in children"
         :key="child.id"
         :node="child"
         @keydown.delete.stop="handleDelete"
@@ -86,17 +85,12 @@
     }
 
     .reference {
-      @apply italic mx-2 opacity-60;
-      @apply transition-opacity;
+      @apply flex-shrink-0 mx-2 ui-text-4 opacity-60;
     }
 
     &:hover:not(.selected),
     &.hovering:not(.selected) {
       @apply bg-light-200/5;
-
-      .reference {
-        @apply opacity-60;
-      }
     }
 
     &.selected {
@@ -105,10 +99,6 @@
       .name,
       .node-lock {
         @apply text-dark-900;
-      }
-
-      .reference {
-        @apply text-dark-900 opacity-100;
       }
     }
   }
@@ -145,9 +135,8 @@
 </style>
 
 <script setup lang="ts">
-import { useDraggable } from "vue-draggable-plus";
-
-const { updateNode, reorderNodes } = useDeckStore();
+const { updateNode } = useDeckStore();
+const shared = useSharedStore();
 const { run } = useCommands();
 const { isSelected: isNodeSelected } = useDeckStore();
 const atelier = useAtelierStore();
@@ -192,32 +181,17 @@ const isHovering = computed(() => highlightedNodeId.value === props.node.id);
 
 const nested = ref<HTMLUListElement>();
 
-const children = computed({
-  get: () => props.node.children,
-  set: (value) => {
-    props.node.children = value;
-  },
-});
+const children = useNodeList(nested, () => props.node);
 
-useDraggable(nested, children, {
-  group: {
-    name: "nodes",
-    put: (_to, _from, dragEl) =>
-      canContain(
-        (nested.value?.dataset.type as NodeType) ?? "core.group",
-        dragEl.dataset.nodeType as NodeType,
-      ),
-  },
-  filter: ".node-locked",
-  animation: 200,
-  clone: (node: Tree) =>
-    JSON.parse(
-      JSON.stringify(node, (key, value) =>
-        key === "parent" ? undefined : value,
-      ),
-    ),
-  onEnd: () => reorderNodes(),
-});
+const entry = computed(() =>
+  props.node.parent?.path === ROOT_PATH && shared.sideOf(props.node)
+    ? shared.entryOf(props.node)
+    : undefined,
+);
+
+const linked = computed(
+  () => !isRoot.value && !!props.node.reference && !shared.isShared(props.node),
+);
 
 function onSelect(node: Tree, event: MouseEvent) {
   if (event.shiftKey) return range(node);

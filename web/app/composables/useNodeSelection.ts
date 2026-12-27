@@ -57,7 +57,7 @@ export function useNodeSelection() {
 
     if (!anchor) return select(node);
 
-    const order = flattenTree(currentTree.value).map((n) => n.id);
+    const order = hierarchyRows(currentTree.value).map((n) => n.id);
     const ids = rangeIds(order, anchor, node.id);
 
     release();
