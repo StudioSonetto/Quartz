@@ -189,7 +189,7 @@ export function planStates(
       type,
       data: effectiveDefaults(node.type, type),
     });
-    const box = boxOf(nodes, node, (id) => rowOf("core.layout", id));
+    const box = boxOf(nodes, node, (id, type) => rowOf(type, id));
 
     function patchProblem(type: ComponentType, patch: Data) {
       if (isStateless(type)) return `${type} can't differ per state`;

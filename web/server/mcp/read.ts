@@ -20,6 +20,7 @@ export interface ReadNode extends ReadStates {
   fields: Partial<Record<ComponentType, Record<string, unknown>>>;
   variables?: { name: string; kind: VariableKind; value: string }[];
   bound?: Record<string, Bound>;
+  shared?: true;
   locked?: string;
   canAdd?: ComponentType[];
   children: ReadNode[];
@@ -79,6 +80,10 @@ export function readTree(
       id: node.id,
       type: node.type,
       name: node.name,
+      ...(node.parent?.path === ROOT_PATH &&
+      sharedSide(byNode.get(node.id)?.find((r) => r.type === "core.base")?.data)
+        ? { shared: true as const }
+        : {}),
       fields,
       ...(variables.length ? { variables } : {}),
       ...(Object.keys(bound).length ? { bound } : {}),

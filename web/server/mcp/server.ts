@@ -1,7 +1,7 @@
 import { serverSupabaseServiceRole } from "#supabase/server";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { and, asc, eq, gte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { z } from "zod";
 import { db } from "~~/server/db";
@@ -20,6 +20,14 @@ import {
   type Edit,
 } from "./edit";
 import { readTree } from "./read";
+import {
+  carryShared,
+  keepShared,
+  planWrite,
+  slideStates,
+  without,
+  writeStates,
+} from "./shared";
 import { planStagger, planStates } from "./states";
 import {
   deckScope,
@@ -379,6 +387,7 @@ export function buildServer(event: H3Event, userId: string) {
       "`states` are poses a node can take, each listing only what differs from `fields`, its Default look; `timeline` says when it moves between them. `enter` is the pose it arrives from and `hover` its look under the pointer. Change all four with set_states.",
       "`builtins` are values any `{{ }}` can use: slides.index is the slide's number, counted from 1, unlike the `slide` in this result and the slide indexes tools take, which count from 0.",
       functionSentence,
+      "`shared` marks a node shown on several slides as one thing: changing, adding to or removing it on one slide does so on all of them, except its position, size and camera, which are each slide's own.",
       "A node with `locked` can't be changed; tell the user why.",
     ]
       .filter(Boolean)
@@ -425,6 +434,16 @@ export function buildServer(event: H3Event, userId: string) {
           loaded.slides.length,
         );
         const known = aiDeck(loaded);
+        const previous = slideStates(loaded).get(
+          loaded.slides[start - 1]?.id ?? "",
+        );
+        const lockedHere = previous
+          ? await lockedTypesIn(
+              userId,
+              [...previous.nodes, ...previous.components].map((x) => x.type),
+              tx,
+            )
+          : [];
         const rootMode = linkedRootMode(
           loaded.nodes,
           loaded.rows,
@@ -453,7 +472,15 @@ export function buildServer(event: H3Event, userId: string) {
             known,
           );
 
-          return { id, root, layout, ...plan };
+          const own = { nodes: plan.nodes, components: plan.rows };
+          const { nodes: made, components: rows } = carryShared(
+            previous,
+            id,
+            own as SlideState,
+            lockedHere,
+          );
+
+          return { id, root, layout, nodes: made, rows };
         });
 
         await tx
@@ -528,7 +555,7 @@ export function buildServer(event: H3Event, userId: string) {
       nodes: z.array(buildNodes).min(1),
     },
     inTx(async (tx, { deck, parent, nodes: wanted }) => {
-      const loaded = await lockAndLoad(tx, userId, deck);
+      const loaded = await loadForEdit(tx, userId, deck);
       const paid = await lockedTypes(userId, typesIn(wanted), tx);
       const into =
         loaded.nodes.find((node) => node.id === parent) ??
@@ -560,8 +587,14 @@ export function buildServer(event: H3Event, userId: string) {
         aiDeck(loaded),
       );
 
-      await tx.insert(nodes).values(created);
-      await writeWithPeers(tx, rows, NO_PEERS);
+      const before = slideStates(loaded);
+      const slide = before.get(into.slides)!;
+      const after = keepShared(before, into.slides, {
+        nodes: [...slide.nodes, ...created],
+        components: [...slide.components, ...rows] as ComponentModel[],
+      });
+
+      await writeStates(tx, planWrite(before, after));
       await touchDeck(tx, deck);
 
       return {
@@ -829,13 +862,13 @@ export function buildServer(event: H3Event, userId: string) {
 
   tool(
     "remove_nodes",
-    "Remove nodes and everything inside them. A slide root can't be removed; use remove_slides.",
+    "Remove nodes and everything inside them. Removing a `shared` node removes it from every slide. A slide root can't be removed; use remove_slides.",
     {
       deck: deckId,
       nodes: z.array(z.string().uuid()).min(1),
     },
     inTx(async (tx, { deck, nodes: ids }) => {
-      const loaded = await lockAndLoad(tx, userId, deck);
+      const loaded = await loadForEdit(tx, userId, deck);
       const byId = new Map(loaded.nodes.map((node) => [node.id, node]));
       const skipped: { node: string; reason: string }[] = [];
       const gone: NodeModel[] = [];
@@ -856,9 +889,9 @@ export function buildServer(event: H3Event, userId: string) {
       }
 
       if (gone.length) {
-        await tx
-          .delete(nodes)
-          .where(or(...gone.map((node) => inSubtree(node.slides, node.path))));
+        const before = slideStates(loaded);
+
+        await writeStates(tx, planWrite(before, without(before, gone)));
         await touchDeck(tx, deck);
       }
 
