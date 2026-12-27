@@ -58,6 +58,7 @@ export function useEventDispatch() {
           break;
         case "seek":
           usePlayhead().seek(roundTime(Number(handler.time ?? 0)));
+          followClock();
           ran = true;
           break;
         case "nextSlide":

@@ -53,6 +53,7 @@ watch(
           if (!props.presenting) saveMediaLength(props.node, "core.media", ms);
         },
         anim: () => props.anim,
+        node: () => props.node,
       }),
     );
   },
