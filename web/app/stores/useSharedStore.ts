@@ -109,6 +109,22 @@ export const useSharedStore = defineStore("shared", () => {
   const entryOf = (node: Tree) =>
     list.value.find((e) => e.reference === topOf(node)?.reference);
 
+  // How many slides hold each reference.
+  const linkCounts = computed(() => {
+    const slides = new Map<string, Set<string>>();
+
+    for (const node of deck.nodeIndex.values()) {
+      const key = linkKey(node);
+
+      if (key) slides.set(key, (slides.get(key) ?? new Set()).add(node.slides));
+    }
+
+    return slides;
+  });
+
+  const linkCount = (node: Tree) =>
+    linkCounts.value.get(linkKey(node) ?? "")?.size ?? 0;
+
   // Runs after every change to which nodes the current slide has. `gone` are
   // shared nodes just deleted from it.
   function settle(gone: string[] = []) {
@@ -151,7 +167,8 @@ export const useSharedStore = defineStore("shared", () => {
   let quiet = false;
 
   function placed(component: ComponentModel, node: Tree) {
-    if (!node.reference || !isShared(node)) return;
+    if (!node.reference || syncs(node, component.type)) return;
+    if (!isShared(node)) return;
 
     if (fresh.edit === history.edit() && fresh.references.has(node.reference))
       return spreadPose(component);
@@ -204,7 +221,7 @@ export const useSharedStore = defineStore("shared", () => {
     const { node, type } = component;
     const tree = componentData(type)?.pose && deck.getNodeAsTree(node);
 
-    if (!tree || !isShared(tree)) return quietly(write);
+    if (!tree || syncs(tree, type) || !isShared(tree)) return quietly(write);
 
     const stored = () =>
       deck.getComponent(node, type)?.data as Record<string, any> | undefined;
@@ -382,7 +399,7 @@ export const useSharedStore = defineStore("shared", () => {
       if (deckNow() !== before) return share(id);
     }
 
-    history.transact("Share on Every Slide", () => {
+    history.transact("Put on Every Slide", () => {
       deck.writeSlides([{ id: node.slides, state: source }, ...plans]);
       history.announce(`Now on all ${onSlides(deck.slides.length)}.`);
     });
@@ -396,7 +413,7 @@ export const useSharedStore = defineStore("shared", () => {
 
     const gone = new Set([node.reference]);
 
-    history.transact("Move to This Slide", () => {
+    history.transact("Keep on This Slide Only", () => {
       deck.writeSlides([
         {
           id: node.slides,
@@ -409,6 +426,43 @@ export const useSharedStore = defineStore("shared", () => {
         }),
       ]);
       announceOnly();
+    });
+  }
+
+  // Gives every copy a new reference. Returns why it can't.
+  function rename(node: Tree, reference: string) {
+    if (!deck.allSlidesLoaded) return LOADING;
+    if ([...deck.nodeIndex.values()].some((n) => n.reference === reference))
+      return `Another node is already linked as “${reference}”.`;
+
+    const copies = [node, ...deck.peersOf(node.id).map((peer) => peer.node)];
+
+    history.transact("Rename Reference", () => {
+      for (const { id } of copies) deck.updateNode(id, { reference });
+    });
+  }
+
+  // After a drag in the hierarchy. Shared nodes sit behind or in front of all
+  // the slide's own, so where one lands picks its side.
+  function dropped(id: string) {
+    const siblings = deck.currentTree?.children ?? [];
+    const at = siblings.findIndex((n) => n.id === id);
+    const node = siblings[at];
+    const own = (n: Tree) => !sideOf(n);
+
+    if (!node || own(node) || !deck.allSlidesLoaded) return deck.reorderNodes();
+
+    const beside = siblings[at - 1] ?? siblings[at + 1];
+    const side = siblings.slice(0, at).some(own)
+      ? "front"
+      : siblings.slice(at).some(own)
+        ? "back"
+        : beside && sideOf(beside);
+
+    history.transact("Reorder", () => {
+      if (side) setSide(node, side);
+
+      deck.reorderNodes();
     });
   }
 
@@ -528,6 +582,7 @@ export const useSharedStore = defineStore("shared", () => {
   return {
     list,
     entryOf,
+    linkCount,
     isShared,
     isSharedTop,
     sideOf,
@@ -537,6 +592,8 @@ export const useSharedStore = defineStore("shared", () => {
     holdsLocked,
     share,
     unshare,
+    rename,
+    dropped,
     setSide,
     placed,
     withContent,

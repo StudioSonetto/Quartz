@@ -491,3 +491,72 @@ it("refuses to group a shared node while slides are loading", async () => {
   expect(find("s1", "scene").parent?.path).toBe(ROOT_PATH);
   expect(names("s2")).toEqual(["scene", "cube"]);
 });
+
+it("lets a slide keep its own look for what isn't synced", async () => {
+  const deck = deckOf();
+  const width = (id: string) =>
+    deck.getComponent(id, "core.shape")!.data.strokeWidth;
+  const stroke = (id: string, strokeWidth: number) =>
+    deck.updateStored(
+      withData(deck.getComponent(id, "core.shape")!, {
+        strokeWidth,
+      }) as ComponentModel,
+    );
+
+  await useSharedStore().share("scene");
+  deck.updateNode("cube", { unsynced: ["core.transform", "core.shape"] });
+
+  const two = find("s2", "cube").id;
+
+  stroke(two, 9);
+  deck.createNode("ball", "core.shape", { parentId: "scene" });
+  await settled();
+  everywhere(["scene", "cube", "ball"]);
+  expect(width(two)).toBe(9);
+
+  move("scene", 40);
+  deck.updateNode("scene", { unsynced: [] });
+  useSharedStore().settle();
+  expect(xOf(find("s2", "scene").id)).toBe(40);
+  move("scene", 60);
+  expect(xOf(find("s2", "scene").id)).toBe(60);
+});
+
+it("names the link after the node, and renames it everywhere", async () => {
+  const shared = useSharedStore();
+
+  slide("s2", [["other", "", "scene"]]);
+  await shared.share("scene");
+  expect(find("s3", "scene").reference).toBe("scene 2");
+
+  expect(shared.rename(find("s1", "scene"), "scene")).toMatch(/already/);
+  expect(shared.rename(find("s1", "scene"), "hero")).toBeUndefined();
+  expect(shared.list).toMatchObject([
+    { reference: "hero", slides: ["s1", "s2", "s3"] },
+  ]);
+});
+
+it("takes the side it is dragged to", async () => {
+  const shared = useSharedStore();
+  const drag = (name: string, to: number) => {
+    const root = deckOf().currentTree!;
+    const node = find("s1", name);
+    const rest = root.children.filter((n) => n !== node);
+
+    root.children = rest.toSpliced(to, 0, node);
+    shared.dropped(node.id);
+  };
+
+  slide("s1", [["title"], ["logo"]]);
+  slide("s2", [["text"]]);
+  await shared.share("logo");
+
+  drag("logo", 0);
+  expect([names("s1"), names("s2")]).toEqual([
+    ["logo", "title"],
+    ["logo", "text"],
+  ]);
+
+  drag("logo", 1);
+  expect(names("s2")).toEqual(["text", "logo"]);
+});

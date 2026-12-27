@@ -94,7 +94,9 @@ export function settleSource(
   const within = (n: NodeModel, roots: NodeModel[]) =>
     roots.some((r) => isSelfOrDescendantPath(n.path, r.path));
   const strays = state.nodes.filter((n) => sides.has(n.id) && !isTop(n));
-  const unsynced = poseTypes();
+  // The base holds the mark itself, so it always syncs.
+  const unsyncedFor = (n: NodeModel) =>
+    (n.unsynced ?? poseTypes()).filter((type) => type !== "core.base");
 
   for (const { id } of strays) sides.delete(id);
 
@@ -105,7 +107,7 @@ export function settleSource(
       return {
         ...n,
         reference: kept ? n.reference : crypto.randomUUID(),
-        unsynced,
+        unsynced: unsyncedFor(n),
       };
     }
 
@@ -122,8 +124,8 @@ export function settleSource(
   });
 }
 
-// Makes the shared nodes `target` also has match `source`, except where they
-// are placed.
+// Makes the shared nodes `target` also has match `source`, except in what they
+// don't sync.
 export function matchShared(
   source: SlideState,
   target: SlideState,
@@ -140,7 +142,6 @@ export function matchShared(
 
   const rowsFrom = Map.groupBy(source.components, (c) => c.node);
   const rowsTo = Map.groupBy(target.components, (c) => c.node);
-  const poses = new Set<string>(poseTypes());
   const nodes = new Map(target.nodes.map((n) => [n.id, n]));
   const rows = new Map(rowsTo);
 
@@ -165,20 +166,35 @@ export function matchShared(
         id,
         path,
         slides: to.slides,
+        ...(was && !syncs(node, "name") && { name: was.name }),
+        ...(was && !syncs(node, "locked") && { locked: was.locked }),
         ...(node === from && { sort_order: to.sort_order }),
       });
 
       const own = rowsTo.get(id) ?? [];
-      const shared = (rowsFrom.get(node.id) ?? []).map((c) => {
+      const theirs = rowsFrom.get(node.id) ?? [];
+      const shared = theirs.flatMap((c) => {
         const mine = own.find((o) => o.type === c.type);
 
-        if (mine && (poses.has(c.type) || deepEqual(mine.data, c.data)))
-          return mine;
+        if (was && !mine && !sharesAny(c.type, node)) return [];
 
-        return { ...c, node: id, data: JSON.parse(JSON.stringify(c.data)) };
+        const data =
+          mine && !sharesWhole(c.type, node, node)
+            ? linkedData(c.type, node, node, c.data, mine.data)
+            : c.data;
+
+        if (mine && (!data || deepEqual(mine.data, data))) return [mine];
+
+        return [
+          { ...c, node: id, data: JSON.parse(JSON.stringify(data)) },
+        ] as ComponentModel[];
       });
+      const extra = own.filter(
+        (o) =>
+          !sharesAny(o.type, node) && !theirs.some((c) => c.type === o.type),
+      );
 
-      rows.set(id, shared);
+      rows.set(id, [...shared, ...extra]);
     }
 
     for (const { id } of inside(target.nodes, to))
@@ -292,6 +308,18 @@ export function looseReferences(state: SlideState) {
   );
 }
 
+// A readable reference no other node uses.
+function newReference(name: string, states: SlideState[]) {
+  const used = new Set(
+    states.flatMap(({ nodes }) => nodes.map((n) => n.reference)),
+  );
+  let reference = name;
+
+  for (let i = 2; used.has(reference); i++) reference = `${name} ${i}`;
+
+  return reference;
+}
+
 // Lifts a node to the top of its slide and puts a copy on every other one.
 // `replaces` marks slides whose own linked copy would change.
 export function planShare(
@@ -303,7 +331,9 @@ export function planShare(
 ) {
   const node = was.nodes.find((n) => n.id === id)!;
   const nested = heldIds(was).has(id);
-  const reference = (!nested && node.reference) || crypto.randomUUID();
+  const reference =
+    (!nested && node.reference) ||
+    newReference(node.name, [was, ...others.map((o) => o.state)]);
   const { nodes } = nested ? unlinkSubtree(was, id) : was;
   const moved = markShared(
     {
