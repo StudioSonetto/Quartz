@@ -290,6 +290,46 @@ export function looseReferences(state: SlideState) {
   );
 }
 
+// Brings the other slides in line after an edit to one. `gone` are the shared
+// nodes it deleted there.
+export function settleSlides(
+  was: SlideState,
+  others: { id: string; state: SlideState }[],
+  gone: string[] = [],
+) {
+  const tops = new Set(sharedTops(was).map((n) => n.id));
+  const sides = sidesOf(was);
+  const strays = was.nodes.flatMap((n) =>
+    sides.has(n.id) && !tops.has(n.id) && n.reference ? [n.reference] : [],
+  );
+  const dropped = new Set([...gone, ...strays]);
+  const taken = new Set(others.flatMap(({ state }) => looseReferences(state)));
+  const now = settleSource(was, taken);
+  const changed = others.flatMap(({ id, state }) => {
+    const next = matchShared(now, dropShared(state, dropped));
+
+    return next === state ? [] : [{ id, state: next }];
+  });
+
+  return { now, strays, changed };
+}
+
+// The shared nodes holding none of these types, inside included.
+export const sharedWithout = (state: SlideState, types: string[]) =>
+  new Set(
+    sharedTops(state)
+      .filter((top) => {
+        const nodes = inside(state.nodes, top);
+        const ids = new Set(nodes.map((n) => n.id));
+
+        return ![
+          ...nodes,
+          ...state.components.filter((c) => ids.has(c.node)),
+        ].some(({ type }) => types.includes(type));
+      })
+      .map((n) => n.reference!),
+  );
+
 // New copies of a slide's shared nodes, for another slide.
 export function copyShared(
   source: SlideState,

@@ -1,12 +1,3 @@
-const isLockedType = (node: Tree) =>
-  flattenTree(node).some(
-    (n) =>
-      !isTypeUnlocked(n.type) ||
-      useDeckStore()
-        .componentsOf(n.id)
-        .some((c) => !isTypeUnlocked(c.type)),
-  );
-
 const isSharedTop = (node: Tree) =>
   node.parent?.path === ROOT_PATH && !!useSharedStore().sideOf(node);
 
@@ -24,7 +15,7 @@ const share: Command = {
   when: (ctx) => {
     const node = sole(ctx);
 
-    return !!node && !isSharedTop(node) && !isLockedType(node);
+    return !!node && !isSharedTop(node) && !useSharedStore().holdsLocked(node);
   },
   run: async (ctx) => void (await useSharedStore().share(sole(ctx)!.id)),
 };
@@ -44,4 +35,40 @@ const unshare: Command = {
   run: (ctx) => useSharedStore().unshare(sole(ctx)!.id),
 };
 
-export default [share, unshare];
+const hide: Command = {
+  id: "core.shared.hide",
+  title: "Hide on This Slide",
+  category: "Node",
+  icon: "i-carbon-view-off",
+  undoable: false,
+  when: (ctx) => {
+    const node = sole(ctx);
+    const entry = node && isSharedTop(node) && useSharedStore().entryOf(node);
+
+    return !!entry && entry.slides.length > 1;
+  },
+  run: (ctx) => {
+    const node = sole(ctx)!;
+
+    useSharedStore().hide(node.reference!, [node.slides]);
+  },
+};
+
+const hidden = () => useSharedStore().list.filter((entry) => !entry.here);
+
+const show: Command = {
+  id: "core.shared.show",
+  title: "Show Hidden Shared Nodes",
+  category: "Node",
+  icon: "i-carbon-view",
+  when: () => hidden().length > 0,
+  run: ({ deck }) => {
+    const slide = deck.currentSlides?.id;
+
+    if (slide)
+      for (const { reference } of hidden())
+        useSharedStore().show(reference, [slide]);
+  },
+};
+
+export default [share, unshare, hide, show];

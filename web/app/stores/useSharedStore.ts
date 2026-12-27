@@ -116,19 +116,7 @@ export const useSharedStore = defineStore("shared", () => {
 
     if (!was || (!gone.length && !list.value.length)) return;
 
-    const marked = new Set(
-      was.components.flatMap((c) =>
-        c.type === "core.base" && sharedSide(c.data) ? [c.node] : [],
-      ),
-    );
-    const tops = new Set(sharedTops(was).map((n) => n.id));
-    const strays = was.nodes.flatMap((n) =>
-      marked.has(n.id) && !tops.has(n.id) && n.reference ? [n.reference] : [],
-    );
-    const dropped = new Set([...gone, ...strays]);
-    const rest = others();
-    const taken = new Set(rest.flatMap(({ state }) => looseReferences(state)));
-    const now = settleSource(was, taken);
+    const { now, strays, changed } = settleSlides(was, others(), gone);
 
     if (now !== was) deck.writeSlide(slide, now);
 
@@ -140,21 +128,12 @@ export const useSharedStore = defineStore("shared", () => {
     for (const { reference } of now.nodes)
       if (reference && !known.has(reference)) fresh.references.add(reference);
 
-    let changed = 0;
-
-    for (const { id, state } of rest) {
-      const next = matchShared(now, dropShared(state, dropped));
-
-      if (next === state) continue;
-
-      deck.writeSlide(id, next);
-      changed++;
-    }
+    for (const { id, state } of changed) deck.writeSlide(id, state);
 
     if (strays.length) announceOnly();
-    else if (changed)
+    else if (changed.length)
       history.announce(
-        `${gone.length ? "Deleted from" : "Changed on"} ${onSlides(changed + 1)}.`,
+        `${gone.length ? "Deleted from" : "Changed on"} ${onSlides(changed.length + 1)}.`,
       );
   }
 
@@ -433,12 +412,26 @@ export const useSharedStore = defineStore("shared", () => {
       deck.updateStored(withData(base, { shared: side }));
   }
 
+  // Its copies would be refused by the server, so it stays as it is.
+  const holdsLocked = (node: Tree) =>
+    flattenTree(node).some((n) =>
+      [n, ...deck.componentsOf(n.id)].some((c) => !isTypeUnlocked(c.type)),
+    );
+
+  function fixed(node: Tree) {
+    if (!holdsLocked(node)) return loading([node]);
+
+    offerPro();
+
+    return true;
+  }
+
   function hide(reference: string, slides: string[]) {
     const entry = list.value.find((e) => e.reference === reference);
     const from = entry?.slides.filter((id) => slides.includes(id)) ?? [];
 
     if (!entry || !from.length || from.length === entry.slides.length) return;
-    if (loading([entry.node])) return;
+    if (fixed(entry.node)) return;
 
     history.transact("Hide", () => {
       for (const id of from)
@@ -452,7 +445,7 @@ export const useSharedStore = defineStore("shared", () => {
   function show(reference: string, slides: string[]) {
     const entry = list.value.find((e) => e.reference === reference);
 
-    if (!entry || loading([entry.node])) return;
+    if (!entry || fixed(entry.node)) return;
 
     const order = deck.slides.map((s) => s.id);
     const nearest = (id: string) => {
@@ -482,7 +475,13 @@ export const useSharedStore = defineStore("shared", () => {
   function copiesFrom(from: string, slide: string) {
     const state = history.readSlide(from);
 
-    return state ? copyShared(state, slide) : undefined;
+    if (!state) return;
+
+    const locked = [...state.nodes, ...state.components]
+      .map(({ type }) => type)
+      .filter((type) => !isTypeUnlocked(type));
+
+    return copyShared(state, slide, sharedWithout(state, locked));
   }
 
   // Part of adding the slide, not an edit of its own.
@@ -522,6 +521,7 @@ export const useSharedStore = defineStore("shared", () => {
     topsOf,
     loading,
     settle,
+    holdsLocked,
     share,
     unshare,
     setSide,

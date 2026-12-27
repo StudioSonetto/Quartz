@@ -376,3 +376,35 @@ it("makes only this slide glide", async () => {
   expect(kinds()).toEqual(["none", "magic", "none"]);
   expect(useSharedStore().jumps(node, "core.transform")).toBe(false);
 });
+
+it("makes no copies of a paid type while it is locked", async () => {
+  const deck = deckOf();
+
+  await useSharedStore().share("scene");
+
+  const { reference } = useSharedStore().list[0]!;
+
+  useSharedStore().hide(reference, ["s2"]);
+
+  for (const s of ["s1", "s3"])
+    deck.components.get(s)!.push({
+      node: find(s, "cube").id,
+      type: "paid.fx",
+      data: {},
+    } as any);
+
+  registerModule({
+    id: "paid",
+    nodeTypes: [],
+    componentTypes: [{ type: "paid.fx", paid: true } as any],
+  });
+  vi.stubGlobal("confirm", () => false);
+  setUnlockedModules(["core"]);
+  useSharedStore().show(reference, ["s2"]);
+  expect(names("s2")).toEqual([]);
+
+  useSharedStore().hide(reference, ["s3"]);
+  expect(names("s3")).toEqual(["scene", "cube"]);
+
+  expect(names((await deck.insertNewSlides("d")).id)).toEqual([]);
+});

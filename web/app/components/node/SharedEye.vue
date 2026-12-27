@@ -6,6 +6,7 @@
     :aria-disabled="last"
     @click.stop="toggle"
     @dblclick.stop
+    @keydown.enter.space.stop
     @contextmenu.prevent.stop="openMenu"
   >
     <div :class="entry.here ? 'i-carbon-view' : 'i-carbon-view-off'"></div>
