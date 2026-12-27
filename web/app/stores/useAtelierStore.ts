@@ -52,13 +52,12 @@ export const useAtelierStore = defineStore("atelier", () => {
 
     clearTimeout(noticeTimer);
 
-    noticeTimer = setTimeout(
-      () => {
-        notice.value = null;
-        noticeAction.value = null;
-      },
-      action ? 8000 : 4000,
-    );
+    noticeTimer = setTimeout(hideNotice, action ? 8000 : 4000);
+  }
+
+  function hideNotice() {
+    notice.value = null;
+    noticeAction.value = null;
   }
 
   const activeTool = ref<Tool>("select");
@@ -149,6 +148,7 @@ export const useAtelierStore = defineStore("atelier", () => {
     notice,
     noticeAction,
     showNotice,
+    hideNotice,
     activeTool,
     editingShapeId,
     selectedPoints,
