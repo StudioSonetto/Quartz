@@ -167,7 +167,7 @@ function commitReference(value: string) {
   const ids = targets.value.map((n) => n.id);
   rejection.value = null;
 
-  if (key && !deck.allSlidesLoaded) {
+  if (key && deck.stillLoading()) {
     rejection.value = DECK_LOADING;
     return;
   }

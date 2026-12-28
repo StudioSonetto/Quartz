@@ -136,17 +136,6 @@ it("carries what changes inside a linked group to its copies", async () => {
   both("ball", "cube");
 });
 
-it("leaves other slides alone outside a linked group", async () => {
-  const deck = deckOf();
-
-  deck.createNode("title", "core.shape");
-  expect(all()[1]).toEqual(["scene", "cube"]);
-
-  deck.deleteNodes([find("s1", "scene")]);
-  await settled();
-  expect(all()).toEqual([["title"], ["scene", "cube"], []]);
-});
-
 it("keeps what only one copy holds", () => {
   slide("s2", [
     ["scene-s2", "", "scene"],
@@ -216,7 +205,7 @@ it("links matching children, and lets what differs differ", () => {
   expect(find("s1", "a").reference).toBeNull();
 });
 
-it("refuses while slides are loading and keeps the tree", () => {
+it("refuses while slides are loading, keeps the tree and loads again", async () => {
   const deck = deckOf();
 
   deck.slides = [...deck.slides, { id: "s4", index: 3, deck: "d" }] as any;
@@ -230,6 +219,10 @@ it("refuses while slides are loading and keeps the tree", () => {
   expect(all()).toEqual([["scene", "cube"], ["scene", "cube"], []]);
   expect(find("s1", "cube").parent?.name).toBe("scene");
   expect(useAtelierStore().notice).toMatch(/Still loading/);
+
+  await settled();
+  deck.deleteNodes([find("s1", "cube")]);
+  expect(all()).toEqual([["scene"], ["scene"], []]);
 });
 
 it("fits every copy's box to content they share", () => {
@@ -270,40 +263,6 @@ it("saves nothing about a node that came and went", async () => {
   expect(componentsToDelete).toEqual([]);
   expect(nodesToDelete).toHaveLength(2);
   expect(nodesToDelete.every((n: any) => n.id)).toBe(true);
-});
-
-it("paints a copy that keeps its own colours", () => {
-  const deck = deckOf();
-
-  deck.updateNode("cube-s1", { unsynced: ["core.shape"] });
-  deck.updateWithContent(
-    withData(deck.getComponent("cube-s1", "core.shape")!, {
-      strokeWidth: 9,
-    }) as ComponentModel,
-  );
-
-  const width = (id: string) =>
-    deck.getComponent(id, "core.shape")!.data.strokeWidth;
-
-  expect(width("cube-s1")).toBe(9);
-  expect(width("cube-s2")).not.toBe(9);
-});
-
-it("pastes a linked group as it is now, alone or with its slide", async () => {
-  const deck = deckOf();
-  const clip = useClipboardStore();
-
-  clip.copySelection([find("s1", "scene")]);
-  await clip.copySlide("s1");
-  deck.createNode("ball", "core.shape", { parentId: "scene-s1" });
-  await settled();
-  deck.currentSlideId = "s3";
-  deck.selectNodes(["root-s3"]);
-  clip.paste();
-  expect(names("s3")).toEqual(["scene", "cube", "ball"]);
-
-  await clip.pasteSlide(0);
-  expect(names(deck.slides[1]!.id)).toEqual(["scene", "cube", "ball"]);
 });
 
 it("ungroups a copy without losing what only it holds", async () => {

@@ -904,6 +904,15 @@ export const useDeckStore = defineStore("deck", () => {
     );
   }
 
+  // Tries again too, as an earlier load may have failed.
+  function stillLoading() {
+    if (allSlidesLoaded.value) return false;
+
+    parallelLoad().catch(() => {});
+
+    return true;
+  }
+
   function nextSiblingOrder(parent: string): number {
     const siblings = currentFlat().filter((n) => parentPath(n.path) === parent);
     return siblings.reduce((max, n) => Math.max(max, n.sort_order), -1) + 1;
@@ -1671,7 +1680,7 @@ export const useDeckStore = defineStore("deck", () => {
     const node = locateNode(id)?.node;
 
     if (!node || isNodeLocked(node) || from === to) return;
-    if (node.reference && !allSlidesLoaded.value) return DECK_LOADING;
+    if (node.reference && stillLoading()) return DECK_LOADING;
 
     const plan = planName(
       [...trees.value.values()].flatMap((tree) => flattenTree(tree)),
@@ -1876,6 +1885,7 @@ export const useDeckStore = defineStore("deck", () => {
     restoreSlide,
     reorderSlides,
     fetchAllNodes,
+    stillLoading,
     createNode,
     createNodes,
     addNode,

@@ -4,10 +4,8 @@ export function useLinkedGroups() {
   const deck = useDeckStore();
   const history = useHistoryStore();
 
-  // Refuses an edit inside these groups while a copy may not be loaded.
   function loading(groups: NodeModel[]) {
-    if (deck.allSlidesLoaded) return false;
-    if (!groups.some(isLinked)) return false;
+    if (!groups.some(isLinked) || !deck.stillLoading()) return false;
 
     useAtelierStore().showNotice(DECK_LOADING);
 
@@ -48,7 +46,6 @@ export function useLinkedGroups() {
     deck.writeSlides([{ id: slide, state: now }, ...changed]);
   }
 
-  // Something copied earlier, with its linked groups as they are now.
   function refreshed(copied: SlideState): SlideState {
     const slide = copied.nodes[0]?.slides;
     const state = slide && history.readSlide(slide);
@@ -74,7 +71,6 @@ export function useLinkedGroups() {
     }, copied);
   }
 
-  // Before a copy is made, so what is inside a linked group is linked too.
   function linkContents(nodes: NodeModel[]) {
     return nodes.map((node) => {
       if (!insideLinked(nodes, node)) return node;
@@ -139,8 +135,14 @@ export function useLinkedGroups() {
   }
 
   function unlinkInside(node: Tree) {
-    for (const { id, reference } of flattenTree(node).slice(1))
-      if (isAutoReference(reference)) deck.updateNode(id, { reference: null });
+    for (const child of node.children) {
+      const auto = isAutoReference(child.reference);
+
+      if (child.reference && !auto) continue;
+      if (auto) deck.updateNode(child.id, { reference: null });
+
+      unlinkInside(child);
+    }
   }
 
   // A box fitted to content the copies share changes with it on each of them,
