@@ -1,10 +1,9 @@
 import { clamp } from "@vueuse/core";
 
 const blocked = ref(false);
-const follows = ref(0);
+export const clockMoves = ref(0);
 
-// Someone moved the timeline, so carried videos go back to it.
-export const followClock = () => void follows.value++;
+export const followClock = () => void clockMoves.value++;
 
 export function useMediaSound() {
   return { blocked: readonly(blocked), unblock: () => (blocked.value = false) };
@@ -27,7 +26,7 @@ export function useMediaClock(
   let refused = false;
   // A video carried to another slide stops following the slide's clock.
   let free: string | undefined;
-  let followed = follows.value;
+  let followed = clockMoves.value;
 
   const scope = effectScope();
 
@@ -63,10 +62,10 @@ export function useMediaClock(
 
         return;
       }
-      if (free !== node || held.value || followed !== follows.value)
+      if (free !== node || held.value || followed !== clockMoves.value)
         free = undefined;
 
-      followed = follows.value;
+      followed = clockMoves.value;
 
       if (options.shown?.() === false) {
         free = undefined;
