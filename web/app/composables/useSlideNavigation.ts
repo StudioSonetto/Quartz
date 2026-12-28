@@ -81,6 +81,7 @@ export function useSlideNavigation({
     const plan =
       slideTransitions.value &&
       next?.id &&
+      "startViewTransition" in document &&
       slidePlan(
         { tree: currentTree.value, components: currentComponents.value },
         { tree: next, components: componentsAt(index) },
@@ -101,7 +102,7 @@ export function useSlideNavigation({
       if (drawn !== undefined) seed.value = drawn;
     };
 
-    if (plan && "startViewTransition" in document)
+    if (plan)
       return (arrived = playSlideTransition(
         plan,
         index < currentSlidesIndex.value,
