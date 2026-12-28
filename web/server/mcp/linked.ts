@@ -26,7 +26,6 @@ export function slideStates(loaded: {
   );
 }
 
-// What every slide holds once `slide` is as given.
 export function withLinked(
   states: States,
   slide: string,

@@ -3,7 +3,6 @@ import type { AnimationPlaybackControls } from "motion";
 
 type Look = Map<string, Record<string, any>>;
 
-// What each arriving node's linked copy looked like on the slide just left.
 const from = shallowRef<Map<string, Look>>();
 const progress = ref(0);
 const carried = shallowRef(new Set<string>());

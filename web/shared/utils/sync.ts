@@ -9,7 +9,6 @@ export interface SyncTarget {
   unsynced?: string[] | null;
 }
 
-// Linked copies have the same one.
 export const linkKey = ({
   type,
   reference,

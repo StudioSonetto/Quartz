@@ -6,7 +6,6 @@ export const indexSide = ({ tree, components }: SlideSide): IndexedSide => ({
   rows: Map.groupBy(components ?? [], (c) => c.node),
 });
 
-// How a node looks is what glides; these say when and why it changes.
 const TIMING_TYPES = ["core.base", "core.animation", "core.event"];
 
 const dataOf = (

@@ -14,7 +14,6 @@ beforeAll(registerCore);
 const group = { type: "core.group" as const };
 const slides = ["s1", "s2", "s3"].map((id, index) => ({ id, index }));
 
-// A linked group holding a logo on s1 and s2.
 const loaded = {
   slides,
   nodes: slides.flatMap(({ id: s }) => [

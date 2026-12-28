@@ -1,13 +1,11 @@
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-// One Quartz made, not a name someone typed.
 export const isAutoReference = (reference?: string | null) =>
   !!reference && UUID.test(reference);
 
 export const isLinked = (node: NodeModel) =>
   !!node.reference && node.path !== ROOT_PATH;
 
-// Linked by the group it is in, not by a name of its own.
 export const followsGroup = ({ reference, parent }: Tree) =>
   isAutoReference(reference) && !!parent && isLinked(parent);
 
@@ -51,8 +49,6 @@ export function withoutSubtrees(
   };
 }
 
-// Groups with a reference that gained, lost or reordered children. Slide roots
-// are linked for their background only.
 export function changedGroups(was: NodeModel[], now: NodeModel[]) {
   const before = childrenOf(was);
   const after = childrenOf(now);

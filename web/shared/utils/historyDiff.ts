@@ -15,7 +15,6 @@ export interface OutboxOps {
 const alike = (a: unknown[], b: unknown[]) =>
   a.length === b.length && a.every((row, i) => deepEqual(row, b[i]));
 
-// Rows are mostly the same ones in the same order, so that is tried first.
 export const sameSlide = (a: SlideState, b: SlideState) =>
   (alike(a.nodes, b.nodes) && alike(a.components, b.components)) ||
   Object.values(diffSlideState(a, b)).every((ops) => !ops.length);
