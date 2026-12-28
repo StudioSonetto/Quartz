@@ -48,19 +48,34 @@ export function splitPayload(
     else groups.set(component.node, [component]);
   }
 
-  // A new linked node sent without its components pushes stale data to copies.
-  const linked = [...groups.keys()].filter(isLinked);
+  const hasDeletes = payload.nodesToDelete.length > 0;
+  const together = hasDeletes ? [...groups.keys()].filter(isLinked) : [];
+  const travels = (node: string) => !hasDeletes && groups.has(node);
+  const rows = new Map(payload.nodesToUpsert.map((n) => [n.id, n]));
+
   const first = {
     ...payload,
-    componentsToUpsert: linked.flatMap((node) => groups.get(node)!),
+    nodesToUpsert: payload.nodesToUpsert.filter((n) => !travels(n.id)),
+    componentsToUpsert: together.flatMap((node) => groups.get(node)!),
+    componentsToDelete: payload.componentsToDelete.filter(
+      (c) => !travels(c.node),
+    ),
   };
 
-  for (const node of linked) groups.delete(node);
+  for (const node of together) groups.delete(node);
 
   const parts = [first];
   let size = JSON.stringify(first).length;
 
-  for (const group of groups.values()) {
+  for (const [node, components] of groups) {
+    const row = travels(node) && rows.get(node);
+    const group = {
+      nodesToUpsert: row ? [row] : [],
+      componentsToUpsert: components,
+      componentsToDelete: travels(node)
+        ? payload.componentsToDelete.filter((c) => c.node === node)
+        : [],
+    };
     const length = JSON.stringify(group).length;
 
     if (size + length > MAX_CHARS && !isEmptyPayload(parts.at(-1)!)) {
@@ -68,7 +83,11 @@ export function splitPayload(
       size = 0;
     }
 
-    parts.at(-1)!.componentsToUpsert.push(...group);
+    const part = parts.at(-1)!;
+
+    part.nodesToUpsert.push(...group.nodesToUpsert);
+    part.componentsToUpsert.push(...group.componentsToUpsert);
+    part.componentsToDelete.push(...group.componentsToDelete);
     size += length;
   }
 
