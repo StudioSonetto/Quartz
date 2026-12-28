@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "~~/server/db";
 import {
@@ -25,6 +25,8 @@ const isSyncChannel = (value: string) =>
       /^[A-Za-z]\w*$/.test(value.slice(type.length + 1)),
   );
 
+const DELETES_PER_QUERY = 500;
+
 const bodySchema = z.object({
   nodesToUpsert: z
     .array(
@@ -45,7 +47,13 @@ const bodySchema = z.object({
     )
     .default([]),
   nodesToDelete: z
-    .array(z.object({ path: z.string(), slides: z.string().uuid() }))
+    .array(
+      z.object({
+        path: z.string(),
+        slides: z.string().uuid(),
+        id: z.string().uuid().optional(),
+      }),
+    )
     .default([]),
   componentsToUpsert: z
     .array(
@@ -178,40 +186,23 @@ export default defineEventHandler(async (event) => {
       return stored && stored.locked !== node.locked;
     });
 
-    for (const batch of chunked(nodesToUpsert, ROWS_PER_INSERT)) {
-      const written = await tx
-        .insert(nodes)
-        .values(batch)
-        .onConflictDoUpdate({
-          target: nodes.id,
-          set: {
-            name: sql`excluded.name`,
-            path: sql`excluded.path`,
-            reference: sql`excluded.reference`,
-            unsynced: sql`excluded.unsynced`,
-            locked: sql`excluded.locked`,
-            type: sql`excluded.type`,
-            sort_order: sql`excluded.sort_order`,
-          },
-          // Without this, an id from another user's deck overwrites their node.
-          setWhere: sql`${nodes.slides} = excluded.slides`,
-        })
-        .returning({ id: nodes.id });
+    await upsertNodes(tx, nodesToUpsert);
 
-      if (written.length !== batch.length)
-        throw createError({ statusCode: 403 });
-    }
-
-    for (const node of nodesToDelete) {
-      await tx
-        .delete(nodes)
-        .where(
-          and(
-            inSubtree(node.slides, node.path),
-            notInArray(nodes.id, [...upsertIds]),
+    for (const batch of chunked(nodesToDelete, DELETES_PER_QUERY))
+      await tx.delete(nodes).where(
+        and(
+          or(
+            ...batch.flatMap(({ id, slides, path }) => [
+              inSubtree(slides, path),
+              // Moved and deleted before a save, it is still at its old place.
+              id && !upsertIds.has(id)
+                ? inStoredSubtree(slides, id)
+                : undefined,
+            ]),
           ),
-        );
-    }
+          notInArray(nodes.id, [...upsertIds]),
+        ),
+      );
 
     const peerLookupIds = [
       ...new Set([

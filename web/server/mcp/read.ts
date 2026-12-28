@@ -20,6 +20,7 @@ export interface ReadNode extends ReadStates {
   fields: Partial<Record<ComponentType, Record<string, unknown>>>;
   variables?: { name: string; kind: VariableKind; value: string }[];
   bound?: Record<string, Bound>;
+  linked?: true;
   locked?: string;
   canAdd?: ComponentType[];
   children: ReadNode[];
@@ -34,6 +35,7 @@ export function readTree(
 ): ReadSlide[] {
   const normalised = normaliseComponents(nodes, structuredClone(rows));
   const byNode = Map.groupBy(normalised, (row) => row.node);
+  const copies = Map.groupBy(nodes, linkKey);
 
   const read = (node: Tree): ReadNode => {
     const fields: ReadNode["fields"] = {};
@@ -79,6 +81,10 @@ export function readTree(
       id: node.id,
       type: node.type,
       name: node.name,
+      ...(isLinked(node) &&
+      copies.get(linkKey(node))!.some((n) => n.slides !== node.slides)
+        ? { linked: true as const }
+        : {}),
       fields,
       ...(variables.length ? { variables } : {}),
       ...(Object.keys(bound).length ? { bound } : {}),

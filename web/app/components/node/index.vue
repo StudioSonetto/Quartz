@@ -32,15 +32,16 @@
           class="name"
         />
       </div>
-      <p
-        v-if="props.node.reference"
-        :class="{
-          'opacity-0!': !isSelected,
-        }"
+      <div
+        v-if="link"
         class="reference"
+        role="img"
+        :title="link.title"
+        :aria-label="link.title"
       >
-        {{ props.node.reference }}
-      </p>
+        <div class="i-carbon-link"></div>
+        {{ link.count }}
+      </div>
       <button
         v-if="!isRoot"
         class="node-lock"
@@ -86,17 +87,13 @@
     }
 
     .reference {
-      @apply italic mx-2 opacity-60;
-      @apply transition-opacity;
+      @apply flex items-center gap-1 flex-shrink-0 mx-2;
+      @apply ui-text-3 opacity-60;
     }
 
     &:hover:not(.selected),
     &.hovering:not(.selected) {
       @apply bg-light-200/5;
-
-      .reference {
-        @apply opacity-60;
-      }
     }
 
     &.selected {
@@ -105,10 +102,6 @@
       .name,
       .node-lock {
         @apply text-dark-900;
-      }
-
-      .reference {
-        @apply text-dark-900 opacity-100;
       }
     }
   }
@@ -147,9 +140,9 @@
 <script setup lang="ts">
 import { useDraggable } from "vue-draggable-plus";
 
-const { updateNode, reorderNodes } = useDeckStore();
+const deck = useDeckStore();
+const { updateNode, reorderNodes, isSelected: isNodeSelected } = deck;
 const { run } = useCommands();
-const { isSelected: isNodeSelected } = useDeckStore();
 const atelier = useAtelierStore();
 const { highlightedNodeId } = storeToRefs(atelier);
 const { select, toggle, range } = useNodeSelection();
@@ -217,6 +210,18 @@ useDraggable(nested, children, {
       ),
     ),
   onEnd: () => reorderNodes(),
+});
+
+const link = computed(() => {
+  if (isRoot.value || !props.node.reference) return;
+  if (followsGroup(props.node)) return;
+
+  const count = deck.peersOf(props.node.id).length + 1;
+
+  return {
+    count,
+    title: `Linked on ${count} ${count === 1 ? "slide" : "slides"}`,
+  };
 });
 
 function onSelect(node: Tree, event: MouseEvent) {

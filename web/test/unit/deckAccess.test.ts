@@ -2,6 +2,8 @@ import { drizzle } from "drizzle-orm/pg-proxy";
 import { beforeAll, expect, it, vi } from "vitest";
 import { requireDeckReader } from "../../server/utils/deckAccess";
 import save from "../../server/api/nodes/save.post";
+import { inStoredSubtree, inSubtree } from "../../server/utils/inSubtree";
+import { upsertNodes } from "../../server/utils/peers";
 import { quartzError } from "../../server/utils/quartzError";
 import { trackPaid } from "../../server/utils/requireModules";
 
@@ -20,7 +22,7 @@ vi.hoisted(() => vi.stubGlobal("defineEventHandler", (run: unknown) => run));
 
 beforeAll(() => {
   vi.stubGlobal("requireUser", async () => ({ id: ME }));
-  vi.stubGlobal("ROWS_PER_INSERT", 5000);
+  vi.stubGlobal("upsertNodes", upsertNodes);
   vi.stubGlobal("touchDeck", async () => {});
   vi.stubGlobal("trackPaid", trackPaid);
   vi.stubGlobal("lookupPeers", async () => ({ peersFor: () => [] }));
@@ -108,4 +110,26 @@ it("holds a free account's save to the deck's paid count", async () => {
   const kept = await saveWith({ componentsToDelete: [target] }, 1, 0);
 
   expect(JSON.parse(kept as string)).toEqual({ [type]: 1 });
+});
+
+it("deletes a node from where it is stored, not only where it was", async () => {
+  let removal = "";
+
+  fake.db = drizzle(async (query) => {
+    if (query.startsWith("delete")) removal = query;
+
+    const slides = query.startsWith("select") && !query.includes("count(");
+
+    return { rows: slides ? [[SLIDE, "deck"]] : [] };
+  });
+  fake.db.transaction = (run: (tx: any) => unknown) => run(fake.db);
+  vi.stubGlobal("lockedTypesIn", async () => []);
+  vi.stubGlobal("inSubtree", inSubtree);
+  vi.stubGlobal("inStoredSubtree", inStoredSubtree);
+
+  const gone = { id: THEIR_NODE, slides: SLIDE, path: "root.moved" };
+
+  await save({ body: { nodesToDelete: [gone] } } as any);
+
+  expect(removal).toMatch(/select stored\.path/);
 });

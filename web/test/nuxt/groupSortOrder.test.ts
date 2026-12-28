@@ -149,8 +149,9 @@ describe("group / ungroup sort_order recanonicalisation", () => {
     store.ungroupSelection();
 
     const sent = upserted(await flushAndGetBody(sync));
-    // Children slot into G's place: X, c0, c1, Y → 0,1,2,3 (was colliding 0,0,1,2).
-    expect(sent[X].sort_order).toBe(0);
+    // Children slot into G's place: X, c0, c1, Y → 0,1,2,3 (was colliding
+    // 0,0,1,2). X stays put, so it isn't sent.
+    expect(sent[X]).toBeUndefined();
     expect(sent[C0].sort_order).toBe(1);
     expect(sent[C1].sort_order).toBe(2);
     expect(sent[Y].sort_order).toBe(3);

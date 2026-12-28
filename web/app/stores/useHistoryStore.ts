@@ -26,14 +26,15 @@ export const useHistoryStore = defineStore("history", () => {
 
   function readSlide(slideId: string): SlideState | null {
     const deck = useDeckStore();
-    const tree = deck.trees.get(slideId);
+    // Raw, as reading every slide through proxies takes ten times longer.
+    const tree = toRaw(deck.trees.get(slideId));
 
     if (!tree?.id) return null;
 
     return {
       nodes: stripTree(flattenTree(tree)),
       components: JSON.parse(
-        JSON.stringify(deck.components.get(slideId) ?? []),
+        JSON.stringify(toRaw(deck.components.get(slideId)) ?? []),
       ),
     };
   }
@@ -70,7 +71,7 @@ export const useHistoryStore = defineStore("history", () => {
       if (!deck.slides.some((s) => s.id === slideId))
         throw new HistoryUnreachable("The slide no longer exists");
 
-    const sync = useDeckSync();
+    const changes: OutboxOps[] = [];
 
     for (const [slideId, target] of states) {
       const ops = diffSlideState(readSlide(slideId) ?? EMPTY_SLIDE, target);
@@ -80,13 +81,10 @@ export const useHistoryStore = defineStore("history", () => {
         slideId,
         JSON.parse(JSON.stringify(target.components)),
       );
-
-      for (const id of ops.nodes) sync.enqueueNode(id);
-      for (const { id, ...del } of ops.deletes) sync.enqueueDelete(del, id);
-      for (const c of ops.components) sync.enqueueComponent(c.node, c.type);
-      for (const c of ops.componentDeletes)
-        sync.enqueueComponentDelete(c.node, c.type);
+      changes.push(ops);
     }
+
+    for (const ops of changes) useDeckSync().enqueueChanges(ops);
   }
 
   function captureCurrent(mergeKey?: string) {
@@ -128,10 +126,8 @@ export const useHistoryStore = defineStore("history", () => {
     for (const slideId of pending.before.keys())
       after.set(slideId, readSlide(slideId) ?? EMPTY_SLIDE);
 
-    const changed = [...pending.before].some(([slideId, before]) =>
-      Object.values(diffSlideState(before, after.get(slideId)!)).some(
-        (ops) => ops.length,
-      ),
+    const changed = [...pending.before].some(
+      ([slideId, before]) => !sameSlide(before, after.get(slideId)!),
     );
 
     if (!changed) return;
@@ -212,6 +208,7 @@ export const useHistoryStore = defineStore("history", () => {
 
   function record(entry: Omit<HistoryEntry, "at">) {
     const now = Date.now();
+
     const top = undoStack.value[undoStack.value.length - 1];
     const merged = top ? mergeInto(top, entry, now) : null;
 

@@ -1,7 +1,5 @@
-export interface SlideState {
-  nodes: NodeModel[];
-  components: ComponentModel[];
-}
+export type DeleteNode = { path: string; slides: string; id?: string };
+export type DeleteComponent = { node: string; type: ComponentType };
 
 export interface NodeDeletion extends DeleteNode {
   id: string;
@@ -13,6 +11,13 @@ export interface OutboxOps {
   components: DeleteComponent[];
   componentDeletes: DeleteComponent[];
 }
+
+const alike = (a: unknown[], b: unknown[]) =>
+  a.length === b.length && a.every((row, i) => deepEqual(row, b[i]));
+
+export const sameSlide = (a: SlideState, b: SlideState) =>
+  (alike(a.nodes, b.nodes) && alike(a.components, b.components)) ||
+  Object.values(diffSlideState(a, b)).every((ops) => !ops.length);
 
 export function diffSlideState(
   current: SlideState,
@@ -52,8 +57,13 @@ export function diffSlideState(
   }
 
   const targetKeys = new Set(target.components.map(key));
+  const deleted = new Set(ops.deletes.map((n) => n.id));
 
   for (const component of current.components) {
+    // A deleted node takes its components along. Naming them would get the save
+    // refused if the node was never saved.
+    if (deleted.has(component.node)) continue;
+
     if (!targetKeys.has(key(component)))
       ops.componentDeletes.push({
         node: component.node,

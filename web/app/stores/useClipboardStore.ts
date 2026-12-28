@@ -2,6 +2,7 @@ export const useClipboardStore = defineStore("clipboard", () => {
   const deck = useDeckStore();
   const sync = useDeckSync();
   const history = useHistoryStore();
+  const { linkContents, refreshed } = useLinkedGroups();
 
   interface ClipboardEntry {
     nodes: NodeModel[];
@@ -16,6 +17,11 @@ export const useClipboardStore = defineStore("clipboard", () => {
 
   const CLONE_OFFSET = { x: 24, y: 24 };
 
+  const ownCopy = <T extends SlideState>(copy: T): T => ({
+    ...copy,
+    nodes: copy.nodes.map((n) => ({ ...n, reference: null })),
+  });
+
   function duplicateSelection() {
     const roots = deck.selectionRoots(deck.selectedNodes);
 
@@ -24,11 +30,9 @@ export const useClipboardStore = defineStore("clipboard", () => {
     const flat = stripTree(deck.currentFlat());
     const slideComps = toRaw(deck.currentComponents ?? []);
     const clones = roots.map((r) => {
-      const clone = cloneSubtree(flat, slideComps, r.id, {
-        offset: CLONE_OFFSET,
-      });
-
-      for (const n of clone.nodes) n.reference = null;
+      const clone = ownCopy(
+        cloneSubtree(flat, slideComps, r.id, { offset: CLONE_OFFSET }),
+      );
 
       return { ...withoutLockedTypes(clone), at: parentPath(r.path) };
     });
@@ -57,17 +61,12 @@ export const useClipboardStore = defineStore("clipboard", () => {
       if (clipboardToken.value === token) clipboardToken.value = null;
     });
 
-    nodeClipboard.value = roots.map((r) => {
-      const sub = flat.filter((n) => isSelfOrDescendantPath(n.path, r.path));
-      const subIds = new Set(sub.map((n) => n.id));
-      const comps = slideComps.filter((c) => subIds.has(c.node));
+    const slide = { nodes: flat, components: slideComps };
 
-      return {
-        nodes: JSON.parse(JSON.stringify(sub)) as NodeModel[],
-        components: JSON.parse(JSON.stringify(comps)) as ComponentModel[],
-        rootId: r.id,
-      };
-    });
+    nodeClipboard.value = roots.map((r) => ({
+      ...subtreeOf(slide, r),
+      rootId: r.id,
+    }));
   }
 
   function cutSelection() {
@@ -110,11 +109,14 @@ export const useClipboardStore = defineStore("clipboard", () => {
 
       if (!destPath) continue;
 
+      const sameSlide = source.slides === slideId;
+
+      if (!sameSlide) Object.assign(entry, refreshed(entry));
+
       const wouldDuplicatePeer = entry.nodes.some(
         (n) => n.reference && taken.has(n.reference),
       );
 
-      const sameSlide = source.slides === slideId;
       const detach = sameSlide || wouldDuplicatePeer;
 
       linked ||= !detach;
@@ -123,13 +125,10 @@ export const useClipboardStore = defineStore("clipboard", () => {
       const steps = pasteSlots.get(slotKey) ?? (detach ? 1 : 0);
       pasteSlots.set(slotKey, steps + 1);
 
+      if (!detach) entry.nodes = linkContents(entry.nodes);
+
       const src = withoutLockedTypes(
-        detach
-          ? {
-              ...entry,
-              nodes: entry.nodes.map((n) => ({ ...n, reference: null })),
-            }
-          : deck.withLivePeers(entry),
+        detach ? ownCopy(entry) : deck.withLivePeers(entry),
         moving ? entry : undefined,
       );
 
@@ -212,6 +211,9 @@ export const useClipboardStore = defineStore("clipboard", () => {
     const root = copied.nodes.find((n) => n.path === ROOT_PATH);
 
     if (!deckId || !root) return;
+
+    Object.assign(copied, refreshed(copied));
+    copied.nodes = linkContents(copied.nodes);
 
     const record = history.pushLater();
     const id = crypto.randomUUID();

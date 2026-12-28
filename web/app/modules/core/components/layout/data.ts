@@ -1,5 +1,6 @@
 export default {
   type: "core.layout",
+  fitsBox: true,
   kinds: ["type"],
   defaultData: () => ({
     mode: "free",

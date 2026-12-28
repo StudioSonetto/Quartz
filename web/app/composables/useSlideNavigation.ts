@@ -81,6 +81,7 @@ export function useSlideNavigation({
     const plan =
       slideTransitions.value &&
       next?.id &&
+      "startViewTransition" in document &&
       slidePlan(
         { tree: currentTree.value, components: currentComponents.value },
         { tree: next, components: componentsAt(index) },
@@ -88,12 +89,20 @@ export function useSlideNavigation({
     const change = () => {
       if (turn !== navigating) return;
 
+      if (currentSlideId.value !== id) {
+        const { hold, end } = useSlideGlide();
+
+        if (plan && plan.glides.size && currentTree.value)
+          hold(plan.glides, currentTree.value, currentComponents.value ?? []);
+        else end();
+      }
+
       currentSlideId.value = id;
 
       if (drawn !== undefined) seed.value = drawn;
     };
 
-    if (plan && "startViewTransition" in document)
+    if (plan)
       return (arrived = playSlideTransition(
         plan,
         index < currentSlidesIndex.value,
@@ -101,6 +110,7 @@ export function useSlideNavigation({
       ).catch((err) => {
         if (err?.name !== "AbortError") console.error(err);
         change();
+        if (currentSlideId.value === id) useSlideGlide().end();
       }));
 
     change();

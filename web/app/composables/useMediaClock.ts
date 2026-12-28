@@ -1,6 +1,9 @@
 import { clamp } from "@vueuse/core";
 
 const blocked = ref(false);
+export const clockMoves = ref(0);
+
+export const followClock = () => void clockMoves.value++;
 
 export function useMediaSound() {
   return { blocked: readonly(blocked), unblock: () => (blocked.value = false) };
@@ -14,11 +17,16 @@ export function useMediaClock(
     shown?: () => boolean;
     onLength?: (ms: number) => void;
     anim?: () => any;
+    node?: () => string;
   },
 ) {
-  const { playing, nodeTime } = usePlayhead();
+  const { playing, held, nodeTime } = usePlayhead();
+  const { carries } = useSlideGlide();
   const known = ref(0);
   let refused = false;
+  // A video carried to another slide stops following the slide's clock.
+  let free: string | undefined;
+  let followed = clockMoves.value;
 
   const scope = effectScope();
 
@@ -47,7 +55,29 @@ export function useMediaClock(
       video.muted = !options.audible() || !!timing.muted || blocked.value;
       video.loop = !!timing.loop;
 
-      if (options.shown?.() === false) return video.pause();
+      const node = options.node?.();
+
+      if (node && carries(node) && (free || !video.paused || video.ended)) {
+        free = node;
+
+        return;
+      }
+      if (free !== node || held.value || followed !== clockMoves.value)
+        free = undefined;
+
+      followed = clockMoves.value;
+
+      if (options.shown?.() === false) {
+        free = undefined;
+
+        return video.pause();
+      }
+
+      if (free) {
+        if (video.paused && !video.ended) video.play().catch(() => {});
+
+        return;
+      }
 
       if (playing.value && running) {
         const off = Math.abs(video.currentTime - seconds);

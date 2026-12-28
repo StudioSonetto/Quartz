@@ -93,9 +93,15 @@ A new background each time: `{{ pick(#1A2338, #6B8A95, #C96F4A) }}`. Lists of th
 
 The editor picks when you open a slide too, and keeps it while you edit.
 
-## Shared nodes
+## Linked nodes
 
-Same logo on every slide? Give the nodes the same name in **Base → reference**. They now stay in sync.
+Give nodes the same name in **Base → reference** and they stay in sync.
+
+Same logo on every slide? Give it a reference, copy it and paste it on the other slides. To take it off one slide, delete it there.
+
+Link a group and what is inside is linked too. Add, delete, move or reorder something in it, and every copy follows.
+
+**Base → sync** picks what the copies share. Turn off **transform** to give each slide its own position.
 
 ## States
 

@@ -25,7 +25,7 @@
     ></div>
     <AtelierRenderElement
       v-for="child in props.node.children"
-      :key="child.id"
+      :key="keys.get(child.id)"
       :node="child"
     />
   </div>
@@ -79,12 +79,28 @@ const props = defineProps<{
   node: Tree;
 }>();
 
+const keys = computed(() =>
+  elementKeys(props.node.children, presenting.value),
+);
+
 const locked = computed(() => isNodeLocked(props.node));
 
 const container = useTemplateRef<HTMLElement>("container");
 const border = useTemplateRef<HTMLElement>("border");
 
 const isGridChild = computed(() => isNodeGridChild(props.node));
+
+watch(
+  () => props.node,
+  (node, before) => {
+    if (node.id === before.id) return;
+
+    leave(before);
+
+    if (container.value?.matches(":hover")) enter(node);
+  },
+  { flush: "post" },
+);
 
 const renderScale = inject(
   renderScaleKey,

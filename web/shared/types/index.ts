@@ -13,6 +13,11 @@ export type ComponentModel = typeof components.$inferSelect;
 export type NodeType = NodeModel["type"];
 export type ComponentType = ComponentModel["type"];
 
+export interface SlideState {
+  nodes: NodeModel[];
+  components: ComponentModel[];
+}
+
 export type AssetKind = "image" | "video" | "font" | "model";
 
 export interface Tree extends NodeModel {
@@ -84,6 +89,8 @@ export interface NodeRenderer {
 export interface ComponentTypeData {
   type: ComponentType;
   paid?: true;
+  // A node's box is fitted to it.
+  fitsBox?: true;
   defaultData: () => Record<string, any>;
   optional?: boolean;
   only?: NodeType[];
@@ -205,6 +212,10 @@ export interface NodeTypeDef extends NodeTypeData {
   ready?: (nodeId: string) => Promise<void> | void;
   handles?: HandleDef;
   hitTest?: "element" | "contents";
+  // Linked copies on different slides share one running instance.
+  live?: true;
+  // The look on screen where it differs from the node's data.
+  shown?: (node: Tree) => Partial<Record<ComponentType, any>> | undefined;
   asset?: AssetDropDef;
   editing?: (node: Tree) => boolean;
 }

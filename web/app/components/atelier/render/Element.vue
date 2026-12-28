@@ -7,7 +7,7 @@
   <Component
     v-else-if="render?.element"
     :is="render.element"
-    :key="`${props.node.path}:${saves}`"
+    :key="presenting ? saves : `${props.node.path}:${saves}`"
     :style="[elementStyle]"
     :id="props.node.id"
     :data-node="props.node.id"
@@ -21,7 +21,7 @@
     @mouseenter="enter(props.node)"
     @mouseover="onMouseOver"
     @mousemove="onPointerMove"
-    @mouseleave="clearHover"
+    @mouseleave="clearHover()"
     @dblclick="onDoubleClick"
     @blur="saveEditing"
     @contextmenu="onContextMenu"
@@ -44,7 +44,7 @@
     ><template v-else>{{ render.content }}</template
     ><AtelierRenderElement
       v-for="child in props.node.children"
-      :key="child.id"
+      :key="keys.get(child.id)"
       :node="child"
     />
   </Component>
@@ -89,6 +89,8 @@ const element = useTemplateRef<HTMLElement>("element");
 const props = defineProps<{
   node: Tree;
 }>();
+
+const keys = computed(() => elementKeys(props.node.children, presenting.value));
 
 const isGridChild = computed(() => isNodeGridChild(props.node));
 
@@ -423,29 +425,47 @@ function onMouseOver(event: MouseEvent) {
   setHovered(hoverTarget());
 }
 
-function clearHover() {
+function clearHover(node = props.node) {
   if (pickFrame) {
     cancelAnimationFrame(pickFrame);
     pickFrame = 0;
   }
 
-  const mine = picked.value ?? props.node.id;
+  const mine = picked.value ?? node.id;
 
   picked.value = null;
-  leave(props.node);
+  leave(node);
 
   if (hoveredNodeId.value === mine) setHovered(null);
 }
 
-onUnmounted(clearHover);
+onUnmounted(() => clearHover());
 
 onMounted(() => {
   isMounted.value = true;
 
   if (editing.value && !locked.value) startEditing();
 
-  const def = getNodeType(props.node.type);
-
-  if (def?.onMount) nextTick(() => def.onMount!(props.node.id));
+  settle();
 });
+
+function settle() {
+  const { id, type } = props.node;
+  const def = getNodeType(type);
+
+  if (def?.onMount) nextTick(() => def.onMount!(id));
+}
+
+watch(
+  () => props.node,
+  (node, before) => {
+    if (node.id === before.id) return;
+
+    clearHover(before);
+    settle();
+
+    if (element.value?.matches(":hover")) enter(node);
+  },
+  { flush: "post" },
+);
 </script>

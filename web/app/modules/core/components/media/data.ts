@@ -1,5 +1,6 @@
 export default {
   type: "core.media",
+  fitsBox: true,
   defaultData: () => ({
     src: "",
     fit: "cover",

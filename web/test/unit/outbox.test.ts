@@ -113,4 +113,33 @@ describe("outbox", () => {
       deletedComponents: [],
     });
   });
+
+  it("splits linked nodes, each with its row and component deletes", () => {
+    const ids = ["a", "b", "c"];
+    const gone = { node: "c", type: "core.animation" } as DeleteComponent;
+    const parts = splitPayload(
+      {
+        nodesToUpsert: ids.map(node),
+        nodesToDelete: [],
+        componentsToUpsert: ids.map(
+          (id) =>
+            ({
+              node: id,
+              type: "core.path",
+              data: { d: "x".repeat(600_000) },
+            }) as ComponentModel,
+        ),
+        componentsToDelete: [gone],
+      },
+      () => true,
+    );
+
+    expect(parts.map((p) => p.nodesToUpsert.map((n) => n.id))).toEqual(
+      ids.map((id) => [id]),
+    );
+    expect(parts.map((p) => p.componentsToUpsert.map((c) => c.node))).toEqual(
+      ids.map((id) => [id]),
+    );
+    expect(parts.map((p) => p.componentsToDelete)).toEqual([[], [], [gone]]);
+  });
 });

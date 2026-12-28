@@ -29,7 +29,7 @@
     <template v-if="loaded">
       <AtelierRenderElement
         v-for="node in currentTree!.children"
-        :key="node.id"
+        :key="keys.get(node.id)"
         :node="node"
       />
     </template>
@@ -103,6 +103,7 @@ const { clear } = useNodeSelection();
 const atelier = useAtelierStore();
 const { canvasSize } = storeToRefs(atelier);
 const { getNodeComponent } = useNodeComponents();
+const { glide } = useSlideGlide();
 const { imageUrl } = useAssetsStore();
 const assetDrag = useAssetDrag();
 const { blocked: soundBlocked, unblock: unblockSound } = useMediaSound();
@@ -127,6 +128,10 @@ const loaded = computed(
   () => !!currentTree.value && !isEmptyTree(currentTree.value),
 );
 
+const keys = computed(() =>
+  elementKeys(currentTree.value?.children ?? [], !props.canEdit),
+);
+
 const rootLayout = computed(() => {
   const root = currentTree.value;
 
@@ -134,7 +139,12 @@ const rootLayout = computed(() => {
 
   const data = getNodeComponent(root.id, "core.layout")?.data;
 
-  return data && resolveData(data, "core.layout", () => scopeFor(root));
+  return (
+    data &&
+    resolveData(glide(root.id, "core.layout", data), "core.layout", () =>
+      scopeFor(root),
+    )
+  );
 });
 
 const rootStyle = computed(() => {

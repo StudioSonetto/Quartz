@@ -5,7 +5,7 @@
     :components="props.components"
     :summary="summary"
   >
-    <NodeComponentRow name="reference">
+    <NodeComponentRow v-if="!props.nodes.some(followsGroup)" name="reference">
       <NodeComponentRowFieldText
         lazy
         :value="mergedReference"
@@ -52,6 +52,8 @@ const props = defineProps<{
 
 const deck = useDeckStore();
 const { updateNode } = deck;
+
+const { linkInside, unlinkInside } = useLinkedGroups();
 
 const mergedReference = computed(() =>
   allEqual(
@@ -120,9 +122,21 @@ function peersFor(key: string, excluding: Set<string>): LinkCandidate[] {
 }
 
 function applyKey(ids: string[], key: string, peers: LinkCandidate[]) {
-  for (const id of ids) updateNode(id, { reference: key || null });
+  for (const id of ids) {
+    const node = deck.getNodeAsTree(id);
+
+    if (node?.reference && node.reference !== key) unlinkInside(node);
+
+    updateNode(id, { reference: key || null });
+  }
 
   if (!key) return;
+
+  const [model, ...copies] = [...peers.map((p) => p.id), ...ids].flatMap(
+    (id) => deck.getNodeAsTree(id) ?? [],
+  );
+
+  if (model) linkInside(model, copies);
 
   const group = [...ids.flatMap((id) => candidate(id) ?? []), ...peers];
   const apart = lockedApart(group);
@@ -153,8 +167,8 @@ function commitReference(value: string) {
   const ids = targets.value.map((n) => n.id);
   rejection.value = null;
 
-  if (key && !deck.allSlidesLoaded) {
-    rejection.value = "Still loading the deck — try again in a moment.";
+  if (key && deck.stillLoading()) {
+    rejection.value = DECK_LOADING;
     return;
   }
 

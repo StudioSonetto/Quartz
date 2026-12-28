@@ -7,6 +7,31 @@ import type { Tx } from "./slideRows";
 // Postgres takes 65,534 values per query; a node row has 9.
 export const ROWS_PER_INSERT = 5000;
 
+export async function upsertNodes(tx: Tx, rows: (typeof nodes.$inferInsert)[]) {
+  for (const batch of chunked(rows, ROWS_PER_INSERT)) {
+    const written = await tx
+      .insert(nodes)
+      .values(batch)
+      .onConflictDoUpdate({
+        target: nodes.id,
+        set: {
+          name: sql`excluded.name`,
+          path: sql`excluded.path`,
+          reference: sql`excluded.reference`,
+          unsynced: sql`excluded.unsynced`,
+          locked: sql`excluded.locked`,
+          type: sql`excluded.type`,
+          sort_order: sql`excluded.sort_order`,
+        },
+        // Without this, an id from another user's deck overwrites their node.
+        setWhere: sql`${nodes.slides} = excluded.slides`,
+      })
+      .returning({ id: nodes.id });
+
+    if (written.length !== batch.length) throw createError({ statusCode: 403 });
+  }
+}
+
 export interface ComponentRow {
   node: string;
   type: (typeof componentType.enumValues)[number];

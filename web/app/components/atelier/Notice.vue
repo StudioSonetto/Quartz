@@ -51,8 +51,7 @@ const atelier = useAtelierStore();
 function act() {
   const action = atelier.noticeAction;
 
-  atelier.notice = null;
-  atelier.noticeAction = null;
+  atelier.hideNotice();
   action?.run();
 }
 </script>
