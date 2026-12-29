@@ -78,14 +78,15 @@ export function useSlideNavigation({
     if (index === -1) return;
 
     const next = treeAt(index);
+    const sides = (): [SlideSide, SlideSide] => [
+      { tree: currentTree.value, components: currentComponents.value },
+      { tree: treeAt(index), components: componentsAt(index) },
+    ];
     const plan =
       slideTransitions.value &&
       next?.id &&
       "startViewTransition" in document &&
-      slidePlan(
-        { tree: currentTree.value, components: currentComponents.value },
-        { tree: next, components: componentsAt(index) },
-      );
+      slidePlan(...sides());
     const change = () => {
       if (turn !== navigating) return;
 
@@ -95,6 +96,9 @@ export function useSlideNavigation({
         if (plan && plan.glides.size && currentTree.value)
           hold(plan.glides, currentTree.value, currentComponents.value ?? []);
         else end();
+
+        if (slideTransitions.value && !inDiscordActivity())
+          usePlayhead().carryLoops(loopingPairs(...sides()));
       }
 
       currentSlideId.value = id;

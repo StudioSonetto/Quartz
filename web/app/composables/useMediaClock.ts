@@ -20,7 +20,7 @@ export function useMediaClock(
     node?: () => string;
   },
 ) {
-  const { playing, held, nodeTime } = usePlayhead();
+  const { playing, held, nodeTime, isCarried } = usePlayhead();
   const { carries } = useSlideGlide();
   const known = ref(0);
   let refused = false;
@@ -45,7 +45,8 @@ export function useMediaClock(
     watchEffect(() => {
       const timing = options.timing();
       const duration = known.value || timing.duration;
-      const { at, running } = mediaTime(nodeTime(options.anim?.()), {
+      const anim = options.anim?.();
+      const { at, running } = mediaTime(nodeTime(anim), {
         ...timing,
         duration,
       });
@@ -79,7 +80,7 @@ export function useMediaClock(
         return;
       }
 
-      if (playing.value && running) {
+      if ((playing.value || isCarried(anim)) && running) {
         const off = Math.abs(video.currentTime - seconds);
         const drift = video.loop ? Math.min(off, duration / 1000 - off) : off;
         const ready = !video.seeking && video.readyState >= 3;

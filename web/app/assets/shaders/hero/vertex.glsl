@@ -1,5 +1,8 @@
 uniform float uTime;
-uniform vec3 uColor[3];
+uniform vec3 colourA; // #6B8A95
+uniform vec3 colourB; // #3A4A5F
+uniform vec3 colourC; // #1A2338
+uniform float speed; // 0.01
 
 varying vec2 vUv;
 varying vec3 vColor;
@@ -84,19 +87,21 @@ float snoise(vec3 v) {
 }
 
 void main() {
+  vec3 colours[3] = vec3[3](colourA, colourB, colourC);
+  float time = uTime * speed;
   vec2 noiseCoord = uv * vec2(2, 3);
 
   float tilt = -0.8 * uv.y;
   float incline = uv.x * 0.1;
   float torsion = incline * mix(-0.25, 0.25, uv.y);
 
-  float noise = snoise(vec3(noiseCoord.x + uTime * 3.0, noiseCoord.y, uTime * 5.0));
+  float noise = snoise(vec3(noiseCoord.x + time * 3.0, noiseCoord.y, time * 5.0));
 
   noise = max(0.0, noise);
 
   vec3 pos = vec3(position.x, position.y, position.z + noise * 0.1 + tilt + incline + torsion);
 
-  vColor = uColor[1];
+  vColor = colours[1];
 
   for (int i = 0; i < 3; i++) {
     float noiseFlow = 5.0 + float(i) * 0.3;
@@ -105,9 +110,9 @@ void main() {
     float noiseSeed = 1.0 + float(i) * 1.0;
     vec2 noiseFrequency = vec2(1, 3.14);
 
-    float noise = snoise(vec3(noiseCoord.x * noiseFrequency.x + uTime * noiseFlow, noiseCoord.y * noiseFrequency.y, uTime * noiseSpeed + noiseSeed));
+    float noise = snoise(vec3(noiseCoord.x * noiseFrequency.x + time * noiseFlow, noiseCoord.y * noiseFrequency.y, time * noiseSpeed + noiseSeed));
 
-    vColor = mix(vColor, uColor[i], noise);
+    vColor = mix(vColor, colours[i], noise);
   }
 
   vUv = uv;

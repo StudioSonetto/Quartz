@@ -72,6 +72,42 @@ const playable = computed(() => end.value > 0);
 
 let frame = 0;
 
+const carried = shallowRef(new Map<object, number>());
+const carriedNow = ref(0);
+let carrying = 0;
+
+const isCarried = (anim: any) => carried.value.has(toRaw(anim));
+
+const rawTime = (anim?: any) =>
+  isCarried(anim)
+    ? carriedNow.value - carried.value.get(toRaw(anim))!
+    : time.value;
+
+function dropLoops() {
+  cancelAnimationFrame(carrying);
+
+  if (carried.value.size) carried.value = new Map();
+}
+
+function carryLoops(pairs: LoopingPair[]) {
+  const at = performance.now();
+  const loops = pairs
+    .filter(({ was }) => playing.value || isCarried(was))
+    .map(({ was, anim }) => [toRaw(anim), at - rawTime(was)] as const);
+
+  dropLoops();
+
+  if (!loops.length) return;
+
+  carriedNow.value = at;
+  carried.value = new Map(loops);
+
+  carrying = requestAnimationFrame(function tick(now) {
+    carriedNow.value = Math.max(at, now);
+    carrying = requestAnimationFrame(tick);
+  });
+}
+
 function stop() {
   cancelAnimationFrame(frame);
   playing.value = false;
@@ -82,6 +118,7 @@ function pause() {
   if (!playing.value) return;
 
   stop();
+  dropLoops();
   time.value = roundTime(time.value);
   held.value = true;
 }
@@ -111,6 +148,7 @@ function play() {
 
 function seek(to: number, hold = false) {
   stop();
+  dropLoops();
   const last = endless.value ? Infinity : duration.value;
 
   time.value = canPlay.value ? Math.min(Math.max(to, 0), last) : 0;
@@ -131,10 +169,12 @@ function restByDefault(on: boolean) {
 }
 
 const nodeTime = (anim?: any) =>
-  playing.value || held.value ? loopTime(anim, time.value) : time.value;
+  playing.value || held.value || isCarried(anim)
+    ? loopTime(anim, rawTime(anim))
+    : time.value;
 
 const poseTime = (anim?: any) =>
-  poseClock(anim?.stateKeys, time.value, nodeTime(anim));
+  poseClock(anim?.stateKeys, rawTime(anim), nodeTime(anim));
 
 const sampleAt = (anim: any, type: ComponentType, data: Record<string, any>) =>
   !resting.value && anim?.tracks?.some((track: Track) => track.type === type)
@@ -187,6 +227,8 @@ export function usePlayhead() {
     play,
     pause,
     seek,
+    carryLoops,
+    isCarried,
     reset,
   };
 }

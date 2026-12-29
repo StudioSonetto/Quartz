@@ -7,7 +7,7 @@
     </template>
 
     <template v-if="activeTab === 'assets'">
-      <AtelierInspectorViewAssets />
+      <LazyAtelierInspectorViewAssets />
     </template>
 
     <template v-if="activeTab === 'exports'">

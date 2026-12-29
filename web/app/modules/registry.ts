@@ -6,6 +6,7 @@ const nodeTypes = new Map<NodeType, NodeTypeDef>();
 const componentTypes = new Map<ComponentType, ComponentTypeDef>();
 const commands = new Map<string, Command>();
 const apis = new Map<string, unknown>();
+let shaderPreview: ShaderPreview | undefined;
 const unlockedModules = shallowRef<string[] | "all">("all");
 
 const createCommand = (def: NodeTypeDef): Command => ({
@@ -40,6 +41,7 @@ export function registerModule(m: ModuleDefinition) {
   for (const cmd of m.commands ?? []) commands.set(cmd.id, cmd);
 
   if (m.api !== undefined) apis.set(m.id, m.api);
+  if (m.shaderPreview) shaderPreview = m.shaderPreview;
 }
 
 export const getNodeType = (t: NodeType) => nodeTypes.get(t);
@@ -86,12 +88,15 @@ export const commandHint = (command: Command) =>
 export const getModuleApi = <T>(moduleId: string) =>
   apis.get(moduleId) as T | undefined;
 
+export const getShaderPreview = () => shaderPreview;
+
 // Test-only: reset the singleton maps between cases.
 export function __resetRegistry() {
   nodeTypes.clear();
   componentTypes.clear();
   commands.clear();
   apis.clear();
+  shaderPreview = undefined;
   resetTypeData();
   unlockedModules.value = "all";
 }

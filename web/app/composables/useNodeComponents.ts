@@ -2,7 +2,7 @@ export function useNodeComponents() {
   const { currentComponents, componentIndex } = storeToRefs(useDeckStore());
   const { scopeFor } = useVariableScope();
   const { activeState, transition } = useAnimationState();
-  const { poseTime, resting, sampleAt } = usePlayhead();
+  const { isCarried, poseTime, resting, sampleAt } = usePlayhead();
   const { glide } = useSlideGlide();
 
   function getStoredComponent(node: string, type: ComponentType) {
@@ -49,7 +49,17 @@ export function useNodeComponents() {
   }
 
   const stagedData = (node: Tree, type: ComponentType) =>
-    glide(node.id, type, posedData(node, type));
+    glide(node.id, type, posedData(node, type), () =>
+      carriedPaths(node.id, type),
+    );
+
+  function carriedPaths(node: string, type: ComponentType) {
+    const anim = getStoredComponent(node, "core.animation")?.data;
+
+    return isCarried(anim)
+      ? drivenPaths(anim, getStoredComponent(node, "core.base")?.data, type)
+      : [];
+  }
 
   function posedData(node: Tree, type: ComponentType) {
     const anim = getStoredComponent(node.id, "core.animation")?.data;

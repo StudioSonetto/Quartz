@@ -166,6 +166,21 @@ export function scheduledData(
   );
 }
 
+export const drivenPaths = (
+  anim: any,
+  base: any,
+  type: ComponentType,
+): string[][] => [
+  ...(anim.tracks ?? [])
+    .filter((track: Track) => track.type === type)
+    .map((track: Track) => track.path),
+  ...(anim.stateKeys ?? []).flatMap(({ name }: StateKey) =>
+    changedFields(type, overridesFor(base, name, type)).map((field) =>
+      field.split("."),
+    ),
+  ),
+];
+
 export function animationDuration(data: any): number {
   return Math.max(0, ...keyTimes(data));
 }

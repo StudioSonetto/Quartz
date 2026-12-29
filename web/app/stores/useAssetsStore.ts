@@ -92,10 +92,47 @@ export const useAssetsStore = defineStore("assets", () => {
     return assets.value.filter((asset) => isModel(asset.name));
   });
 
+  const shaderNames = computed(() =>
+    assets.value.map((asset) => asset.name).filter(isShader),
+  );
+
   const isImage = (name: string) => assetKind(name) === "image";
   const isFont = (name: string) => assetKind(name) === "font";
   const isModel = (name: string) => assetKind(name) === "model";
   const isVideo = (name: string) => assetKind(name) === "video";
+  const isShader = (name: string) => assetKind(name) === "shader";
+
+  const shaderTexts = shallowReactive(new Map<string, string | null>());
+  const shaderUrls = new Map<string, string>();
+
+  function shaderText(name: string) {
+    const { deck, urls } = cached.value;
+    const key = faceKey(deck, name);
+    const url = isShader(name) ? urls[name] : undefined;
+
+    if (url && shaderUrls.get(key) !== url) {
+      shaderUrls.set(key, url);
+      loadShader(key, url);
+    }
+
+    return url ? shaderTexts.get(key) : null;
+  }
+
+  async function loadShader(key: string, url: string) {
+    let text: string | null = null;
+
+    try {
+      const response = await fetch(url);
+
+      if (!response.ok) throw new Error(`${key}: HTTP ${response.status}`);
+
+      text = await response.text();
+    } catch (error) {
+      console.error(error);
+    }
+
+    if (shaderUrls.get(key) === url) shaderTexts.set(key, text);
+  }
 
   const fetchAssets = (deck: string) => trackFonts(loadAssets(deck));
 
@@ -367,6 +404,9 @@ export const useAssetsStore = defineStore("assets", () => {
     isImage,
     isFont,
     isModel,
+    isShader,
+    shaderNames,
+    shaderText,
     fetchAssets,
     uploadAssets,
     copyAssets,
