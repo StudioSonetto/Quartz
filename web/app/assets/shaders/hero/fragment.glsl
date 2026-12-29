@@ -1,5 +1,4 @@
-uniform float uGrainSize;
-uniform float uGrainIntensity;
+uniform float grain; // 0.1
 
 varying vec2 vUv;
 varying vec3 vColor;
@@ -9,10 +8,12 @@ float random(vec2 st) {
 }
 
 void main() {
-  vec2 uvNoise = vUv * uGrainSize;
-  float noise = random(uvNoise) * uGrainIntensity;
+  vec2 uvNoise = vUv * 500.0;
+  float noise = random(uvNoise) * grain;
 
   vec3 color = vColor + noise;
 
   gl_FragColor = vec4(color, 1.0);
+  gl_FragColor = sRGBTransferEOTF(gl_FragColor);
+  #include <colorspace_fragment>
 }

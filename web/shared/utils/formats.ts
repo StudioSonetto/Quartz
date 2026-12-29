@@ -33,6 +33,9 @@ export const FORMATS: Record<string, AssetFormat> = {
   ".gltf": { kind: "model", mime: "model/gltf+json" },
   ".obj": { kind: "model", mime: "model/obj" },
   ".stl": { kind: "model", mime: "model/stl" },
+  ".glsl": { kind: "shader", mime: "text/plain", maxBytes: 1024 * 1024 },
+  ".vert": { kind: "shader", mime: "text/plain", maxBytes: 1024 * 1024 },
+  ".frag": { kind: "shader", mime: "text/plain", maxBytes: 1024 * 1024 },
 };
 
 export const ASSET_MAX_BYTES = 50 * 1024 * 1024;

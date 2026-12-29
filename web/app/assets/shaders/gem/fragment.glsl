@@ -117,4 +117,6 @@ void main() {
   color += vec3(0.55, 0.70, 0.80) * 0.4 * edge;
 
   gl_FragColor = vec4(color, 1.0);
+  gl_FragColor = sRGBTransferEOTF(gl_FragColor);
+  #include <colorspace_fragment>
 }

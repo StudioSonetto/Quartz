@@ -74,12 +74,12 @@ function onReady(context: {
 }
 
 const uniforms = {
-  uTime: { value: Math.random() },
-  uColor: {
-    value: [new Color(0x6b8a95), new Color(0x3a4a5f), new Color(0x1a2338)],
-  },
-  uGrainSize: { value: 500 },
-  uGrainIntensity: { value: 0.1 },
+  uTime: { value: Math.random() * 100 },
+  colourA: { value: new Color(0x6b8a95) },
+  colourB: { value: new Color(0x3a4a5f) },
+  colourC: { value: new Color(0x1a2338) },
+  speed: { value: 0.01 },
+  grain: { value: 0.1 },
 };
 
 const { onLoop } = useRenderLoop();
@@ -87,7 +87,7 @@ const { onLoop } = useRenderLoop();
 onLoop(({ delta }) => {
   if (!advance || !isVisible.value || paused) return;
 
-  uniforms.uTime.value += 0.01 * delta;
+  uniforms.uTime.value += delta;
 
   if (gem.value) {
     gem.value.rotation.x += 0.025 * delta;

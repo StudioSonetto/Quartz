@@ -73,23 +73,10 @@
             </p>
           </button>
           <button
-            v-else-if="store.isModel(asset.name)"
-            @click="openModelModal(asset)"
+            v-else-if="hasThumbnail(assetKind(asset.name))"
+            @click="openMediaModal(asset)"
           >
-            <TresCanvas>
-              <TresPerspectiveCamera :position="[0, 0, 2]" />
-              <TresAmbientLight />
-              <TresDirectionalLight :position="[1, 2, 3]" :intensity="2" />
-              <Suspense>
-                <UseLoader
-                  v-slot="{ data }"
-                  :loader="loaderFor(asset.name) as any"
-                  :url="asset.url"
-                >
-                  <primitive :object="previewObject(data)" />
-                </UseLoader>
-              </Suspense>
-            </TresCanvas>
+            <AtelierInspectorAssetThumbnail :asset="asset" />
           </button>
           <button v-else>
             <p>Unsupported asset: {{ asset.name }}</p>
@@ -97,15 +84,11 @@
         </div>
       </div>
     </div>
-    <Modal
-      ref="imagePreviewModal"
-      :title="`${selectedAsset?.name}`"
-      @close="closeModal"
-    >
+    <Modal ref="mediaPreviewModal" :title="previewTitle" @close="closeModal">
       <NuxtImg
         v-if="openModal === 'image' && selectedAsset"
         class="w-full h-full"
-        @click="imagePreviewModal?.close()"
+        @click="mediaPreviewModal?.close()"
         :src="selectedAsset.url"
         alt="preview"
       />
@@ -116,6 +99,11 @@
         controls
         autoplay
         playsinline
+      />
+      <AtelierInspectorAssetPreview
+        v-else-if="hasThumbnail(openModal) && selectedAsset"
+        :key="selectedAsset.name"
+        :asset="selectedAsset"
       />
     </Modal>
     <Modal
@@ -136,29 +124,6 @@
             A lazy fox jumps over the lazy dog.
           </p>
         </div>
-      </div>
-    </Modal>
-    <Modal
-      ref="modelPreviewModal"
-      :title="`${selectedAsset?.name}`"
-      @close="closeModal"
-    >
-      <div class="w-[50vh] h-[50vh]">
-        <TresCanvas v-if="openModal === 'model' && selectedAsset">
-          <TresPerspectiveCamera :position="[0, 0, 2.5]" />
-          <TresAmbientLight />
-          <TresDirectionalLight :position="[1, 2, 3]" :intensity="2" />
-          <Suspense>
-            <UseLoader
-              v-slot="{ data }"
-              :loader="loaderFor(selectedAsset.name) as any"
-              :url="selectedAsset?.url"
-            >
-              <primitive :object="previewObject(data)" />
-            </UseLoader>
-          </Suspense>
-          <OrbitControls />
-        </TresCanvas>
       </div>
     </Modal>
   </AtelierInspectorView>
@@ -197,14 +162,6 @@
 </style>
 
 <script setup lang="ts">
-import { UseLoader } from "@tresjs/core";
-import { Box3, BufferGeometry, Mesh, MeshNormalMaterial, Vector3 } from "three";
-import type { Object3D } from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-
 import type Modal from "@/components/Modal.vue";
 import { typographyStyle } from "~/modules/core/components/typography/style";
 
@@ -249,7 +206,11 @@ const panelWidth = computed(() => Math.round(width.value));
 
 const ratios = ref<Record<string, number>>({});
 
-const ratio = (name: string) => ratios.value[name] ?? DEFAULT_RATIO;
+const hasThumbnail = (kind?: AssetKind) =>
+  kind === "model" || kind === "shader";
+
+const ratio = (name: string) =>
+  ratios.value[name] ?? (hasThumbnail(assetKind(name)) ? 1 : DEFAULT_RATIO);
 
 let pending: Record<string, number> = {};
 let flushing = false;
@@ -357,9 +318,8 @@ const layout = computed(() => {
 
 const { open, onChange } = useFileDialog({ accept: ASSET_ACCEPT });
 
-const imagePreviewModal = useTemplateRef<typeof Modal>("imagePreviewModal");
+const mediaPreviewModal = useTemplateRef<typeof Modal>("mediaPreviewModal");
 const fontPreviewModal = useTemplateRef<typeof Modal>("fontPreviewModal");
-const modelPreviewModal = useTemplateRef<typeof Modal>("modelPreviewModal");
 
 onChange(async (files) => {
   if (!files?.length) return;
@@ -370,51 +330,23 @@ onChange(async (files) => {
   await uploadAssets(deck, Array.from(files));
 });
 
-const modelLoaders = {
-  fbx: FBXLoader,
-  glb: GLTFLoader,
-  gltf: GLTFLoader,
-  obj: OBJLoader,
-  stl: STLLoader,
-};
-
-function loaderFor(name: string) {
-  const extension = name.split(".").pop()?.toLowerCase() ?? "";
-
-  return modelLoaders[extension as keyof typeof modelLoaders] ?? GLTFLoader;
-}
-
-function previewObject(data: any) {
-  const object: Object3D =
-    data instanceof BufferGeometry
-      ? new Mesh(data, new MeshNormalMaterial())
-      : (data.scene ?? data);
-
-  object.position.set(0, 0, 0);
-  object.scale.set(1, 1, 1);
-
-  const box = new Box3().setFromObject(object);
-  const fit = 1 / Math.max(...box.getSize(new Vector3()).toArray());
-
-  if (!(fit > 0 && fit < Infinity)) return object;
-
-  object.scale.setScalar(fit);
-  object.position.copy(box.getCenter(new Vector3())).multiplyScalar(-fit);
-
-  return object;
-}
-
 const selectedAsset = ref<Asset>();
 
 const selectedFamily = ref<string>();
 
 const openModal = ref<AssetKind>();
 
+const previewTitle = computed(() => {
+  const name = selectedAsset.value?.name ?? "";
+
+  return hasThumbnail(assetKind(name)) ? "3D Preview" : name;
+});
+
 function openMediaModal(asset: Asset) {
   selectedAsset.value = asset;
-  openModal.value = store.isVideo(asset.name) ? "video" : "image";
+  openModal.value = assetKind(asset.name);
 
-  imagePreviewModal.value?.open();
+  mediaPreviewModal.value?.open();
 }
 
 function openFontModal(family: string) {
@@ -422,13 +354,6 @@ function openFontModal(family: string) {
   openModal.value = "font";
 
   fontPreviewModal.value?.open();
-}
-
-function openModelModal(asset: Asset) {
-  selectedAsset.value = asset;
-  openModal.value = "model";
-
-  modelPreviewModal.value?.open();
 }
 
 function closeModal() {

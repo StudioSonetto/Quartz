@@ -18,7 +18,7 @@ export interface SlideState {
   components: ComponentModel[];
 }
 
-export type AssetKind = "image" | "video" | "font" | "model";
+export type AssetKind = "image" | "video" | "font" | "model" | "shader";
 
 export interface Tree extends NodeModel {
   type: NodeType;
@@ -262,12 +262,29 @@ export interface CommandContext {
   deckId: string | null;
 }
 
+export interface CheckedShader {
+  program?: { vertex: string; fragment: string };
+  error?: string;
+  offReason?: string;
+  stopped?: true;
+}
+
+export interface ShaderPreview {
+  check: (
+    source: string,
+    gl: WebGL2RenderingContext,
+  ) => CheckedShader | undefined;
+  stop: (source: string) => void;
+  runAgain: (source: string) => void;
+}
+
 export interface ModuleDefinition {
   id: string;
   nodeTypes: NodeTypeDef[];
   componentTypes: ComponentTypeDef[];
   commands?: Command[];
   api?: unknown;
+  shaderPreview?: ShaderPreview;
 }
 
 export interface ContextMenuItem {
