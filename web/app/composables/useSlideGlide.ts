@@ -65,7 +65,12 @@ export function useSlideGlide() {
     });
   }
 
-  function glide(node: string, type: ComponentType, data: Record<string, any>) {
+  function glide(
+    node: string,
+    type: ComponentType,
+    data: Record<string, any>,
+    looping: () => string[][] = () => [],
+  ) {
     const before = from.value?.get(node)?.get(type);
 
     if (!before) return data;
@@ -78,10 +83,16 @@ export function useSlideGlide() {
     // Reading progress would redraw a still node on every frame.
     if (!moving.length) return data;
 
-    const blended = { ...data };
+    let blended = { ...data };
 
     for (const key of moving)
       blended[key] = blendValue(before[key], data[key], progress.value);
+
+    for (const path of looping()) {
+      const live = at(data, path);
+
+      if (live !== undefined) blended = setNested(blended, path, live);
+    }
 
     return blended;
   }

@@ -8,7 +8,6 @@ const thumbnails = new Map<string, Promise<Thumbnail | undefined>>();
 
 let stage: PreviewStage | undefined;
 let queue: Promise<unknown> = Promise.resolve();
-let pending = 0;
 
 function releaseStage() {
   stage?.dispose();
@@ -35,27 +34,27 @@ function capture(object?: Object3D, source?: string): Thumbnail | undefined {
   if (source !== undefined) getShaderPreview()?.stop(source);
 }
 
-async function queueCapture(asset: Asset, source?: string) {
-  pending++;
+function queueCapture(asset: Asset, source?: string) {
+  const job = queue
+    .then(() => new Promise((resolve) => setTimeout(resolve)))
+    .then(async () =>
+      capture(
+        source === undefined ? await loadPreviewModel(asset) : undefined,
+        source,
+      ),
+    )
+    .catch((error) => {
+      console.error(error);
 
-  try {
-    const job = queue
-      .then(() => new Promise((resolve) => setTimeout(resolve)))
-      .then(async () =>
-        capture(
-          source === undefined ? await loadPreviewModel(asset) : undefined,
-          source,
-        ),
-      );
+      return undefined;
+    });
 
-    queue = job.catch(() => {});
+  queue = job;
+  job.then(() => {
+    if (queue === job) releaseStage();
+  });
 
-    return await job;
-  } catch (error) {
-    console.error(error);
-  } finally {
-    if (!--pending) releaseStage();
-  }
+  return job;
 }
 
 export function drawThumbnail(asset: Asset, source?: string) {

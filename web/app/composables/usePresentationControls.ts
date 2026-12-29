@@ -5,7 +5,10 @@ export function usePresentationControls(
   const deck = useDeckStore();
 
   deck.slideTransitions = true;
-  onScopeDispose(() => (deck.slideTransitions = false));
+  onScopeDispose(() => {
+    deck.slideTransitions = false;
+    usePlayhead().carryLoops([]);
+  });
 
   const { currentTree, clockSpans } = storeToRefs(deck);
   const { fireTree, hasAction } = useEventDispatch();

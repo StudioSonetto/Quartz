@@ -77,6 +77,25 @@ export function linkedPairs(
   });
 }
 
+export type LoopingPair = { was: any; anim: any };
+
+export function loopingPairs(before: SlideSide, after: SlideSide) {
+  const [from, to] = [indexSide(before), indexSide(after)];
+  const targets = byLink(paintOrder(to));
+
+  return [...byLink(paintOrder(from))].flatMap(([key, old]): LoopingPair[] => {
+    const was = dataOf(from, old, "core.animation");
+    const anim = dataOf(to, targets.get(key), "core.animation");
+    const carries =
+      anim?.loop &&
+      keyRange(anim) &&
+      !readMoves(anim.stateKeys).enter &&
+      deepEqual(was, anim);
+
+    return carries ? [{ was, anim }] : [];
+  });
+}
+
 export function paintOrder(side: IndexedSide): Tree[] {
   const depth = (node: Tree) =>
     dataOf(side, node, "core.transform")?.position?.z ?? 0;
