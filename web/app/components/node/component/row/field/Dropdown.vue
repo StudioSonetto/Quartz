@@ -4,10 +4,9 @@
       <input
         ref="input"
         type="text"
-        :value="props.value ?? ''"
-        @input="
-          $emit('update:value', ($event.target as HTMLInputElement).value)
-        "
+        :value="query ?? props.value ?? ''"
+        @input="query = ($event.target as HTMLInputElement).value"
+        @keydown.enter="focused = false"
         spellcheck="false"
       />
       <div class="dropdown-caret i-carbon-chevron-down"></div>
@@ -73,23 +72,27 @@ const input = ref<HTMLInputElement>();
 
 const { focused } = useFocus(input);
 
-const filteredOptions = computed(() => {
-  return props.options.filter((option) =>
-    option.toLowerCase().includes(input.value?.value.toLowerCase() ?? ""),
-  );
-});
+const query = ref<string>();
+
+const filteredOptions = computed(() =>
+  fuzzyFilter(props.options, query.value ?? "", (option) => option),
+);
 
 function selectOption(option: string) {
-  input.value!.value = option;
+  query.value = undefined;
 
-  emit("update:value", option);
+  if (option !== props.value) emit("update:value", option);
 
   focused.value = false;
 }
 
 watch(focused, (value) => {
-  if (!value && input.value?.value) {
-    selectOption(filteredOptions.value[0] ?? "");
-  }
+  if (value) return;
+
+  const match = query.value && filteredOptions.value[0];
+
+  query.value = undefined;
+
+  if (match) selectOption(match);
 });
 </script>
