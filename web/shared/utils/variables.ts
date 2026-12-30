@@ -7,12 +7,16 @@ const BUILTIN_NAMES = [
   "slides.index",
   "slides.count",
   "deck.title",
+  "deck.last_modified",
   "date",
 ] as const;
 
 export type BuiltinName = (typeof BUILTIN_NAMES)[number];
 
 const BUILTINS = new Set<string>(BUILTIN_NAMES);
+
+export const isoDay = (date: Date | string = new Date()) =>
+  new Date(date).toLocaleDateString("sv-SE");
 
 export function buildScope(
   chain: VariableDef[][],

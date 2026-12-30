@@ -4,7 +4,11 @@ import { decks } from "~~/server/db/schema";
 
 const owned = (tx: Pick<Tx, "select">, userId: string, deck: string) =>
   tx
-    .select({ id: decks.id, title: decks.title })
+    .select({
+      id: decks.id,
+      title: decks.title,
+      last_modified: decks.last_modified,
+    })
     .from(decks)
     .where(and(eq(decks.id, deck), eq(decks.lapidarist, userId)));
 

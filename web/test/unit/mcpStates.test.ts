@@ -4,7 +4,7 @@ import { planFields } from "~~/server/mcp/edit";
 import { readTree } from "~~/server/mcp/read";
 import { planStates, type StateEdit } from "~~/server/mcp/states";
 import { deckScope } from "~~/server/mcp/variables";
-import { node, registerCore, row } from "./coreTypes";
+import { blankDeck, node, registerCore, row } from "./coreTypes";
 
 const T = "core.transform";
 const nodes = [
@@ -56,7 +56,7 @@ describe("states from Claude", () => {
     });
 
     const scope = deckScope({
-      deck: { title: "" },
+      deck: blankDeck,
       slides: [],
       nodes,
       rows: [],

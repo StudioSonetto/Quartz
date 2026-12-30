@@ -23,7 +23,7 @@
             <div class="i-carbon-chevron-left"></div>
           </UIButton>
           <span class="animation-time">{{
-            now === undefined ? DEFAULT_NAME : formatSeconds(now)
+            now === undefined ? "—" : formatSeconds(now)
           }}</span>
           <UIButton
             variant="icon"

@@ -71,7 +71,7 @@ Save a value once, use it everywhere.
 
 To mix one with text, pick **Syntax**: `Page {{ slides.index }}`. Number and colour fields don't need the `{{ }}`. Rename or remove variables in **Base → variables**.
 
-Built in: `{{ slides.index }}` (from 1), `{{ slides.count }}`, `{{ deck.title }}`, `{{ date }}`.
+Built in: `{{ slides.index }}` (from 1), `{{ slides.count }}`, `{{ deck.title }}`, `{{ deck.last_modified }}`, `{{ date }}`.
 
 ### Functions
 

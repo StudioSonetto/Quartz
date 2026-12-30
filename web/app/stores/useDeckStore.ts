@@ -4,7 +4,7 @@ import type { FetchError } from "ofetch";
 
 const SLIDES_PER_LOAD = 10;
 
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = isoDay();
 
 export const useDeckStore = defineStore("deck", () => {
   const apiFetch = useRequestFetch();
@@ -14,6 +14,7 @@ export const useDeckStore = defineStore("deck", () => {
   const slides = ref<SlidesModel[]>([]);
 
   const deckTitle = ref("");
+  const deckModified = ref(TODAY);
   const isDeckPublic = ref(false);
   const visitor = ref(false);
   const openedDeck = ref<string | null>(null);
@@ -237,6 +238,7 @@ export const useDeckStore = defineStore("deck", () => {
     "slides.index": currentSlidesIndex.value + 1,
     "slides.count": slides.value.length,
     "deck.title": deckTitle.value,
+    "deck.last_modified": deckModified.value,
     date: TODAY,
   }));
 
@@ -411,6 +413,7 @@ export const useDeckStore = defineStore("deck", () => {
     visitor.value = false;
 
     deckTitle.value = deck?.title ?? "";
+    deckModified.value = isoDay(deck?.last_modified);
     isDeckPublic.value = deck?.is_public ?? false;
 
     return deck;
@@ -876,6 +879,7 @@ export const useDeckStore = defineStore("deck", () => {
     storeSlides(deck.slides, deck.nodes, deck.components);
 
     deckTitle.value = deck.title;
+    deckModified.value = isoDay(deck.last_modified);
     isDeckPublic.value = true;
 
     await useAssetsStore().setSignedUrls(id, deck.assets);

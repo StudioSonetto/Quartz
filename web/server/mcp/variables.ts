@@ -2,7 +2,7 @@ import type { ComponentRow } from "../utils/peers";
 import { lockReason } from "./lock";
 
 export interface LoadedDeck {
-  deck: { title: string };
+  deck: { title: string; last_modified: Date };
   slides: { id: string; index: number }[];
   nodes: NodeModel[];
   rows: ComponentRow[];
@@ -32,7 +32,8 @@ export function deckScope({
   const deckBuiltins = {
     "slides.count": slides.length,
     "deck.title": deck.title,
-    date: new Date().toISOString().slice(0, 10),
+    "deck.last_modified": isoDay(deck.last_modified),
+    date: isoDay(),
   };
   const builtins = (slide: string) => ({
     "slides.index": (index.get(slide) ?? 0) + 1,

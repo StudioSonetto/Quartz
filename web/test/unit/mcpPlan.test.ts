@@ -5,7 +5,7 @@ import { linkedRootMode, planTree } from "~~/server/mcp/build";
 import { withPeers } from "~~/server/mcp/derived";
 import { readTree } from "~~/server/mcp/read";
 import { deckScope } from "~~/server/mcp/variables";
-import { node, registerCore, row } from "./coreTypes";
+import { blankDeck, node, registerCore, row } from "./coreTypes";
 
 beforeAll(registerCore);
 
@@ -504,7 +504,7 @@ describe("events", () => {
 
 describe("readTree", () => {
   const read = (nodes: NodeModel[], rows: ComponentRow[]) => {
-    const loaded = { deck: { title: "" }, slides: [], nodes, rows };
+    const loaded = { deck: blankDeck, slides: [], nodes, rows };
 
     return readTree(nodes, rows, new Map([["s1", 0]]), deckScope(loaded));
   };

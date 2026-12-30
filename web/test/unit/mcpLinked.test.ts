@@ -7,7 +7,7 @@ import {
 } from "~~/server/mcp/linked";
 import { readTree } from "~~/server/mcp/read";
 import { deckScope } from "~~/server/mcp/variables";
-import { node, registerCore, row } from "./coreTypes";
+import { blankDeck, node, registerCore, row } from "./coreTypes";
 
 beforeAll(registerCore);
 
@@ -84,7 +84,7 @@ it("marks linked nodes when read", () => {
     loaded.nodes,
     loaded.rows,
     new Map(slides.map((s) => [s.id, s.index])),
-    deckScope({ ...loaded, deck: { id: "d", title: "" } } as any),
+    deckScope({ ...loaded, deck: { ...blankDeck, id: "d" } } as any),
   );
   const marks = read[0]!.nodes[0]!.children.map((n) => [n.id, n.linked]);
 

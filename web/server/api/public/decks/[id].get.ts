@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const passed = readViewPass(event)?.deck === id;
 
   const [deck] = await db
-    .select({ title: decks.title })
+    .select({ title: decks.title, last_modified: decks.last_modified })
     .from(decks)
     .where(
       passed
@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
   return {
     id,
     title: deck.title,
+    last_modified: deck.last_modified,
     slides: rows.slides,
     nodes: rows.nodes,
     components: rows.rows,

@@ -34,3 +34,5 @@ export const row = (
   type: ComponentRow["type"],
   data: Record<string, any>,
 ): ComponentRow => ({ node: id, type, data });
+
+export const blankDeck = { title: "", last_modified: new Date(0) };

@@ -4,7 +4,7 @@ import { planText } from "~~/server/mcp/deckText";
 import { aiDeck, asEdits, editedFields, planFields } from "~~/server/mcp/edit";
 import { readTree } from "~~/server/mcp/read";
 import { deckScope, planNames, planVariables } from "~~/server/mcp/variables";
-import { node, registerCore, row } from "./coreTypes";
+import { blankDeck, node, registerCore, row } from "./coreTypes";
 
 beforeAll(registerCore);
 
@@ -26,7 +26,7 @@ const slides = [
 ];
 
 const scopeOf = (nodes: NodeModel[], rows: ComponentRow[]) =>
-  deckScope({ deck: { title: "My deck" }, slides, nodes, rows });
+  deckScope({ deck: { ...blankDeck, title: "My deck" }, slides, nodes, rows });
 
 describe("deckScope", () => {
   const nodes = [root(), node("a"), node("b")];
@@ -53,7 +53,8 @@ describe("deckScope", () => {
       "slides.index": 2,
       "slides.count": 2,
       "deck.title": "My deck",
-      date: new Date().toISOString().slice(0, 10),
+      "deck.last_modified": isoDay(blankDeck.last_modified),
+      date: isoDay(),
     });
   });
 });
@@ -240,7 +241,7 @@ describe("renaming and deleting variables", () => {
     uses("child"),
   ];
   const plan = (edit: Parameters<typeof planNames>[1][number], on = nodes) =>
-    planNames({ deck: { title: "" }, slides, nodes: on, rows }, [edit]);
+    planNames({ deck: blankDeck, slides, nodes: on, rows }, [edit]);
 
   it("renames what follows it on every linked slide, not a nearer namesake", () => {
     const { write, skipped } = plan({ node: "r1", name: "title", to: "head" });
@@ -288,7 +289,7 @@ describe("renaming and deleting variables", () => {
 
   it("sets a value on every linked slide in the call that renames it", () => {
     const renamed = plan({ node: "r1", name: "title", to: "head" });
-    const loaded = { deck: { title: "" }, slides, nodes, rows: renamed.rows };
+    const loaded = { deck: blankDeck, slides, nodes, rows: renamed.rows };
     const { write } = planVariables(
       nodes,
       renamed.rows,
@@ -337,7 +338,7 @@ describe("binding fields", () => {
       all,
       asEdits(id, components, bind),
       () => false,
-      aiDeck({ deck: { title: "" }, slides, nodes, rows: all }),
+      aiDeck({ deck: blankDeck, slides, nodes, rows: all }),
     );
   };
   const reason = (...args: Parameters<typeof plan>) => {
@@ -462,7 +463,7 @@ describe("writing to a bound field", () => {
       $bind: { "fill.value": "{{ accent }}" },
     }),
   ];
-  const deck = aiDeck({ deck: { title: "" }, slides, nodes, rows });
+  const deck = aiDeck({ deck: blankDeck, slides, nodes, rows });
   const write = (id: string, component: ComponentType, patch: object) =>
     planFields(
       nodes,
