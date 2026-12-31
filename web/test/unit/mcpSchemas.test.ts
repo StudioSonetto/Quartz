@@ -47,6 +47,7 @@ describe("connector schemas", () => {
       "core.event",
       "core.layout",
       "core.media",
+      "core.poll",
       "core.shape",
       "core.syntax",
       "core.transform",

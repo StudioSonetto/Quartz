@@ -4,7 +4,7 @@ title: "Privacy Policy"
 
 # Privacy Policy
 
-Last updated: 16 September 2026
+Last updated: 30 December 2026
 
 This policy explains what Sonetto ("we", "us") collects when you use Quartz at quartz.graphics, why, and what you can do about it.
 
@@ -17,6 +17,8 @@ This policy explains what Sonetto ("we", "us") collects when you use Quartz at q
 **Payment details.** If you buy a paid plan, our payment provider collects your payment and billing details. We receive only what we need to manage your plan, such as your plan, billing status and country — never your full card number.
 
 **Discord details.** If you use the Discord integration, Discord shares your Discord user ID, username and avatar with us.
+
+**Votes.** If you vote in a poll, we store your choice with a random browser ID or a scrambled form of your Discord ID.
 
 **Technical data.** Like most websites, our servers log your IP address, browser type and the pages you request. We use this to keep the Service running and secure.
 
@@ -35,7 +37,7 @@ We don't use advertising or tracking cookies, and we don't sell your data.
 
 ## Cookies and browser storage
 
-We use cookies to keep you logged in, and browser storage to cache things like image links so pages load faster. Both are needed for the Service to work.
+We use cookies to keep you logged in, and browser storage to cache things like image links so pages load faster and to remember your votes in polls. Both are needed for the Service to work.
 
 ## Who we share it with
 

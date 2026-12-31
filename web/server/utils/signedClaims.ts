@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { H3Event } from "h3";
 
-const mac = (body: string, secret: string) =>
+export const mac = (body: string, secret: string) =>
   createHmac("sha256", secret).update(body).digest("base64url");
 
 export function signClaims(

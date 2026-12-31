@@ -41,9 +41,11 @@ it("lets only the owner or a pass showing this deck read it", async () => {
   };
   const refused = { statusCode: 404 };
 
-  await expect(read(ME)).resolves.toMatchObject({ deck: "d" });
+  await expect(read(ME)).resolves.toMatchObject({ isOwner: true });
   await expect(read("them")).rejects.toMatchObject(refused);
-  await expect(read("them", {}, "d")).resolves.toMatchObject({ deck: "d" });
+  await expect(read("them", {}, "d")).resolves.toMatchObject({
+    isOwner: false,
+  });
   await expect(read("them", {}, "other")).rejects.toMatchObject(refused);
   await expect(read(ME, {})).rejects.toMatchObject(refused);
 });

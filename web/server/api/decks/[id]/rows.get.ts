@@ -10,7 +10,10 @@ export default defineEventHandler(async (event) => {
 
   if (!wanted.success) throw createError({ statusCode: 400 });
 
-  await requireDeckReader(event, () => deckTarget(deck));
+  const { isOwner } = await requireDeckReader(event, () => deckTarget(deck));
+  const found = await rowsWhere(
+    and(eq(slides.deck, deck), inArray(slides.id, wanted.data)),
+  );
 
-  return rowsWhere(and(eq(slides.deck, deck), inArray(slides.id, wanted.data)));
+  return isOwner ? found : { ...found, rows: withoutAnswers(found.rows) };
 });

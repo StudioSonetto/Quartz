@@ -168,6 +168,7 @@ textarea {
 .unfold-leave-active {
   @apply overflow-hidden transition duration-200;
   @apply [transition-property:grid-template-rows,margin-top,opacity];
+  @apply motion-reduce:transition-none;
 }
 
 .unfold-leave-active {

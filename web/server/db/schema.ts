@@ -24,6 +24,7 @@ export const nodeType = pgEnum("node_type", [
   "core.code",
   "core.group",
   "core.media",
+  "core.poll",
   "core.shape",
   "core.text",
   "webgl.canvas",
@@ -39,6 +40,7 @@ export const componentType = pgEnum("component_type", [
   "core.media",
   "core.layout",
   "core.path",
+  "core.poll",
   "core.shape",
   "core.syntax",
   "core.transform",
@@ -129,6 +131,27 @@ export const discordSessions = pgTable.withRLS(
       columns: [t.deck],
       foreignColumns: [decks.id],
       name: "discord_sessions_deck_fkey",
+    }).onDelete("cascade"),
+  ],
+);
+
+export const votes = pgTable.withRLS(
+  "votes",
+  {
+    deck: uuid("deck").notNull(),
+    poll: text("poll").notNull(),
+    voter: text("voter").notNull(),
+    options: text("options").array().notNull(),
+    created_at: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deck, t.poll, t.voter], name: "votes_pkey" }),
+    foreignKey({
+      columns: [t.deck],
+      foreignColumns: [decks.id],
+      name: "votes_deck_fkey",
     }).onDelete("cascade"),
   ],
 );

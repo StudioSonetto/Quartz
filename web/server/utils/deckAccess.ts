@@ -51,7 +51,7 @@ export async function requireDeckReader<T extends Target>(
   if (!token) {
     const user = await requireUser(event);
 
-    return requireOwned(read(), user.id);
+    return { ...(await requireOwned(read(), user.id)), isOwner: true };
   }
 
   const [found, session] = await Promise.all([
@@ -62,7 +62,7 @@ export async function requireDeckReader<T extends Target>(
   if (!found || found.deck !== session?.deck)
     throw createError({ statusCode: 404 });
 
-  return found;
+  return { ...found, isOwner: token.userId === found.owner };
 }
 
 export const decksOf = <T extends SelectedFields>(userId: string, columns: T) =>

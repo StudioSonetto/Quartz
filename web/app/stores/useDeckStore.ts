@@ -588,14 +588,14 @@ export const useDeckStore = defineStore("deck", () => {
     deck: string,
     id: string = crypto.randomUUID(),
     root: string = crypto.randomUUID(),
-    at = slides.value.length,
   ) {
     const added = !slides.value.some((s) => s.id === id);
 
     if (added)
-      slides.value = reindex(
-        slides.value.toSpliced(at, 0, { id, deck, index: at }),
-      );
+      slides.value = [
+        ...slides.value,
+        { id, deck, index: slides.value.length },
+      ];
 
     const created = createsDone.then(() =>
       apiFetch<CreatedSlide>("/api/slides", {
@@ -606,8 +606,6 @@ export const useDeckStore = defineStore("deck", () => {
 
     pendingCreates.set(id, created);
     createsDone = created.catch(() => {});
-
-    if (added && at < slides.value.length - 1) reorderSlides().catch(() => {});
 
     try {
       return await created;
@@ -620,18 +618,13 @@ export const useDeckStore = defineStore("deck", () => {
     }
   }
 
-  async function insertNewSlides(
-    deck: string,
-    id?: string,
-    root?: string,
-    at = Math.min(currentSlidesIndex.value + 1, slides.value.length),
-  ) {
+  async function insertNewSlides(deck: string, id?: string, root?: string) {
     const record = history.pushLater();
     const from = currentSlideId.value;
 
-    const creating = createSlide(deck, id, root, at);
+    const creating = createSlide(deck, id, root);
 
-    goToSlide(at);
+    goToSlide(slides.value.length - 1);
 
     const slide = await creating;
 
@@ -653,7 +646,7 @@ export const useDeckStore = defineStore("deck", () => {
         if (!slide.root)
           throw new Error("Add Slide redo does not know the slide root");
 
-        const again = await insertNewSlides(deck, slide.id, slide.root, at);
+        const again = await insertNewSlides(deck, slide.id, slide.root);
 
         if (again.root !== slide.root)
           throw new Error("Add Slide redo did not restore the slide root");
@@ -880,7 +873,7 @@ export const useDeckStore = defineStore("deck", () => {
 
     deckTitle.value = deck.title;
     deckModified.value = isoDay(deck.last_modified);
-    isDeckPublic.value = true;
+    isDeckPublic.value = deck.is_public;
 
     await useAssetsStore().setSignedUrls(id, deck.assets);
   }

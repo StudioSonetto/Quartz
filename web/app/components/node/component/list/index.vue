@@ -23,13 +23,18 @@
           <div class="i-carbon-arrow-down"></div>
         </UIButton>
       </template>
-      <UIButton variant="icon" aria-label="Add" @click="add">
+      <UIButton
+        variant="icon"
+        aria-label="Add"
+        :disabled="props.count >= props.max"
+        @click="add"
+      >
         <div class="i-carbon-add"></div>
       </UIButton>
       <UIButton
         variant="icon"
         aria-label="Remove"
-        :disabled="selected === null"
+        :disabled="selected === null || props.count <= props.min"
         @click="remove"
       >
         <div class="i-carbon-subtract"></div>
@@ -57,11 +62,16 @@
 </style>
 
 <script setup lang="ts">
-const props = defineProps<{
-  count: number;
-  adds?: ContextMenuItem[];
-  movable?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    count: number;
+    min?: number;
+    max?: number;
+    adds?: ContextMenuItem[];
+    movable?: boolean;
+  }>(),
+  { min: 0, max: Infinity },
+);
 
 const emit = defineEmits<{
   add: [];

@@ -15,6 +15,7 @@ const STATELESS: ComponentType[] = [
   "core.base",
   "core.event",
   "core.path",
+  "core.poll",
   "core.transition",
 ];
 

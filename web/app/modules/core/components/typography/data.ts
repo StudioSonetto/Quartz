@@ -51,7 +51,7 @@ export default {
     colour: "#151515",
     content: "New Text",
     font: "Azeret Mono",
-    size: 30,
+    size: 24,
     style: [],
     weight: 300,
     lineHeight: 1.2,
